@@ -37,7 +37,7 @@ public class GroupBuyTeamEntity {
     private Date endTime;
 
     /**
-     * 拼团时长（分钟）
+     * 拼团时长
      */
     private Integer validTime;
 
@@ -45,5 +45,20 @@ public class GroupBuyTeamEntity {
      * 目标数量
      */
     private Integer targetCount;
+
+    /**
+     * 完成数量
+     */
+    private Integer completeCount;
+
+    /**
+     * 锁单数量
+     */
+    private Integer lockCount;
+
+    /**
+     * 订单状态
+     */
+    private Integer status;
 
 }
