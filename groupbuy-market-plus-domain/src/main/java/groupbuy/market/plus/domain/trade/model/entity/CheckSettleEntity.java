@@ -24,7 +24,7 @@ public class CheckSettleEntity {
     /**
      * 来源
      */
-    private String resource;
+    private String source;
 
     /**
      * 渠道
