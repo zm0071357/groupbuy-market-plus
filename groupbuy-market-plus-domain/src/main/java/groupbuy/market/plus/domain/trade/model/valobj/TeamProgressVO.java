@@ -15,6 +15,11 @@ import lombok.NoArgsConstructor;
 public class TeamProgressVO {
 
     /**
+     * 拼团状态
+     */
+    private Integer status;
+
+    /**
      * 目标量
      */
     private Integer targetCount;
