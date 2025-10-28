@@ -29,4 +29,9 @@ public class CheckLockEntity {
      */
     private String teamId;
 
+    /**
+     * 邀请码
+     */
+    private String inviteId;
+
 }
