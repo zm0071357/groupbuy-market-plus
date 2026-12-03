@@ -1,7 +1,8 @@
 package groupbuy.market.plus.test.unit.trade;
 
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
-import groupbuy.market.plus.domain.trade.adapter.port.ShopOrderCountPort;
+import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort;
+import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort.CustomerProfile;
 import groupbuy.market.plus.domain.trade.model.entity.*;
 import groupbuy.market.plus.domain.trade.model.valobj.ActivityStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.InviteStatusEnum;
@@ -20,8 +21,12 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
-import java.util.OptionalLong;
+import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -38,12 +43,15 @@ public class LockOrderLinkUnitTest {
     private static final String TEAM_ID = "TEAM12345678";
     private static final String INVITE_ID = "INVITE001";
     private static final String USER_ID = "user02";
+    private static final Instant NOW = Instant.parse("2026-12-03T10:00:00Z");
+    private static final Instant REGISTERED_SEVEN_DAYS_AGO = NOW.minus(7, ChronoUnit.DAYS);
+    private static final Instant RECENTLY_REGISTERED = REGISTERED_SEVEN_DAYS_AGO.plusNanos(1);
 
     @Mock
     private TradeRepository tradeRepository;
 
     @Mock
-    private ShopOrderCountPort orderCount;
+    private CustomerProfilePort customerProfiles;
 
     private BusinessLinkedList<CheckLockEntity, LockOrderLinkFactory.DynamicContext, CheckLockResEntity> lockOrderLink;
 
@@ -58,7 +66,8 @@ public class LockOrderLinkUnitTest {
             ReflectionTestUtils.setField(filter, "tradeRepository", tradeRepository);
         }
         CustomerEligibilityService eligibility = new CustomerEligibilityService();
-        ReflectionTestUtils.setField(eligibility, "shopOrderCountPort", orderCount);
+        ReflectionTestUtils.setField(eligibility, "customerProfilePort", customerProfiles);
+        ReflectionTestUtils.setField(eligibility, "clock", Clock.fixed(NOW, ZoneOffset.UTC));
         CustomerEligibilityFilter customerFilter = new CustomerEligibilityFilter();
         ReflectionTestUtils.setField(customerFilter, "customerEligibilityService", eligibility);
         lockOrderLink = new LockOrderLinkFactory().lockOrderLink(activityFilter, inviteFilter, teamFilter,
@@ -142,7 +151,7 @@ public class LockOrderLinkUnitTest {
 
         Assert.assertTrue(result.getIsHeader());
         verify(tradeRepository, never()).getTeamById(anyString());
-        verifyNoInteractions(orderCount);
+        verifyNoInteractions(customerProfiles);
     }
 
     @Test
@@ -171,23 +180,28 @@ public class LockOrderLinkUnitTest {
     }
 
     @Test
-    public void opensOnlyFromSixOrdersAndExcludesCurrentOrder() throws Exception {
+    public void opensAtSevenDaysOrOnFourthCompletedOrder() throws Exception {
         CheckLockEntity opening = buildCheckLock(null, null);
         opening.setEligibilityShopId("shop-a");
         opening.setOutTradeNo("current-order");
-        when(orderCount.count("shop-a", USER_ID, "current-order"))
-                .thenReturn(OptionalLong.of(5), OptionalLong.of(6));
+        when(customerProfiles.findByUserId(USER_ID)).thenReturn(
+                Optional.of(new CustomerProfile(RECENTLY_REGISTERED, 3)),
+                Optional.of(new CustomerProfile(REGISTERED_SEVEN_DAYS_AGO, 0)),
+                Optional.of(new CustomerProfile(RECENTLY_REGISTERED, 4)));
 
         assertReject(opening, ResponseCodeEnum.E0047);
         Assert.assertTrue(lockOrderLink.apply(opening, new LockOrderLinkFactory.DynamicContext()).getIsHeader());
-        verify(orderCount, times(2)).count("shop-a", USER_ID, "current-order");
+        Assert.assertTrue(lockOrderLink.apply(opening, new LockOrderLinkFactory.DynamicContext()).getIsHeader());
+        verify(customerProfiles, times(3)).findByUserId(USER_ID);
     }
 
     @Test
-    public void existingTeamUsesItsOwnShopForDirectAndInviteJoins() throws Exception {
+    public void existingEnabledTeamChecksPlatformProfileForDirectAndInviteJoins() throws Exception {
         configureOldBringsNewTeam();
-        when(orderCount.count("shop-snapshot", USER_ID, "current-order"))
-                .thenReturn(OptionalLong.of(5), OptionalLong.of(5), OptionalLong.of(6));
+        when(customerProfiles.findByUserId(USER_ID)).thenReturn(
+                Optional.of(new CustomerProfile(RECENTLY_REGISTERED, 3)),
+                Optional.of(new CustomerProfile(RECENTLY_REGISTERED, 0)),
+                Optional.of(new CustomerProfile(RECENTLY_REGISTERED, 4)));
 
         CheckLockEntity direct = joiningRequest(TEAM_ID, null);
         CheckLockEntity invite = joiningRequest(null, INVITE_ID);
@@ -195,15 +209,17 @@ public class LockOrderLinkUnitTest {
         Assert.assertFalse(lockOrderLink.apply(invite, new LockOrderLinkFactory.DynamicContext()).getIsHeader());
         assertReject(joiningRequest(null, INVITE_ID), ResponseCodeEnum.E0048);
 
-        verify(orderCount, times(3)).count("shop-snapshot", USER_ID, "current-order");
+        verify(customerProfiles, times(3)).findByUserId(USER_ID);
         verify(tradeRepository, times(2)).occupyTeamStock(anyInt(), anyInt(), anyString(), anyString());
     }
 
     @Test
-    public void missingCountRejectsJoiningBeforeReservingStock() {
+    public void missingOrInvalidProfileRejectsJoiningBeforeReservingStock() {
         configureOldBringsNewTeam();
-        when(orderCount.count("shop-snapshot", USER_ID, "current-order")).thenReturn(OptionalLong.empty());
+        when(customerProfiles.findByUserId(USER_ID)).thenReturn(Optional.empty(),
+                Optional.of(new CustomerProfile(NOW.plusSeconds(1), 4)));
 
+        assertReject(joiningRequest(TEAM_ID, null), ResponseCodeEnum.E0049);
         assertReject(joiningRequest(TEAM_ID, null), ResponseCodeEnum.E0049);
         verify(tradeRepository, never()).occupyTeamStock(anyInt(), anyInt(), anyString(), anyString());
     }
@@ -217,7 +233,6 @@ public class LockOrderLinkUnitTest {
 
     private CheckLockEntity joiningRequest(String teamId, String inviteId) {
         CheckLockEntity request = buildCheckLock(teamId, inviteId);
-        request.setEligibilityShopId("shop-current");
         request.setOutTradeNo("current-order");
         return request;
     }
