@@ -22,10 +22,11 @@ public class CustomerEligibilityFilter implements LogicHandler<CheckLockEntity, 
     @Override
     public CheckLockResEntity apply(CheckLockEntity request, LockOrderLinkFactory.DynamicContext context) throws Exception {
         GroupBuyTeamEntity team = context.getJoinedTeam();
-        String shopId = team == null ? request.getEligibilityShopId() : team.getEligibilityShopId();
-        if (shopId != null) {
+        // 参团以开团时保存的开关为准，兼容字段的历史店铺值只表示已启用。
+        boolean oldBringsNewEnabled = (team == null ? request.getEligibilityShopId() : team.getEligibilityShopId()) != null;
+        if (oldBringsNewEnabled) {
             ResponseCodeEnum rejection = customerEligibilityService
-                    .qualify(shopId, request.getUserId(), request.getOutTradeNo()).rejection(team != null);
+                    .qualify(request.getUserId()).rejection(team != null);
             if (rejection != null) {
                 throw new AppException(rejection.getCode(), rejection.getInfo());
             }

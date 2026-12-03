@@ -19,6 +19,8 @@ import java.util.List;
 @RequestMapping("/admin/group-buy")
 public class ActivityAdminController {
 
+    private static final String PLATFORM_ELIGIBILITY_MARKER = "__platform_old_brings_new__";
+
     @Resource
     private ActivityAdminService service;
 
@@ -85,15 +87,26 @@ public class ActivityAdminController {
         List<GroupBuyTierVO> tiers = draft.tiers() == null ? List.of() : draft.tiers().stream()
                 .map(tier -> tier == null ? null : new GroupBuyTierVO(tier.tierId(), tier.targetCount(), tier.memberPrice()))
                 .toList();
+        // 复用原有可空列及草稿格式，非空值只记录老带新是否启用。
+        String eligibilityMarker = draft.eligibilityShopId();
+        if (Boolean.FALSE.equals(draft.oldBringsNewEnabled())) {
+            eligibilityMarker = null;
+        } else if (Boolean.TRUE.equals(draft.oldBringsNewEnabled()) && eligibilityMarker == null) {
+            eligibilityMarker = PLATFORM_ELIGIBILITY_MARKER;
+        }
         return new ActivityDraftVO(draft.name(), draft.goodsId(), draft.source(), draft.channel(),
-                draft.startTime(), draft.endTime(), draft.validMinutes(), draft.userLimit(), tiers, draft.skipGroupEnabled(), draft.skipGroupPrice(), draft.eligibilityShopId());
+                draft.startTime(), draft.endTime(), draft.validMinutes(), draft.userLimit(), tiers,
+                draft.skipGroupEnabled(), draft.skipGroupPrice(), eligibilityMarker);
     }
 
     private ActivityAdminDTO.Draft toDto(ActivityDraftVO draft) {
         List<ActivityAdminDTO.Tier> tiers = draft.tiers().stream().map(tier -> new ActivityAdminDTO.Tier(
                 tier.tierId(), tier.targetCount(), tier.memberPrice(), GroupBuyPrice.leaderPrice(tier.memberPrice()))).toList();
+        String eligibilityMarker = draft.eligibilityShopId();
         return new ActivityAdminDTO.Draft(draft.name(), draft.goodsId(), draft.source(), draft.channel(),
-                draft.startTime(), draft.endTime(), draft.validMinutes(), draft.userLimit(), tiers, draft.skipGroupEnabled(), draft.skipGroupPrice(), draft.eligibilityShopId());
+                draft.startTime(), draft.endTime(), draft.validMinutes(), draft.userLimit(), tiers,
+                draft.skipGroupEnabled(), draft.skipGroupPrice(),
+                PLATFORM_ELIGIBILITY_MARKER.equals(eligibilityMarker) ? null : eligibilityMarker, eligibilityMarker != null);
     }
 
     private ActivityAdminDTO.Activity toDto(ManagedActivityEntity activity) {

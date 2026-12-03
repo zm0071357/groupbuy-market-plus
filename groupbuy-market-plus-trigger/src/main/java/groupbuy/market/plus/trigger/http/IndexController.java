@@ -67,6 +67,7 @@ public class IndexController implements IndexService {
             boolean eligible = Boolean.TRUE.equals(trialBalanceEntity.getIsEnable());
             Date now = new Date();
             var activity = trialBalanceEntity.getActivityVO();
+            boolean oldBringsNewEnabled = activity.getEligibilityShopId() != null;
             boolean canOpen = activity.getOpeningEnabled() == null || (activity.getOpeningEnabled()
                     && !now.before(activity.getStartTime()) && now.before(activity.getEndTime()));
             List<IndexResponseDTO.Tier> tiers = eligible && canOpen
@@ -118,7 +119,7 @@ public class IndexController implements IndexService {
                     .build();
 
             IndexResponseDTO.SkipGroup skipGroup = null;
-            if (eligible && canOpen && activity.getEligibilityShopId() == null && GroupBuyPrice.isValidOffer(activity.getSkipGroupPrice(), trialBalanceEntity.getOriginalPrice())) {
+            if (eligible && canOpen && !oldBringsNewEnabled && GroupBuyPrice.isValidOffer(activity.getSkipGroupPrice(), trialBalanceEntity.getOriginalPrice())) {
                 SkipGroupBalanceVO balance = lockOrderService.getSkipGroupBalance(indexRequestDTO.getUserId(),
                         indexRequestDTO.getSource(), indexRequestDTO.getChannel());
                 skipGroup = new IndexResponseDTO.SkipGroup(activity.getSkipGroupPrice(), balance.available(), balance.ordersUntilNext());
@@ -127,7 +128,7 @@ public class IndexController implements IndexService {
                     .goods(goods)
                     .tiers(tiers)
                     .skipGroup(skipGroup)
-                    .customerEligibility(customerEligibility(indexRequestDTO.getUserId(), activity.getEligibilityShopId(), eligible, canOpen))
+                    .customerEligibility(customerEligibility(indexRequestDTO.getUserId(), oldBringsNewEnabled, eligible, canOpen))
                     .teamList(teamList)
                     .statistics(statistics)
                     .build();
@@ -151,16 +152,16 @@ public class IndexController implements IndexService {
         }
     }
 
-    private IndexResponseDTO.CustomerEligibility customerEligibility(String userId, String shopId,
+    private IndexResponseDTO.CustomerEligibility customerEligibility(String userId, boolean oldBringsNewEnabled,
                                                                       boolean eligible, boolean canOpen) {
-        if (shopId == null) {
+        if (!oldBringsNewEnabled) {
             return null;
         }
         if (!eligible) {
             String code = ResponseCodeEnum.E0033.getCode();
             return new IndexResponseDTO.CustomerEligibility(false, false, code, code);
         }
-        CustomerEligibilityService.Qualification qualification = customerEligibilityService.qualify(shopId, userId, null);
+        CustomerEligibilityService.Qualification qualification = customerEligibilityService.qualify(userId);
         ResponseCodeEnum openRejection = canOpen ? qualification.rejection(false) : ResponseCodeEnum.E0038;
         ResponseCodeEnum joinRejection = qualification.rejection(true);
         return new IndexResponseDTO.CustomerEligibility(openRejection == null, joinRejection == null,
