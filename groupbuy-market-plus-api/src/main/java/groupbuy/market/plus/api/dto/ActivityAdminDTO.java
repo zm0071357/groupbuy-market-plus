@@ -9,9 +9,10 @@ public final class ActivityAdminDTO {
 
     private ActivityAdminDTO() {}
 
-    /** 活动配置，时间带时区，validMinutes 单位为分钟。 */
+    /** 活动配置，validMinutes 单位为分钟，oldBringsNewEnabled 为老带新开关。 */
     public record Draft(String name, String goodsId, String source, String channel, Instant startTime, Instant endTime,
-                        Integer validMinutes, Integer userLimit, List<Tier> tiers, Boolean skipGroupEnabled, BigDecimal skipGroupPrice, String eligibilityShopId) {}
+                        Integer validMinutes, Integer userLimit, List<Tier> tiers, Boolean skipGroupEnabled,
+                        BigDecimal skipGroupPrice, String eligibilityShopId, Boolean oldBringsNewEnabled) {}
 
     /** 档位价格单位为元，leaderPrice 由服务端计算。 */
     public record Tier(Long tierId, Integer targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {}
