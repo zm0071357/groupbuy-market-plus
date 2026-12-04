@@ -5,42 +5,37 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>top.xiaoming-programming</groupId>
-        <artifactId>groupbuy-market-plus</artifactId>
+        <artifactId>groupbuy-core</artifactId>
         <version>1.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>groupbuy-market-plus-infrastructure</artifactId>
+    <artifactId>groupbuy-core-types</artifactId>
 
     <dependencies>
         <dependency>
-            <groupId>org.mybatis.spring.boot</groupId>
-            <artifactId>mybatis-spring-boot-starter</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.squareup.okhttp3</groupId>
-            <artifactId>okhttp-sse</artifactId>
+            <groupId>com.thoughtworks.xstream</groupId>
+            <artifactId>xstream</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.squareup.okhttp3</groupId>
-            <artifactId>logging-interceptor</artifactId>
+            <groupId>dom4j</groupId>
+            <artifactId>dom4j</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-amqp</artifactId>
-        </dependency>
-        <!-- 系统模块 -->
-        <dependency>
-            <groupId>top.xiaoming-programming</groupId>
-            <artifactId>groupbuy-market-plus-domain</artifactId>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
         </dependency>
     </dependencies>
 
     <build>
-        <finalName>group-buy-market-infrastructure</finalName>
+        <finalName>groupbuy-core-types</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
