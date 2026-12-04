@@ -17,7 +17,7 @@ mvn -f groupbuy-core/pom.xml clean package -DskipTests
 mvn -f groupbuy-ops/pom.xml clean verify
 ```
 
-- 核心服务产物为 `groupbuy-core/groupbuy-market-plus-app/target/groupbuy-market-plus-app.jar`。
+- 核心服务产物为 `groupbuy-core/groupbuy-core-app/target/groupbuy-core-app.jar`。
 - 运营服务产物为 `groupbuy-ops/app/target/groupbuy-ops.jar`，默认端口为 `8092`。
 
 ## 内部运营一期

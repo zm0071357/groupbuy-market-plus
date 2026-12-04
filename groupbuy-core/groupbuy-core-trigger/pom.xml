@@ -5,11 +5,11 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>top.xiaoming-programming</groupId>
-        <artifactId>groupbuy-market-plus</artifactId>
+        <artifactId>groupbuy-core</artifactId>
         <version>1.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>groupbuy-market-plus-trigger</artifactId>
+    <artifactId>groupbuy-core-trigger</artifactId>
 
     <dependencies>
         <dependency>
@@ -35,20 +35,20 @@
         <!-- 系统模块 -->
         <dependency>
             <groupId>top.xiaoming-programming</groupId>
-            <artifactId>groupbuy-market-plus-api</artifactId>
+            <artifactId>groupbuy-core-api</artifactId>
         </dependency>
         <dependency>
             <groupId>top.xiaoming-programming</groupId>
-            <artifactId>groupbuy-market-plus-types</artifactId>
+            <artifactId>groupbuy-core-types</artifactId>
         </dependency>
         <dependency>
             <groupId>top.xiaoming-programming</groupId>
-            <artifactId>groupbuy-market-plus-domain</artifactId>
+            <artifactId>groupbuy-core-domain</artifactId>
         </dependency>
     </dependencies>
 
     <build>
-        <finalName>group-buy-market-trigger</finalName>
+        <finalName>groupbuy-core-trigger</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
