@@ -2,6 +2,7 @@ package groupbuy.market.plus.domain.activity.adapter.repository;
 
 import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -13,26 +14,29 @@ public interface ActivityAdminRepository {
     record Product(Long id, String goodsId, String name, String source, String channel, BigDecimal originalPrice) {}
 
     /** 按商品主键正序查询商品。 */
-    List<Product> products(long afterId, int limit);
+    List<Product> products(ActivityOwnerVO owner, long afterId, int limit);
 
     /** 获取指定来源渠道的商品。 */
-    Product product(ActivityDraftVO draft);
+    Product product(ActivityOwnerVO owner, ActivityDraftVO draft);
+
+    /** 同步商家商品，保留同一商品标识原有的中台映射。 */
+    void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice);
 
     /** 按草稿主键正序查询管理记录。 */
-    List<ManagedActivityEntity> list(long afterId, int limit);
+    List<ManagedActivityEntity> list(ActivityOwnerVO owner, long afterId, int limit);
 
     /** 获取一条管理记录。 */
-    ManagedActivityEntity find(long id);
+    ManagedActivityEntity find(ActivityOwnerVO owner, long id);
 
     /** 新建可编辑的活动草稿。 */
-    long create(ActivityDraftVO draft);
+    long create(ActivityOwnerVO owner, ActivityDraftVO draft);
 
     /** 更新尚未发布的草稿。 */
-    boolean update(long id, ActivityDraftVO draft);
+    boolean update(ActivityOwnerVO owner, long id, ActivityDraftVO draft);
 
     /** 发布当前草稿，若被修改或商品占用则拒绝。 */
-    long publish(long id, ActivityDraftVO expectedDraft);
+    long publish(ActivityOwnerVO owner, long id, ActivityDraftVO expectedDraft);
 
     /** 停止新开团，保留已有组队所用的活动记录。 */
-    boolean offline(long id);
+    boolean offline(ActivityOwnerVO owner, long id);
 }

@@ -28,7 +28,9 @@ public class UserFilter implements LogicHandler<CheckLockEntity, LockOrderLinkFa
         log.info("进入锁单责任链 - 用户过滤节点");
         // 校验用户可参与次数
         log.info("锁单责任链 - 用户过滤节点，校验用户可参与次数，用户ID：{}", checkLockEntity.getUserId());
-        Integer userTakeActivityCount = tradeRepository.checkUserTakeActivityCount(checkLockEntity.getActivityId(), checkLockEntity.getUserId());
+        Integer userTakeActivityCount = checkLockEntity.getOwner() == null
+                ? tradeRepository.checkUserTakeActivityCount(checkLockEntity.getActivityId(), checkLockEntity.getUserId())
+                : tradeRepository.checkUserTakeActivityCount(checkLockEntity.getOwner(), checkLockEntity.getActivityId(), checkLockEntity.getUserId());
         // 已参与次数为本次锁单前的有效订单数，达到上限即不可再参与
         if (userTakeActivityCount >= dynamicContext.getActivityEntity().getTakeLimitCount()) {
             throw new AppException(ResponseCodeEnum.E0008.getCode(), ResponseCodeEnum.E0008.getInfo());
@@ -36,7 +38,9 @@ public class UserFilter implements LogicHandler<CheckLockEntity, LockOrderLinkFa
         // 校验用户是否参与自身拼团
         if (!StringUtils.isBlank(checkLockEntity.getTeamId())) {
             log.info("锁单责任链 - 用户过滤节点，校验用户是否参与自身拼团，用户ID：{}", checkLockEntity.getUserId());
-            Integer userTakeTeamCount = tradeRepository.checkUserTakeTeamCount(checkLockEntity.getTeamId(), checkLockEntity.getUserId());
+            Integer userTakeTeamCount = checkLockEntity.getOwner() == null
+                ? tradeRepository.checkUserTakeTeamCount(checkLockEntity.getTeamId(), checkLockEntity.getUserId())
+                : tradeRepository.checkUserTakeTeamCount(checkLockEntity.getOwner(), checkLockEntity.getTeamId(), checkLockEntity.getUserId());
             if (userTakeTeamCount > 0) {
                 throw new AppException(ResponseCodeEnum.E0009.getCode(), ResponseCodeEnum.E0009.getInfo());
             }

@@ -26,24 +26,34 @@
             activity_id, activity_name, discount_expr, group_type, take_limit_count,
             target, valid_time, status, start_time, end_time, tag_id, tag_scope, opening_enabled
         from activity
-        where activity_id = #{activityId} and status = 1
+        where activity_id = #{activityId} and status = 1 and mall_id = '' and merchant_id = ''
     </select>
 
+    <select id="getScopedActivityById" resultMap="dataMap">
+        select activity_id, activity_name, discount_expr, group_type, take_limit_count,
+               target, valid_time, status, start_time, end_time, tag_id, tag_scope, opening_enabled
+        from activity
+        where activity_id = #{activityId} and status = 1
+          and mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId}
+    </select>
 
     <select id="getManagedOpeningForUpdate" resultMap="dataMap">
         select opening_enabled, start_time, end_time from activity
-        where activity_id = #{activityId} and status = 1 for update
+        where activity_id = #{activityId} and status = 1 and mall_id = '' and merchant_id = '' for update
+    </select>
+
+    <select id="getScopedManagedOpeningForUpdate" resultMap="dataMap">
+        select opening_enabled, start_time, end_time from activity
+        where activity_id = #{activityId} and status = 1
+          and mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId}
+        for update
     </select>
 
     <insert id="insertManaged">
-        insert into activity (activity_id, activity_name, discount_expr, group_type, take_limit_count,
+        insert into activity (mall_id, merchant_id, activity_id, activity_name, discount_expr, group_type, take_limit_count,
             target, valid_time, status, start_time, end_time, tag_id, tag_scope, opening_enabled, create_time, update_time)
-        values (#{activityId}, #{activityName}, '', 1, #{takeLimitCount},
+        values (#{mallId}, #{merchantId}, #{activityId}, #{activityName}, '', 1, #{takeLimitCount},
             #{target}, #{validTime}, 1, #{startTime}, #{endTime}, '', '', 1, now(), now())
     </insert>
 
-    <update id="stopManagedOpening">
-        update activity set opening_enabled = 0, update_time = now()
-        where activity_id = #{activityId} and status = 1 and opening_enabled = 1
-    </update>
 </mapper>

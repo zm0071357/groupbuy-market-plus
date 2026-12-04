@@ -7,6 +7,10 @@ import lombok.Data;
  */
 @Data
 public class OrderRefundMessage {
+    /** 接入商城与商家归属，历史消息可省略。 */
+    private String mallId;
+    private String merchantId;
+
 
     /**
      * 退单类型

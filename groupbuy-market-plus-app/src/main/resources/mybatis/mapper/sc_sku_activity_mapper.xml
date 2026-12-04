@@ -19,6 +19,16 @@
         select source, channel, activity_id, goods_id, tiers_json, skip_group_price, eligibility_shop_id
         from sc_sku_activity
         where goods_id = #{goodsId} and source = #{source} and channel = #{channel}
+          and mall_id = '' and merchant_id = ''
+    </select>
+
+    <!-- 外部商品号仅在商城和商家范围内唯一，映射也必须拥有同一归属。 -->
+    <select id="getScopedActivityMapping" resultMap="dataMap">
+        select m.source, m.channel, m.activity_id, m.goods_id, m.tiers_json, m.skip_group_price, m.eligibility_shop_id
+        from sku s
+        join sc_sku_activity m on m.goods_id = s.goods_id and m.source = s.source and m.channel = s.channel
+            and m.mall_id = s.mall_id and m.merchant_id = s.merchant_id
+        where s.external_goods_id = #{goodsId} and s.mall_id = #{owner.mallId} and s.merchant_id = #{owner.merchantId}
     </select>
 
 </mapper>

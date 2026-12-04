@@ -1,6 +1,7 @@
 package groupbuy.market.plus.domain.trade.service.refund.strategy;
 
 import com.alibaba.fastjson.JSON;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.adapter.event.OrderRefundMessage;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.model.entity.ActivityEntity;
@@ -68,7 +69,11 @@ public abstract class AbstractRefundService implements RefundService {
         // 恢复库存key
         String recoveryTeamStockKey = LockOrderLinkFactory.getTeamStockRecoverKey(orderRefundMessage.getActivityId(), orderRefundMessage.getTeamId());
         // 拼团有效时间 - 用于防重标记的过期时间
-        ActivityEntity activityEntity = tradeRepository.getActivityById(orderRefundMessage.getActivityId());
+        ActivityEntity activityEntity = orderRefundMessage.getMallId() == null
+                ? tradeRepository.getActivityById(orderRefundMessage.getActivityId())
+                : tradeRepository.getActivityById(
+                        ActivityOwnerVO.merchant(orderRefundMessage.getMallId(), orderRefundMessage.getMerchantId()),
+                        orderRefundMessage.getActivityId());
         Integer validTime = activityEntity == null ? null : activityEntity.getValidTime();
         // 恢复库存 - 按订单幂等，MQ重复投递或回调重复发送时不会重复恢复
         Long recoverCount = tradeRepository.recoverTeamStockOnce(recoveryTeamStockKey, orderRefundMessage.getOrderId(), validTime);
