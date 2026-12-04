@@ -1,5 +1,6 @@
 package groupbuy.market.plus.test.unit.mapper;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
 import org.apache.ibatis.reflection.ParamNameResolver;
 import org.apache.ibatis.session.Configuration;
@@ -20,11 +21,14 @@ public class TeamIdListParamUnitTest {
     public void test_teamIdList_bound() throws Exception {
         Configuration configuration = new Configuration();
         for (String methodName : new String[]{"getRandomTeam"}) {
-            Method method = GroupBuyTeamDao.class.getMethod(methodName, List.class);
-            Object params = new ParamNameResolver(configuration, method).getNamedParams(new Object[]{Collections.singletonList("TEAM12345678")});
+            ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "seller-a");
+            Method method = GroupBuyTeamDao.class.getMethod(methodName, List.class, ActivityOwnerVO.class);
+            Object params = new ParamNameResolver(configuration, method)
+                    .getNamedParams(new Object[]{Collections.singletonList("TEAM12345678"), owner});
 
             Assert.assertTrue(methodName + " 参数应为命名参数", params instanceof Map);
             Assert.assertTrue(methodName + " 应能按 teamIdList 取到参数", ((Map<?, ?>) params).containsKey("teamIdList"));
+            Assert.assertSame(owner, ((Map<?, ?>) params).get("owner"));
         }
     }
 
