@@ -21,7 +21,7 @@ public class TrialEndNode extends AbstractGroupBuyMarketSupport<MarketProductEnt
     public TrialBalanceEntity doApply(MarketProductEntity marketProductEntity, DefaultActivityStrategyFactory.DynamicContext dynamicContext) throws Exception {
         log.info("拼团商品试算服务-尾节点 userId：{}", marketProductEntity.getUserId());
         return TrialBalanceEntity.builder()
-                .goodsId(marketProductEntity.getGoodsId())
+                .goodsId(dynamicContext.getSkuVO().getGoodsId())
                 .originalPrice(dynamicContext.getSkuVO().getOriginalPrice())
                 .deductionPrice(dynamicContext.getDeductionPrice() == null ? BigDecimal.ZERO : dynamicContext.getDeductionPrice())
                 .payPrice(dynamicContext.getPayPrice() == null ? dynamicContext.getSkuVO().getOriginalPrice() : dynamicContext.getPayPrice())

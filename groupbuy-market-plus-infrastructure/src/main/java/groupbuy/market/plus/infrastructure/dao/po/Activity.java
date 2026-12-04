@@ -26,6 +26,12 @@ public class Activity {
      */
     private Long activityId;
 
+    /** 活动所属商城，历史活动为空字符串。 */
+    private String mallId;
+
+    /** 活动所属商家，历史活动为空字符串。 */
+    private String merchantId;
+
     /** 运营活动的开团开关，历史活动为空。 */
     private Boolean openingEnabled;
 

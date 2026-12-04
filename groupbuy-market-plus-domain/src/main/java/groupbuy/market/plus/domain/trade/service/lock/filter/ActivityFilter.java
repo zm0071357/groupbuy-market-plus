@@ -29,7 +29,9 @@ public class ActivityFilter implements LogicHandler<CheckLockEntity, LockOrderLi
     @Override
     public CheckLockResEntity apply(CheckLockEntity checkLockEntity, LockOrderLinkFactory.DynamicContext dynamicContext) throws Exception {
         log.info("进入锁单责任链 - 活动过滤节点");
-        ActivityEntity activityEntity = tradeRepository.getActivityById(checkLockEntity.getActivityId());
+        ActivityEntity activityEntity = checkLockEntity.getOwner() == null
+                ? tradeRepository.getActivityById(checkLockEntity.getActivityId())
+                : tradeRepository.getActivityById(checkLockEntity.getOwner(), checkLockEntity.getActivityId());
         if (activityEntity == null) {
             throw new AppException(ResponseCodeEnum.E0010.getCode(), ResponseCodeEnum.E0010.getInfo());
         }

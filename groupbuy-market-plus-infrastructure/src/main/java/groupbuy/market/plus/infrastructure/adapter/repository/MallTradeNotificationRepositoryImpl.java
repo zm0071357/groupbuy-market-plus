@@ -1,0 +1,83 @@
+package groupbuy.market.plus.infrastructure.adapter.repository;
+
+import com.alibaba.fastjson2.JSON;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.trade.adapter.repository.MallTradeNotificationRepository;
+import groupbuy.market.plus.domain.trade.model.valobj.MallNotifyTaskVO;
+import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
+import groupbuy.market.plus.domain.trade.model.valobj.MallTradeEventVO;
+import groupbuy.market.plus.infrastructure.dao.MallNotifyTaskDao;
+import groupbuy.market.plus.infrastructure.dao.po.MallNotifyTask;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.annotation.Resource;
+import java.util.Date;
+import java.util.List;
+
+/** 把商城通知和退款结果映射到独立的通知任务记录。 */
+@Repository
+public class MallTradeNotificationRepositoryImpl implements MallTradeNotificationRepository {
+
+    @Resource
+    private MallNotifyTaskDao dao;
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueue(MallTradeEventVO event) {
+        String payload = JSON.toJSONString(event);
+        MallNotifyTask task = MallNotifyTask.builder().eventId(event.eventId()).mallId(event.mallId())
+                .merchantId(event.merchantId()).activityId(event.activityId()).teamId(event.teamId())
+                .outTradeNo(event.outTradeNo()).taskType(event.type().code()).parameterJson(payload)
+                .refundStatus(event.type() == MallTradeEventVO.Type.ORDER_REFUND_REQUIRED ? "PENDING" : null)
+                .build();
+        try {
+            if (dao.enqueue(task) != 1) {
+                throw new IllegalStateException("商城通知任务未落库");
+            }
+        } catch (DuplicateKeyException conflict) {
+            MallNotifyTask existing = dao.findForUpdate(event.eventId());
+            if (existing == null || !payload.equals(existing.getParameterJson())) {
+                throw conflict;
+            }
+        }
+    }
+
+    @Override
+    public List<String> listPending(int limit) {
+        return dao.listPending(limit);
+    }
+
+    @Override
+    public List<MallNotifyTaskVO> listForMall(String mallId, long afterId, int limit) {
+        return dao.listForMall(mallId, afterId, limit).stream().map(task ->
+                new MallNotifyTaskVO(task.getId(), task.getEventId(), task.getMerchantId(), task.getTeamId(),
+                        task.getOutTradeNo(), MallTradeEventVO.Type.fromCode(task.getTaskType()), task.getNotifyStatus(),
+                        task.getNotifyCount(), task.getRefundStatus())).toList();
+    }
+
+    @Override
+    public boolean retry(String mallId, String eventId) {
+        return dao.retry(mallId, eventId) == 1;
+    }
+
+    @Override
+    public boolean completeRefund(ActivityOwnerVO owner, String eventId, String outTradeNo, MallRefundResultVO result) {
+        return dao.completeRefund(owner.getMallId(), owner.getMerchantId(), outTradeNo, eventId, result.status(),
+                result.outRefundNo(), result.completedAt() == null ? null : Date.from(result.completedAt())) == 1;
+    }
+
+    @Override
+    public MallRefundResultVO findRefund(ActivityOwnerVO owner, String outTradeNo, String eventId) {
+        MallNotifyTask task = dao.findRefund(owner.getMallId(), owner.getMerchantId(), outTradeNo, eventId);
+        if (task == null) {
+            return null;
+        }
+        Date completedAt = task.getCompletedAt();
+        return new MallRefundResultVO(task.getRefundStatus(), task.getOutRefundNo(),
+                completedAt == null ? null : completedAt.toInstant());
+    }
+
+}

@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.trade.model.entity;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -17,6 +18,15 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 public class OrderDetailEntity {
+    /** 已认证的商城及商家归属。空值供历史流程使用。 */
+    private ActivityOwnerVO owner;
+
+    /** 商城外部商品号及首次下单的参团意图，供锁单重试核对。 */
+    private String externalGoodsId;
+    private String requestedTeamId;
+    private String requestedInviteId;
+    private Long requestedTierId;
+
 
     /**
      * 外部交易单号

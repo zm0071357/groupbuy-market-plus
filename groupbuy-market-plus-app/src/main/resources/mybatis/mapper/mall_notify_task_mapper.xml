@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.market.plus.infrastructure.dao.MallNotifyTaskDao">
+    <resultMap id="mallTask" type="groupbuy.market.plus.infrastructure.dao.po.MallNotifyTask">
+        <id column="id" property="id"/>
+        <result column="mall_event_id" property="eventId"/>
+        <result column="mall_id" property="mallId"/>
+        <result column="merchant_id" property="merchantId"/>
+        <result column="team_id" property="teamId"/>
+        <result column="mall_out_trade_no" property="outTradeNo"/>
+        <result column="task_type" property="taskType"/>
+        <result column="notify_status" property="notifyStatus"/>
+        <result column="notify_count" property="notifyCount"/>
+        <result column="parameter_json" property="parameterJson"/>
+        <result column="refund_result_status" property="refundStatus"/>
+        <result column="refund_result_no" property="outRefundNo"/>
+        <result column="refund_result_time" property="completedAt"/>
+    </resultMap>
+
+    <insert id="enqueue">
+        INSERT INTO notify_task (task_id, mall_event_id, mall_id, merchant_id, activity_id, team_id, mall_out_trade_no,
+                                 task_type, notify_type, notify_count, notify_status, parameter_json, refund_result_status,
+                                 create_time, update_time)
+        VALUES (#{eventId}, #{eventId}, #{mallId}, #{merchantId}, #{activityId}, #{teamId}, #{outTradeNo,jdbcType=VARCHAR},
+                #{taskType}, 'HTTP', 0, 0, #{parameterJson}, #{refundStatus,jdbcType=VARCHAR}, now(), now())
+    </insert>
+
+    <!-- 锁定读可见竞争事务刚提交的任务，避免唯一键冲突时用旧快照判断。 -->
+    <select id="findForUpdate" resultMap="mallTask">
+        select mall_event_id, parameter_json
+        from notify_task
+        where mall_event_id = #{eventId}
+        for update
+    </select>
+
+    <!-- 对外事件独立调度，旧库存回补和历史 HTTP/MQ 事件由原任务类型扫描。 -->
+    <select id="listPending" resultType="java.lang.String">
+        select mall_event_id
+        from notify_task
+        where mall_event_id is not null and notify_status in (0, 2) and task_type in (6, 7, 8)
+        order by id
+        limit #{limit}
+    </select>
+
+    <select id="findPending" resultMap="mallTask">
+        select mall_event_id, mall_id, notify_count, parameter_json
+        from notify_task
+        where mall_event_id = #{eventId} and notify_status in (0, 2)
+    </select>
+
+    <update id="updateDelivery">
+        update notify_task
+        set notify_status = #{status}, notify_count = notify_count + 1, update_time = now()
+        where mall_event_id = #{eventId} and notify_status in (0, 2)
+    </update>
+
+    <select id="listForMall" resultMap="mallTask">
+        select id, mall_event_id, merchant_id, team_id, mall_out_trade_no, task_type,
+               notify_status, notify_count, refund_result_status
+        from notify_task
+        where mall_id = #{mallId} and mall_event_id is not null and id &gt; #{afterId}
+        order by id
+        limit #{limit}
+    </select>
+
+    <update id="retry">
+        update notify_task
+        set notify_status = 2, notify_count = 0, update_time = now()
+        where mall_id = #{mallId} and mall_event_id = #{eventId} and notify_status = 3
+    </update>
+
+    <!-- 资金退款终态与发送确认独立，重复回传禁止覆盖已保存的终态。 -->
+    <update id="completeRefund">
+        update notify_task
+        set refund_result_status = #{status}, refund_result_no = #{outRefundNo,jdbcType=VARCHAR},
+            refund_result_time = #{completedAt,jdbcType=TIMESTAMP}, update_time = now()
+        where mall_id = #{mallId} and merchant_id = #{merchantId}
+          and mall_out_trade_no = #{outTradeNo} and mall_event_id = #{eventId} and refund_result_status = 'PENDING'
+    </update>
+
+    <select id="findRefund" resultMap="mallTask">
+        select refund_result_status, refund_result_no, refund_result_time
+        from notify_task
+        where mall_id = #{mallId} and merchant_id = #{merchantId}
+          and mall_out_trade_no = #{outTradeNo} and task_type = 8 and mall_event_id is not null
+        <if test="eventId != null">
+            and mall_event_id = #{eventId}
+        </if>
+        order by id desc
+        limit 1
+    </select>
+</mapper>

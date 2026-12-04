@@ -20,6 +20,9 @@ import java.util.concurrent.TimeUnit;
 @NoArgsConstructor
 public class IndexResponseDTO {
 
+    /** 本次试算命中的拼团活动。 */
+    private Long activityId;
+
     /**
      * 商品信息
      */

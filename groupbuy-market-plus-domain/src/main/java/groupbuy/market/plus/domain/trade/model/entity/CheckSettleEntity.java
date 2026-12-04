@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.trade.model.entity;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -15,6 +16,9 @@ import java.util.Date;
 @AllArgsConstructor
 @NoArgsConstructor
 public class CheckSettleEntity {
+    /** 已认证的商城及商家归属。空值供历史流程使用。 */
+    private ActivityOwnerVO owner;
+
 
     /**
      * 用户ID

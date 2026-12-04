@@ -19,6 +19,15 @@
 | 回调通知 | HTTP 或 RabbitMQ 两种方式，回调任务落库，失败定时补偿，最多重试 5 次 |
 | 动态配置 | 降级开关、按用户切量、来源渠道黑名单，通过 Redis 发布订阅实时生效，无需重启 |
 
+## 商城接入流程
+
+1. 中台运营登记商城及 HTTPS 回调地址，为商城服务端签发独立凭证。
+2. 商城按商家同步商品，发布普通单档拼团活动。商品和活动按商城及商家隔离。
+3. 商城调用现有试算、锁单接口，按锁定金额收款，确认支付后调用结算接口。
+4. 商城验签并幂等处理成团、关单或退款通知。退款完成后回传结果，必要时通过订单查询补查状态。
+
+接入前按顺序执行数据库迁移，并为该商城配置独立的回调签名密钥。请求和响应示例见[商城接入与商家活动管理](#商城接入与商家活动管理)和[商城交易回调](#商城交易回调)。
+
 ## 技术栈
 
 | 类别 | 选型 |
@@ -181,52 +190,93 @@ java -jar groupbuy-market-plus-app/target/groupbuy-market-plus-app.jar
 | POST | `/trade/lock_order` | 锁单 |
 | POST | `/trade/settle_order` | 结算 |
 | POST | `/trade/refund_order` | 退单 |
+| POST | `/trade/refund_result` | 回传退款结果 |
+| GET | `/trade/orders/{outTradeNo}?merchantId=...` | 补查订单、组队及退款状态 |
 | POST | `/trade/team_progress/{teamId}` | 查询组队进度 |
 | POST | `/trade/invite` | 生成邀请码 |
 | POST | `/dcc/config/update?key=&value=` | 推送动态配置 |
 
-运营接口见[活动运营管理](#运营管理接口)。老带新活动的试算和锁单均使用[同一套新老客规则](#老带新拼团)。
+### 商城接入与商家活动管理
 
-### 商品页试算 `/index/calc`
+中台运营使用 `GROUPBUY_ADMIN_TOKEN` 管理商城接入。商城服务端持独立凭证调用开放接口，并负责确认当前登录人有权操作路径中的 `merchantId`。中台从凭证确定 `mallId`，商品和活动按 `mallId + merchantId` 归属保存。两个商家或商城可以复用相同的外部商品号。
+
+| 方法 | 运营路径 | 用途 |
+|---|---|---|
+| GET | `/admin/group-buy/malls` | 按 `afterMallId`、`limit` 查询商城 |
+| POST | `/admin/group-buy/malls` | 登记商城并签发凭证，传 `mallId`、`name`、`callbackUrl` |
+| PUT | `/admin/group-buy/malls/{mallId}` | 修改 `name`、`enabled`、`callbackUrl` |
+| POST | `/admin/group-buy/malls/{mallId}/rotate-credential` | 轮换凭证，旧凭证随即失效 |
+| GET | `/admin/group-buy/malls/{mallId}/notify-tasks` | 分页查询通知及退款状态 |
+| POST | `/admin/group-buy/malls/{mallId}/notify-tasks/{eventId}/retry` | 将终态失败通知放回待投递队列 |
+
+签发响应的 `data.token` 仅在创建和轮换时返回，请存入商城服务端的凭证管理系统。商城通过 `Authorization: Bearer <token>` 调用开放接口。凭证无效或商城停用时返回 HTTP 401、业务码 `E0043`。回调地址登记时要求 HTTPS，地址须包含主机，且不得含用户信息、查询参数或片段。商城交易结果通过登记的地址投递。
+
+以下路径以 `/open/v1/group-buy/merchants/{merchantId}` 为前缀。
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| PUT | `/products/{goodsId}` | 同步商城商品名称和原价，传 `name`、`originalPrice` |
+| GET | `/products` | 分页查询商家已同步的商品 |
+| GET | `/activities` | 分页查询商家活动 |
+| GET | `/activities/{id}` | 查询商家活动详情 |
+| POST | `/activities/preview` | 校验单档普通团参数 |
+| POST | `/activities` | 创建活动草稿 |
+| PUT | `/activities/{id}` | 更新活动草稿 |
+| POST | `/activities/{id}/publish` | 发布活动 |
+| POST | `/activities/{id}/offline` | 下架活动 |
+
+先同步商品，再调用预览、创建或更新。活动使用商城的外部 `goodsId`，金额单位为元，活动起止时间使用带时区的 ISO 8601 字符串。成团人数支持 2 至 10000 人，团有效期默认 30 分钟，每位用户默认可参团 1 次。当前沿用原有团长价规则，预览同时返回团长价格。预览、创建和更新的请求示例如下。
 
 ```json
 {
-  "userId": "user01",
-  "goodsId": "9890001",
-  "source": "s01",
-  "channel": "c01"
+  "name": "三人拼团",
+  "goodsId": "sku-01",
+  "startTime": "2027-01-01T10:00:00+08:00",
+  "endTime": "2027-01-08T10:00:00+08:00",
+  "targetCount": 3,
+  "memberPrice": 79.00,
+  "validMinutes": 30,
+  "userLimit": 1
 }
 ```
 
-有资格的用户在 `data.tiers` 中收到可选开团档位，每档包含 `tierId`、`targetCount`、`memberPrice` 和 `leaderPrice`。普通团和不具备资格的用户返回空档位列表。可加入的档位组队在 `teamList` 中携带开团时的 `tierId` 和 `memberPrice`，改价后仍按该组队的价格参团。
+越权查询活动与活动不存在使用同一业务错误 `E0039`。重复发布返回原活动编号，重复下架返回成功。旧运营入口仍负责空归属历史活动。正式交易使用上方登记的商城凭证，从商城服务端调用。
+
+部署前按顺序执行 [商城接入迁移](db/migration/2026-12-04-1-mall-access.sql)、[商品活动归属迁移](db/migration/2026-12-04-2-mall-activity-scope.sql)、[交易归属迁移](db/migration/2026-12-04-3-mall-trade-scope.sql) 和 [商城通知迁移](db/migration/2026-12-04-4-mall-trade-notifications.sql)。执行前核对已有活动运营迁移和目标库真实表结构。中台内部商品号使用 32 个 ASCII 字符，`sku.goods_id`、`sc_sku_activity.goods_id`、`group_buy_team.goods_id` 和 `group_buy_team_order.goods_id` 至少需要容纳 32 个字符。历史记录沿用迁移中的空归属默认值。全量更新应用实例后，在独立环境验证同商品号的跨商城发布，再开放入口。
+
+```sql
+SELECT table_name, column_name, column_type, character_maximum_length
+FROM information_schema.columns
+WHERE table_schema = DATABASE()
+  AND ((table_name IN ('sku', 'sc_sku_activity', 'group_buy_team', 'group_buy_team_order') AND column_name = 'goods_id')
+       OR (table_name = 'sku' AND column_name = 'original_price')
+       OR (table_name = 'group_buy_team_order' AND column_name = 'out_trade_no')
+       OR (table_name = 'notify_task' AND column_name = 'task_id'));
+```
+
+若商品号不足 32 个字符，先按目标库的字段定义和索引约束扩列。原价字段需支持两位小数及接口允许的价格上限 999999.99 元。确认商城订单号列宽支持接口上限，组队和订单内部 ID 全局唯一。用 `SHOW INDEX FROM group_buy_team_order` 检查是否存在阻止两家商城使用同一外部单号的旧全局唯一索引，按已确认的目标库索引调整。通知任务号须容纳 `MALL_REFUND:` 加内部订单号。
+
+新商城写入数据后，如需回退，先停止开放入口并保留数据库备份，优先切到仍具备归属过滤的兼容版本。切回迁移前的应用时，须先在备份中按归属隔离开放商城的数据，同时保留历史商城最新的订单与任务记录。
+
+### 商品页试算 `/index/calc`
+
+商城交易请求统一在服务端发送 `Authorization: Bearer <商城凭证>`。商城校验商家和用户身份，向中台传入 `merchantId`。中台由凭证识别商城，使用登记商品的来源和渠道。
+
+```json
+{"merchantId":"merchant-a","userId":"user01","goodsId":"sku-01"}
+```
+
+响应中的 `activityId` 用于下单，`goods.goodsId` 为商城商品号，`tiers` 返回团员价、团长价和组队人数。有进行中的团时，`teamList` 返回可以展示的组队。最终支付金额取锁单响应。
 
 ### 锁单 `/trade/lock_order`
 
 ```json
-{
-  "userId": "user01",
-  "teamId": "",
-  "activityId": 100123,
-  "goodsId": "9890001",
-  "source": "s01",
-  "channel": "c01",
-  "inviteId": "",
-  "outTradeNo": "商城侧订单号",
-  "notifyConfig": {
-    "notifyType": 1,
-    "notifyUrl": "http://商城地址/group_buy_notify",
-    "headerRefundNotifyUrl": "http://商城地址/header_refund_notify"
-  }
-}
+{"merchantId":"merchant-a","userId":"user01","goodsId":"sku-01","activityId":100123,"outTradeNo":"mall-order-001"}
 ```
 
-- `teamId` 为空表示开团（成为团长），不为空表示加入该组队。
-- `inviteId` 为邀请码，凭码参团时填写。只传邀请码也会解析出参团组队。
-- 自选档位团开团时传入 `tierId`（如 `1`），参团时可省略。如同时传入，必须和已选组队的档位一致。档位团须在同一来源和渠道内参团。普通团省略 `tierId`。
-- 锁单成功返回 `teamId`，商城可以用它查询进度或生成邀请。重复请求同一笔未支付订单时返回原组队和原金额。
-- `notifyType`：`1` HTTP（填 `notifyUrl`、`headerRefundNotifyUrl`），`2` MQ（填 `notifyMQ`、`refundNotifyMQ`、`headerRefundNotifyMQ`）。
+开团时省略 `teamId` 和 `inviteId`。参团可传其一，同时传入时须指向同一组队。普通单档团开团可省略 `tierId`。商城接入回调地址在运营登记时配置，锁单请求省略 `notifyConfig`。
 
-锁单响应的 `deductionPrice` 是总优惠，等于 `originalPrice - payPrice`，包含团长额外优惠。未支付订单重试时按原订单金额返回。用户不具备活动参与资格时返回 `E0033`，参团商品与开团商品不一致时返回 `E0034`。自选档位缺失、无效或与组队不一致时返回 `E0035`，档位配置校验失败返回 `E0036`，档位团来源或渠道不一致返回 `E0037`。
+返回 `teamId`、`orderId`、`payPrice` 和 `payDeadline`。`deductionPrice` 为原价与实付价之差，包含团长优惠。商城订单号须为 1 至 64 个 ASCII 字符，以字母或数字开头，后续允许字母、数字、点、下划线和连字符。后续请求需保留原单号的大小写。同一商城内单号和下单意图一致时回放原锁单及当前状态，关键参数不同返回 `E0051`。商城只为仍可支付的订单创建支付。归属外商品、团或邀请码按对应资源的不存在口径处理。
 
 ### 运营管理接口
 
@@ -269,6 +319,8 @@ java -jar groupbuy-market-plus-app/target/groupbuy-market-plus-app.jar
 
 ### 老带新拼团
 
+以下为历史活动能力。商城通用接口本期开放普通单档团。
+
 运营在活动草稿中设置 `oldBringsNewEnabled: true` 即可启用老带新，设为 `false` 可关闭。旧草稿、商品映射和已有组队的 `eligibilityShopId` 非空时仍表示已开启，店铺值不参与资格计算。开团时保存启用状态，参团按组队保存的状态判断。档位活动可开启老带新，免拼与老带新互斥（`E0050`）。
 
 | 用户资格 | 条件 | 可进行的操作 |
@@ -303,32 +355,23 @@ java -jar groupbuy-market-plus-app/target/groupbuy-market-plus-app.jar
 
 ```json
 {
+  "merchantId": "merchant-a",
   "userId": "user01",
-  "outTradeNo": "商城侧订单号",
-  "outTradeNoPayTime": "2026-10-27T10:00:00.000+08:00",
-  "source": "s01",
-  "channel": "c01"
+  "outTradeNo": "mall-order-001",
+  "paidAmount": 75.05,
+  "outTradeNoPayTime": "2027-01-01T10:00:20.000+08:00"
 }
 ```
 
-响应中 `isComplete` 为 `true` 表示本次结算使拼团完成。
+商城确认支付渠道结果后再调用结算，金额单位为元，使用原始支付时间检查截止边界，数据库按秒保存支付确认。实付金额与锁单金额不符返回 `E0052`，订单补查返回最近一次金额异常的报告，供商城核对。重复确认已处理的同一笔付款不会重复计数。`isComplete` 为 true 表示该请求促成成团，`teamStatus` 表示团当前状态。订单已关单但后来收到有效付款时，`refundRequired` 为 true，并生成退款请求。
 
-### 退单 `/trade/refund_order`
+### 退单、组队和邀请
 
-```json
-{
-  "userId": "user01",
-  "outTradeNo": "商城侧订单号",
-  "source": "s01",
-  "channel": "c01"
-}
-```
-
-### 生成邀请码 `/trade/invite`
-
-```json
-{ "userId": "user01", "teamId": "TEAM12345678" }
-```
+- `POST /trade/refund_order` 传 `merchantId`、`userId`、`outTradeNo`。中台按订单状态决定关单或发起退款。
+- `POST /trade/team_progress/{teamId}?merchantId=merchant-a` 返回组队状态、人数和截止时间。
+- `POST /trade/invite` 传 `merchantId`、`userId`、`teamId`。邀请人须是团内成员。
+- `GET /trade/orders/{outTradeNo}?merchantId=merchant-a` 补查订单、组队及退款状态。
+- `POST /trade/refund_result` 回传 `merchantId`、`outTradeNo`、通知中的 `refundRequestId` 和 `status`。`SUCCEEDED` 同时传 `outRefundNo`、带时区的 `completedAt`，`FAILED` 省略这两项。相同结果可以重试。
 
 ### 动态配置 `/dcc/config/update`
 
@@ -340,24 +383,25 @@ java -jar groupbuy-market-plus-app/target/groupbuy-market-plus-app.jar
 
 示例：`POST /dcc/config/update?key=scBlack&value=s02,c02,c03`
 
-### 回调内容
+### 商城交易回调
 
-拼团完成时向商城回调：
+中台向商城登记的 HTTPS 地址发送事件。商城验证签名及时间窗口，核对事件头与消息体的 `eventId` 一致，再持久化接收结果并幂等处理，返回 HTTP 2xx 和响应体 `success` 表示送达。收到关单通知时，先检查真实支付状态。发现已付款则补报结算，由中台生成需要的退款通知。收到退款通知后使用 `refundRequestId` 幂等发起退款，再回传最终结果。
 
-```json
-{
-  "teamId": "TEAM12345678",
-  "outTradeNoList": ["订单号1", "订单号2", "订单号3"],
-  "inviteUserIdList": ["邀请人ID"]
-}
-```
+| 事件 `type` | 商城处理 |
+| --- | --- |
+| `TEAM_COMPLETED` | 按 `outTradeNos` 为团内已支付订单履约 |
+| `ORDER_CLOSE_REQUIRED` | 检查并关闭未支付的 `outTradeNo` |
+| `ORDER_REFUND_REQUIRED` | 按 `refundRequestId` 将 `refundAmount` 退回原订单 |
 
-MQ 回调收到 RabbitMQ 发布确认且消息未被退回后记为成功。拒绝确认、消息退回和确认超时按回调失败进入补偿。商城侧按业务标识幂等处理，补偿可能重复发送同一回调。
+签名头为 `X-GroupBuy-Timestamp`（Unix 秒）、`X-GroupBuy-Event-Id` 和 `X-GroupBuy-Signature`。签名使用商城独立密钥对「时间戳、换行、原始 HTTP 请求体」计算 HMAC-SHA256，输出十六进制。密钥由部署侧通过 `GROUPBUY_MALL_WEBHOOK_SIGNING_KEYS` 注入，格式为商城 ID 到 Base64 编码密钥的 JSON 对象，解码后至少 32 字节。内网商城可以由部署侧通过 `GROUPBUY_MALL_WEBHOOK_PINNED_IPS` 登记主机名到固定 IP 的映射。
+
+事件和业务状态同事务入库，投递失败由 Job 重试。收到了退款请求与实际退款完成分别记录。历史回调继续使用原 HTTP 或 MQ 约定。新商城的退单 MQ 路由用于中台内部库存补偿，应限制为内部订阅。
 
 ## 定时任务
 
 | 任务 | 频率 | 说明 |
 |---|---|---|
+| `MallTradeNotifyJob` | 每 10 秒 | 投递商城成团、关单及退款通知 |
 | `TeamSuccessNotifyJob` | 每 10 秒 | 补偿发送拼团完成回调 |
 | `OrderRefundNotifyJob` | 每 10 秒 | 补偿发送退单回调 |
 | `HeaderRefundNotifyJob` | 每 10 秒 | 补偿发送团长退单补偿回调 |
