@@ -37,7 +37,9 @@ public class TeamFilter implements LogicHandler<CheckLockEntity, LockOrderLinkFa
         }
 
         log.info("锁单责任链 - 组队过滤节点，校验组队有效性，用户ID：{}，组队ID：{}", checkLockEntity.getUserId(), checkLockEntity.getTeamId());
-        GroupBuyTeamEntity groupBuyTeamEntity = tradeRepository.getTeamById(checkLockEntity.getTeamId());
+        GroupBuyTeamEntity groupBuyTeamEntity = checkLockEntity.getOwner() == null
+                ? tradeRepository.getTeamById(checkLockEntity.getTeamId())
+                : tradeRepository.getTeamById(checkLockEntity.getOwner(), checkLockEntity.getTeamId());
         if (groupBuyTeamEntity == null) {
             throw new AppException(ResponseCodeEnum.E0015.getCode(), ResponseCodeEnum.E0015.getInfo());
         }

@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.trade.model.valobj;
 
+import java.util.Date;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,6 +14,9 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class TeamProgressVO {
+    /** 组队截止时间。 */
+    private Date endTime;
+
 
     /**
      * 拼团状态

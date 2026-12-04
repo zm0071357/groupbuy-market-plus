@@ -7,39 +7,71 @@
         <result column="state" property="state"/>
         <result column="draft_json" property="draftJson"/>
     </resultMap>
-    <select id="products" resultMap="groupbuy.market.plus.infrastructure.dao.SkuDao.dataMap">
-        select id, goods_id, goods_name, source, channel, original_price
-        from sku where id > #{afterId} order by id limit #{limit}
+    <resultMap id="adminProduct" type="groupbuy.market.plus.infrastructure.dao.po.Sku"
+               extends="groupbuy.market.plus.infrastructure.dao.SkuDao.dataMap">
+        <result column="external_goods_id" property="externalGoodsId"/>
+    </resultMap>
+    <sql id="owner">
+        mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId}
+    </sql>
+    <select id="products" resultMap="adminProduct">
+        select id, goods_id, external_goods_id, goods_name, source, channel, original_price
+        from sku where <include refid="owner"/> and id > #{afterId} order by id limit #{limit}
     </select>
-    <select id="product" resultMap="groupbuy.market.plus.infrastructure.dao.SkuDao.dataMap">
-        select id, goods_id, goods_name, source, channel, original_price
-        from sku where goods_id = #{goodsId} and source = #{source} and channel = #{channel}
+    <select id="product" resultMap="adminProduct">
+        select id, goods_id, external_goods_id, goods_name, source, channel, original_price
+        from sku where <include refid="owner"/>
+        <choose>
+            <when test="owner.mallId != ''">and external_goods_id = #{goodsId}</when>
+            <otherwise>and goods_id = #{goodsId}</otherwise>
+        </choose>
+        and source = #{source} and channel = #{channel}
         <if test="lock">for update</if>
     </select>
+    <insert id="insertScopedProduct">
+        insert into sku (mall_id, merchant_id, goods_id, external_goods_id, goods_name, source, channel, original_price, create_time, update_time)
+        values (#{owner.mallId}, #{owner.merchantId}, #{sku.goodsId}, #{sku.externalGoodsId}, #{sku.goodsName},
+                #{sku.source}, #{sku.channel}, #{sku.originalPrice}, now(), now())
+    </insert>
+    <update id="updateScopedProduct">
+        update sku set goods_name = #{sku.goodsName}, original_price = #{sku.originalPrice}, update_time = now()
+        where <include refid="owner"/> and external_goods_id = #{sku.externalGoodsId}
+    </update>
     <select id="list" resultMap="draft">
         select id, activity_id, state, draft_json from group_buy_activity_admin
-        where id > #{afterId} order by id limit #{limit}
+        where <include refid="owner"/> and id > #{afterId} order by id limit #{limit}
     </select>
     <select id="find" resultMap="draft">
-        select id, activity_id, state, draft_json from group_buy_activity_admin where id = #{id}
+        select id, activity_id, state, draft_json from group_buy_activity_admin
+        where <include refid="owner"/> and id = #{id}
         <if test="lock">for update</if>
     </select>
-    <insert id="create" useGeneratedKeys="true" keyProperty="id">
-        insert into group_buy_activity_admin (state, draft_json) values ('DRAFT', #{draftJson})
+    <insert id="create" useGeneratedKeys="true" keyProperty="activity.id">
+        insert into group_buy_activity_admin (mall_id, merchant_id, state, draft_json)
+        values (#{owner.mallId}, #{owner.merchantId}, 'DRAFT', #{activity.draftJson})
     </insert>
     <update id="updateDraft">
-        update group_buy_activity_admin set draft_json = #{draftJson} where id = #{id} and state = 'DRAFT'
+        update group_buy_activity_admin set draft_json = #{activity.draftJson}
+        where <include refid="owner"/> and id = #{activity.id} and state = 'DRAFT'
     </update>
     <update id="changeState">
-        update group_buy_activity_admin set activity_id = #{activityId}, state = #{state} where id = #{id}
+        update group_buy_activity_admin set activity_id = #{activity.activityId}, state = #{activity.state}
+        where <include refid="owner"/> and id = #{activity.id}
     </update>
-    <!-- 保留历史活动及组队，只替换已停止营业且没有在途组队的商品映射。 -->
+    <select id="findMappedActivity" resultType="java.lang.Long">
+        select activity_id from sc_sku_activity where <include refid="owner"/>
+        and goods_id = #{mapping.goodsId} and source = #{mapping.source} and channel = #{mapping.channel}
+        for update
+    </select>
+    <!-- 保留历史活动及组队，只替换同一商家已停止营业且没有在途组队的商品映射。 -->
     <update id="replaceInactiveMapping">
         update sc_sku_activity m
-        left join activity a on a.activity_id = m.activity_id
-        set m.activity_id = #{activityId}, m.tiers_json = #{tiersJson}, m.skip_group_price = #{skipGroupPrice,jdbcType=DECIMAL},
-            m.eligibility_shop_id = #{eligibilityShopId,jdbcType=VARCHAR}, m.update_time = now()
-        where m.goods_id = #{goodsId} and m.source = #{source} and m.channel = #{channel}
+        left join activity a on a.activity_id = m.activity_id and a.mall_id = m.mall_id and a.merchant_id = m.merchant_id
+        set m.activity_id = #{mapping.activityId}, m.tiers_json = #{mapping.tiersJson},
+            m.skip_group_price = #{mapping.skipGroupPrice,jdbcType=DECIMAL},
+            m.eligibility_shop_id = #{mapping.eligibilityShopId,jdbcType=VARCHAR}, m.update_time = now()
+        where m.mall_id = #{owner.mallId} and m.merchant_id = #{owner.merchantId}
+          and m.goods_id = #{mapping.goodsId} and m.source = #{mapping.source} and m.channel = #{mapping.channel}
           and (a.activity_id is null or a.status != 1 or a.opening_enabled = 0 or a.end_time &lt; now())
           and not exists (
             select 1 from group_buy_team t where t.activity_id = m.activity_id and t.goods_id = m.goods_id
@@ -47,7 +79,14 @@
           )
     </update>
     <insert id="insertMapping">
-        insert into sc_sku_activity (activity_id, goods_id, source, channel, tiers_json, skip_group_price, eligibility_shop_id, create_time, update_time)
-        values (#{activityId}, #{goodsId}, #{source}, #{channel}, #{tiersJson}, #{skipGroupPrice,jdbcType=DECIMAL}, #{eligibilityShopId,jdbcType=VARCHAR}, now(), now())
+        insert into sc_sku_activity (mall_id, merchant_id, activity_id, goods_id, source, channel, tiers_json,
+            skip_group_price, eligibility_shop_id, create_time, update_time)
+        values (#{owner.mallId}, #{owner.merchantId}, #{mapping.activityId}, #{mapping.goodsId}, #{mapping.source},
+            #{mapping.channel}, #{mapping.tiersJson}, #{mapping.skipGroupPrice,jdbcType=DECIMAL},
+            #{mapping.eligibilityShopId,jdbcType=VARCHAR}, now(), now())
     </insert>
+    <update id="stopManagedOpening">
+        update activity set opening_enabled = 0, update_time = now()
+        where <include refid="owner"/> and activity_id = #{activityId} and status = 1 and opening_enabled = 1
+    </update>
 </mapper>

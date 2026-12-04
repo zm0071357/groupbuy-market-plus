@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.activity.model.entity;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -38,5 +39,8 @@ public class MarketProductEntity {
      * 渠道
      */
     private String channel;
+
+    /** 经商城认证取得的归属，携带归属时 goodsId 使用商城商品号。 */
+    private ActivityOwnerVO owner;
 
 }
