@@ -4,7 +4,7 @@
 
 **架构**　沿用项目的 API、入口、领域、基础设施和装配分层。HTTP 入口根据凭证识别商城，交易领域接收显式归属，超时处理和结果通知从已落库的业务记录恢复归属。商城负责订单库存、资金与履约。
 
-**技术栈**　JDK 17、Spring Boot 2.7、MyBatis、MySQL、Redis、RabbitMQ、OkHttp。沿用 `AGENTS.md` 和 [现有商城接入能力](../../../README.md#商城接入与商家活动管理)。
+**技术栈**　JDK 17、Spring Boot 2.7、MyBatis、MySQL、Redis、RabbitMQ、OkHttp。沿用 `AGENTS.md` 和 [现有商城接入能力](../../../groupbuy-core/README.md#商城接入与商家活动管理)。
 
 ## 接口契约
 
