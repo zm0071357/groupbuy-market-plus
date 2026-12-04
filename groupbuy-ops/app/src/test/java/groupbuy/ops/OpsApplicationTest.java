@@ -3,11 +3,13 @@ package groupbuy.ops;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import groupbuy.ops.domain.configuration.CoreConfigurationPort;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
@@ -17,10 +19,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 import java.util.Map;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -32,7 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.password=",
         "spring.redis.host=127.0.0.1",
         "spring.sql.init.mode=always",
-        "spring.sql.init.schema-locations=classpath:db/migration/2026-12-04-1-ops-system.sql",
+        "spring.sql.init.schema-locations=classpath:db/migration/2026-12-04-1-ops-system.sql,"
+                + "classpath:db/migration/2026-12-04-2-ops-parameter-config.sql",
         "groupbuy.ops.bootstrap.username=test-admin",
         "groupbuy.ops.bootstrap.password=local-admin-test-password"
 })
@@ -47,6 +55,9 @@ class OpsApplicationTest {
 
     @Autowired
     private ObjectMapper mapper;
+
+    @MockBean
+    private CoreConfigurationPort core;
 
     @Test
     void bootstrapAdministratorCanGrantRoleAndRoleChangesRevokeExistingSession() throws Exception {
@@ -79,6 +90,45 @@ class OpsApplicationTest {
                 .andExpect(jsonPath("$.data.roles[0]").value("OPERATOR"));
         mvc.perform(get(BASE + "/system/audit-logs").header(HttpHeaders.AUTHORIZATION, admin))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void deployedParameterGrantsPermitProfileEditingAndProtectSensitiveOperations() throws Exception {
+        String admin = login("test-admin", "local-admin-test-password");
+        var mall = new CoreConfigurationPort.Mall("mall-a", "测试商城", true, "https://mall.example.com/notify");
+        when(core.listMalls("", 20)).thenReturn(List.of(mall));
+        when(core.listParameters()).thenReturn(List.of(new CoreConfigurationPort.Parameter("cutRange", "100")));
+
+        for (String role : List.of("DEVELOPER", "OPERATOR")) {
+            String username = "config-" + role.toLowerCase(java.util.Locale.ROOT);
+            mvc.perform(post(BASE + "/system/users").header(HttpHeaders.AUTHORIZATION, admin)
+                            .contentType(APPLICATION_JSON).content(mapper.writeValueAsString(Map.of(
+                                    "username", username, "displayName", "参数配置操作员",
+                                    "password", STAFF_PASSWORD, "roles", List.of(role)))))
+                    .andExpect(status().isOk());
+            String staff = login(username, STAFF_PASSWORD);
+            mvc.perform(get(BASE + "/config/malls").header(HttpHeaders.AUTHORIZATION, staff))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].mallId").value("mall-a"));
+            mvc.perform(put(BASE + "/config/malls/mall-a/profile").header(HttpHeaders.AUTHORIZATION, staff)
+                            .contentType(APPLICATION_JSON)
+                            .content("{\"name\":\"修改后的商城\",\"callbackUrl\":\"https://mall.example.com/updated\"}"))
+                    .andExpect(status().isOk());
+            mvc.perform(get(BASE + "/config/dcc").header(HttpHeaders.AUTHORIZATION, staff))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].key").value("cutRange"));
+            mvc.perform(put(BASE + "/config/dcc/cutRange").header(HttpHeaders.AUTHORIZATION, staff)
+                            .contentType(APPLICATION_JSON).content("{\"value\":\"70\"}"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(BASE + "/config/malls/mall-a/rotate-credential").header(HttpHeaders.AUTHORIZATION, staff))
+                    .andExpect(status().isForbidden());
+        }
+
+        verify(core, never()).updateParameter(anyString(), anyString());
+        verify(core, never()).rotateMallCredential(anyString());
+        when(core.rotateMallCredential("mall-a")).thenReturn(new CoreConfigurationPort.Credential("mall-a", "fixture-credential"));
+        mvc.perform(post(BASE + "/config/malls/mall-a/rotate-credential").header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.data.token").value("fixture-credential"));
     }
 
     private String login(String username, String password) throws Exception {

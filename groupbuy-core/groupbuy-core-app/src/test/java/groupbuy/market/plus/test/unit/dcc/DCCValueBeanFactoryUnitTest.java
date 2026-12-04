@@ -83,4 +83,15 @@ public class DCCValueBeanFactoryUnitTest {
         Assert.assertFalse(dccService.isDowngradeSwitch());
     }
 
+    @Test
+    public void refreshReadsPersistedValueInsteadOfOverwritingIt() {
+        when(bucket.get()).thenReturn("42");
+
+        listener.onMessage("groupbuy_market_plus_dcc", "refresh:cutRange,");
+
+        Assert.assertTrue(dccService.isCutRange(")"));
+        Assert.assertFalse(dccService.isCutRange("*"));
+        verify(bucket, never()).set("42");
+    }
+
 }
