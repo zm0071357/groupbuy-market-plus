@@ -1,0 +1,29 @@
+package groupbuy.ops.types;
+
+/** 运营服务对调用方公开的业务错误。 */
+public enum OpsError {
+    INVALID_PARAMETER("E1001", "请求参数不合法"),
+    UNAUTHENTICATED("E1002", "登录凭证无效或会话已失效"),
+    FORBIDDEN("E1003", "没有操作权限"),
+    NOT_FOUND("E1004", "记录不存在"),
+    CONFLICT("E1005", "记录状态冲突"),
+    INTERNAL_ERROR("E1000", "系统处理失败");
+
+    private final String code;
+    private final String message;
+
+    OpsError(String code, String message) {
+        this.code = code;
+        this.message = message;
+    }
+
+    /** 返回稳定的业务错误码。 */
+    public String getCode() {
+        return code;
+    }
+
+    /** 返回可显示给调用方的默认描述。 */
+    public String getMessage() {
+        return message;
+    }
+}
