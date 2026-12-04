@@ -12,6 +12,8 @@ import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.model.valobj.StatisticsVO;
 import groupbuy.market.plus.domain.activity.service.IndexGroupBuyMarketService;
+import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort;
+import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort.CustomerProfile;
 import groupbuy.market.plus.domain.trade.model.aggregate.SettleOrderAggregate;
 import groupbuy.market.plus.domain.trade.model.entity.ActivityEntity;
 import groupbuy.market.plus.domain.trade.model.entity.InviteEntity;
@@ -19,6 +21,7 @@ import groupbuy.market.plus.domain.trade.model.entity.OrderPaySuccessEntity;
 import groupbuy.market.plus.domain.trade.model.entity.UserEntity;
 import groupbuy.market.plus.domain.trade.model.valobj.ActivityStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.InviteStatusEnum;
+import groupbuy.market.plus.domain.trade.service.lock.CustomerEligibilityService;
 import groupbuy.market.plus.domain.trade.service.lock.LockOrderServiceImpl;
 import groupbuy.market.plus.domain.trade.service.lock.factory.LockOrderLinkFactory;
 import groupbuy.market.plus.domain.trade.service.lock.filter.*;
@@ -39,10 +42,14 @@ import org.redisson.api.RedissonClient;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
@@ -178,6 +185,31 @@ public class TieredGroupBuyUnitTest {
     }
 
     @Test
+    public void productTrialShowsNewAndReturningEligibilityFromPlatformProfile() throws Exception {
+        IndexController index = new IndexController();
+        CustomerEligibilityService eligibility = new CustomerEligibilityService();
+        CustomerProfilePort profiles = mock(CustomerProfilePort.class);
+        Instant now = Instant.parse("2026-12-03T10:00:00Z");
+        Instant createdAt = Instant.parse("2026-12-01T10:00:00Z");
+        ReflectionTestUtils.setField(eligibility, "customerProfilePort", profiles);
+        ReflectionTestUtils.setField(eligibility, "clock", Clock.fixed(now, ZoneOffset.UTC));
+        ReflectionTestUtils.setField(index, "customerEligibilityService", eligibility);
+        ReflectionTestUtils.setField(index, "indexGroupBuyMarketService", trialService);
+        when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID, ActivityOwnerVO.LEGACY)).thenReturn(StatisticsVO.builder().build());
+        setTrial(TIERS, "100").setEligibilityShopId("legacy-shop");
+        when(profiles.findByUserId("buyer")).thenReturn(
+                Optional.of(new CustomerProfile(createdAt, 3)), Optional.of(new CustomerProfile(createdAt, 4)));
+        IndexRequestDTO request = new ObjectMapper().readValue("""
+                {"userId":"buyer","goodsId":"%s","source":"%s","channel":"%s"}
+                """.formatted(GOODS_ID, SOURCE, CHANNEL), IndexRequestDTO.class);
+
+        assertEquals(new IndexResponseDTO.CustomerEligibility(false, true, "E0047", null),
+                index.index(request).getData().getCustomerEligibility());
+        assertEquals(new IndexResponseDTO.CustomerEligibility(true, false, null, "E0048"),
+                index.index(request).getData().getCustomerEligibility());
+    }
+
+    @Test
     public void inviteJoinKeepsOriginalPriceAndCountAfterTierEdit() throws Exception {
         LockOrderResponseDTO leader = lock("leader", null, null, 3L);
         doReturn(InviteEntity.builder().teamId(leader.getTeamId()).inviteUserId("leader")
@@ -227,11 +259,13 @@ public class TieredGroupBuyUnitTest {
         assertEquals(new BigDecimal("90"), lock("ordinary-member", ordinary.getTeamId(), null, null).getPayPrice());
     }
 
-    private void setTrial(List<GroupBuyTierVO> tiers, String originalPrice) throws Exception {
+    private ActivityVO setTrial(List<GroupBuyTierVO> tiers, String originalPrice) throws Exception {
+        ActivityVO activity = ActivityVO.builder().activityId(ACTIVITY_ID).validTime(15).target(2).tiers(tiers).build();
         when(trialService.indexMarketTrial(any())).thenReturn(TrialBalanceEntity.builder()
-                .activityVO(ActivityVO.builder().activityId(ACTIVITY_ID).validTime(15).target(2).tiers(tiers).build())
+                .activityVO(activity)
                 .goodsId(GOODS_ID).originalPrice(new BigDecimal(originalPrice)).payPrice(new BigDecimal("90"))
                 .isEnable(true).build());
+        return activity;
     }
 
     private LockOrderResponseDTO lock(String user, String teamId, String inviteId, Long tierId) {
