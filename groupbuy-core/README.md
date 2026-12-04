@@ -1,4 +1,4 @@
-# groupbuy-market-plus 拼团营销服务
+# groupbuy-core 拼团核心服务
 
 面向电商商城的**拼团营销中台**。商城负责商品、下单与支付；本服务负责拼团价格试算、组队、锁单、结算、退单、邀请返利，并在拼团完成或退单时通过 HTTP / MQ 回调通知商城。
 
@@ -43,13 +43,13 @@
 项目按 DDD 分层拆为 6 个 Maven 模块：
 
 ```
-groupbuy-market-plus
-├── groupbuy-market-plus-api             对外接口定义、请求 / 响应 DTO
-├── groupbuy-market-plus-app             启动类、配置类、MyBatis 映射文件、测试
-├── groupbuy-market-plus-domain          领域层：activity（试算）/ tag（人群标签）/ trade（交易）
-├── groupbuy-market-plus-infrastructure  仓储实现、DAO、Redis / MQ / HTTP 适配、动态配置
-├── groupbuy-market-plus-trigger         入口层：HTTP 接口、定时任务、MQ 监听
-└── groupbuy-market-plus-types           通用组件：规则树、责任链、注解、枚举、异常
+groupbuy-core
+├── groupbuy-core-api             对外接口定义、请求 / 响应 DTO
+├── groupbuy-core-app             启动类、配置类、MyBatis 映射文件、测试
+├── groupbuy-core-domain          领域层：activity（试算）/ tag（人群标签）/ trade（交易）
+├── groupbuy-core-infrastructure  仓储实现、DAO、Redis / MQ / HTTP 适配、动态配置
+├── groupbuy-core-trigger         入口层：HTTP 接口、定时任务、MQ 监听
+└── groupbuy-core-types           通用组件：规则树、责任链、注解、枚举、异常
 ```
 
 ### 流程编排
@@ -143,7 +143,7 @@ WHERE activity_id = 100123 AND goods_id = '9890001'
 
 ### 3. 配置
 
-编辑 `groupbuy-market-plus-app/src/main/resources/application-dev.yml`，填写以下连接信息（默认留空）：
+编辑 `groupbuy-core-app/src/main/resources/application-dev.yml`，填写以下连接信息（默认留空）：
 
 ```yaml
 spring:
@@ -173,10 +173,10 @@ redis:
 mvn clean package -DskipTests
 
 # 启动
-java -jar groupbuy-market-plus-app/target/groupbuy-market-plus-app.jar
+java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 ```
 
-也可以在 IDE 中直接运行 `groupbuy-market-plus-app` 模块的 `groupbuy.market.plus.Application`。
+也可以在 IDE 中直接运行 `groupbuy-core-app` 模块的 `groupbuy.market.plus.Application`。
 
 ## 接口说明
 
@@ -413,14 +413,14 @@ WHERE table_schema = DATABASE()
 
 ## 测试
 
-测试代码位于 `groupbuy-market-plus-app/src/test/java`：
+测试代码位于 `groupbuy-core-app/src/test/java`：
 
 | 目录 | 类型 | 说明 |
 |---|---|---|
 | `test/unit` | 单元测试 | 基于 Mockito，不依赖 MySQL / Redis / RabbitMQ，可直接运行 |
 | `test/domain` | 集成测试 | 启动 Spring 上下文，需要先准备好外部服务与测试数据 |
 
-> `groupbuy-market-plus-app/pom.xml` 中 surefire 配置了 `skipTests=true`，`mvn test` 默认不会执行测试，请在 IDE 中运行测试类。
+> `groupbuy-core-app/pom.xml` 中 surefire 配置了 `skipTests=true`，`mvn test` 默认不会执行测试，请在 IDE 中运行测试类。
 
 ## 分支与提交规范
 
