@@ -44,6 +44,6 @@ public class ActivityAdminAuthConfig implements WebMvcConfigurer {
                 objectMapper.writeValue(response.getWriter(), Response.builder().code(code.getCode()).info(code.getInfo()).build());
                 return false;
             }
-        }).addPathPatterns("/admin/group-buy", "/admin/group-buy/**");
+        }).addPathPatterns("/admin/group-buy", "/admin/group-buy/**", "/dcc/config", "/dcc/config/**");
     }
 }
