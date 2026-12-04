@@ -16,6 +16,12 @@ public interface MallAccessRepository {
     /** 更新商城配置，记录不存在时返回 false。 */
     boolean update(MallConnectionEntity mall);
 
+    /** 更新商城名称和回调地址。 */
+    boolean updateProfile(String mallId, String name, String callbackUrl);
+
+    /** 更新商城接入状态。 */
+    boolean updateEnabled(String mallId, boolean enabled);
+
     /** 替换凭证摘要，记录不存在时返回 false。 */
     boolean rotateCredential(String mallId, String credentialHash);
 

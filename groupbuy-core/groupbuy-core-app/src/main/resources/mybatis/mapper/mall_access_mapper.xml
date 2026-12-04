@@ -29,6 +29,19 @@
         where mall_id = #{mallId}
     </update>
 
+    <!-- 普通配置与接入状态分别写入，避免并发调整时相互覆盖。 -->
+    <update id="updateProfile">
+        update group_buy_mall
+        set name = #{name}, callback_url = #{callbackUrl}
+        where mall_id = #{mallId}
+    </update>
+
+    <update id="updateEnabled">
+        update group_buy_mall
+        set enabled = #{enabled}
+        where mall_id = #{mallId}
+    </update>
+
     <update id="rotateCredential">
         update group_buy_mall
         set credential_hash = #{credentialHash}
