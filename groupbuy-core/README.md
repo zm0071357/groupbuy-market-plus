@@ -207,6 +207,8 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 | GET | `/admin/group-buy/malls` | 按 `afterMallId`、`limit` 查询商城 |
 | POST | `/admin/group-buy/malls` | 登记商城并签发凭证，传 `mallId`、`name`、`callbackUrl` |
 | PUT | `/admin/group-buy/malls/{mallId}` | 修改 `name`、`enabled`、`callbackUrl` |
+| PUT | `/admin/group-buy/malls/{mallId}/profile` | 仅修改 `name` 和 `callbackUrl` |
+| PUT | `/admin/group-buy/malls/{mallId}/enabled` | 仅修改接入状态 `enabled` |
 | POST | `/admin/group-buy/malls/{mallId}/rotate-credential` | 轮换凭证，旧凭证随即失效 |
 | GET | `/admin/group-buy/malls/{mallId}/notify-tasks` | 分页查询通知及退款状态 |
 | POST | `/admin/group-buy/malls/{mallId}/notify-tasks/{eventId}/retry` | 将终态失败通知放回待投递队列 |
@@ -375,15 +377,25 @@ WHERE table_schema = DATABASE()
 - `GET /trade/orders/{outTradeNo}?merchantId=merchant-a` 补查订单、组队及退款状态。
 - `POST /trade/refund_result` 回传 `merchantId`、`outTradeNo`、通知中的 `refundRequestId` 和 `status`。`SUCCEEDED` 同时传 `outRefundNo`、带时区的 `completedAt`，`FAILED` 省略这两项。相同结果可以重试。
 
-### 动态配置 `/dcc/config/update`
+### 全局动态参数
 
 | key | 默认值 | 说明 |
 |---|---|---|
-| `downgradeSwitch` | `0` | 降级开关，`1` 开启后试算直接拦截 |
-| `cutRange` | `100` | 切量比例（0–100），按用户 ID 哈希取模判断是否放行 |
-| `scBlack` | `s02,c02` | 来源 / 渠道黑名单，逗号分隔，命中则禁止结算 |
+| `downgradeSwitch` | `0` | 降级开关，`0` 或 `1`，开启后试算直接拦截 |
+| `cutRange` | `100` | 切量比例，整数 0–100，按用户 ID 的哈希分桶判断是否放行 |
+| `scBlack` | `s02,c02` | 来源／渠道黑名单，逗号分隔。编码由 1–32 个 ASCII 字母、数字、下划线或短横线组成，整体最多 1024 字符，空字符串表示清除限制 |
 
-示例：`POST /dcc/config/update?key=scBlack&value=s02,c02,c03`
+使用 `Authorization: Bearer <GROUPBUY_ADMIN_TOKEN>` 调用以下接口。
+
+| 方法 | 路径 | 行为 |
+|---|---|---|
+| GET | `/admin/group-buy/dcc/config` | 查询三项参数的已保存值，尚未设置时返回默认值 |
+| PUT | `/admin/group-buy/dcc/config/{key}` | 请求体 `{"value":"75"}`，保存并返回 `{key,value}` |
+| POST | `/dcc/config/update?key=&value=` | 既有运维入口，沿用原请求参数及响应格式 |
+
+参数值使用字符串。未知参数名及无效值返回 `0002`。成功响应表示值已保存到 Redis 和刷新通知已发出，各实例异步从 Redis 读取最新值。`E0053` 表示值已保存但刷新通知发送失败，此时可重试同一个值。GET 返回持久化值，可用业务探测确认运行实例的状态。
+
+全部核心实例升级后再启用运营写入。滚动发布期间，旧实例可在重启时读取已保存的新值，已有的 `key,value` 内部消息仍可由新版订阅器处理。
 
 ### 商城交易回调
 
