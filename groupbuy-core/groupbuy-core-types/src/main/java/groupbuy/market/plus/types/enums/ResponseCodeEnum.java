@@ -72,6 +72,7 @@ public enum ResponseCodeEnum {
     E0050("E0050", "老带新活动不能同时开放免拼"),
     E0051("E0051", "商城订单号已用于其他下单请求"),
     E0052("E0052", "实付金额与锁定金额不一致"),
+    E0053("E0053", "参数已保存，刷新通知发送失败，请重试"),
     ;
     private String code;
     private String info;

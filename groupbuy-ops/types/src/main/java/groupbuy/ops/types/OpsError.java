@@ -7,6 +7,8 @@ public enum OpsError {
     FORBIDDEN("E1003", "没有操作权限"),
     NOT_FOUND("E1004", "记录不存在"),
     CONFLICT("E1005", "记录状态冲突"),
+    CORE_UNAVAILABLE("E1006", "暂时无法读取拼团核心服务"),
+    CORE_WRITE_UNCERTAIN("E1007", "写入结果待确认，请先刷新并核对状态"),
     INTERNAL_ERROR("E1000", "系统处理失败");
 
     private final String code;

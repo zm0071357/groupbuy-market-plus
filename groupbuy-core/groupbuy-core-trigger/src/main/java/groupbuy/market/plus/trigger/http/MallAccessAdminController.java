@@ -50,6 +50,20 @@ public class MallAccessAdminController {
         return success(null);
     }
 
+    /** 修改商城名称及回调地址。 */
+    @PutMapping("/{mallId}/profile")
+    public Response<Void> updateProfile(@PathVariable String mallId, @RequestBody MallAccessDTO.UpdateProfileRequestDTO request) {
+        service.updateProfile(mallId, request.name(), request.callbackUrl());
+        return success(null);
+    }
+
+    /** 启用或停用商城接入。 */
+    @PutMapping("/{mallId}/enabled")
+    public Response<Void> updateEnabled(@PathVariable String mallId, @RequestBody MallAccessDTO.UpdateEnabledRequestDTO request) {
+        service.updateEnabled(mallId, request.enabled());
+        return success(null);
+    }
+
     /** 轮换指定商城的接入凭证。 */
     @PostMapping("/{mallId}/rotate-credential")
     public ResponseEntity<Response<MallAccessDTO.Credential>> rotateCredential(@PathVariable String mallId) {
