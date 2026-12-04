@@ -5,11 +5,11 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>top.xiaoming-programming</groupId>
-        <artifactId>groupbuy-market-plus</artifactId>
+        <artifactId>groupbuy-core</artifactId>
         <version>1.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>groupbuy-market-plus-app</artifactId>
+    <artifactId>groupbuy-core-app</artifactId>
 
     <dependencies>
         <dependency>
@@ -90,16 +90,16 @@
         <!-- 系统模块  -->
         <dependency>
             <groupId>top.xiaoming-programming</groupId>
-            <artifactId>groupbuy-market-plus-trigger</artifactId>
+            <artifactId>groupbuy-core-trigger</artifactId>
         </dependency>
         <dependency>
             <groupId>top.xiaoming-programming</groupId>
-            <artifactId>groupbuy-market-plus-infrastructure</artifactId>
+            <artifactId>groupbuy-core-infrastructure</artifactId>
         </dependency>
     </dependencies>
 
     <build>
-        <finalName>groupbuy-market-plus-app</finalName>
+        <finalName>groupbuy-core-app</finalName>
         <resources>
             <resource>
                 <directory>src/main/resources</directory>
