@@ -86,6 +86,8 @@ public class OpsExceptionAdvice {
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CONFLICT -> HttpStatus.CONFLICT;
+            case CORE_UNAVAILABLE -> HttpStatus.BAD_GATEWAY;
+            case CORE_WRITE_UNCERTAIN -> HttpStatus.GATEWAY_TIMEOUT;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
         ResponseEntity.BodyBuilder response = ResponseEntity.status(status).cacheControl(CacheControl.noStore());
