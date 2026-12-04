@@ -9,6 +9,9 @@ import cn.dev33.satoken.stp.StpInterface;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.application.SystemManagementService;
+import groupbuy.ops.application.configuration.ParameterConfigurationService;
+import groupbuy.ops.domain.configuration.CoreConfigurationPort.Credential;
+import groupbuy.ops.domain.configuration.CoreConfigurationPort.Parameter;
 import groupbuy.ops.domain.system.PermissionGrant;
 import groupbuy.ops.domain.system.PermissionKind;
 import groupbuy.ops.domain.system.RoleCode;
@@ -62,6 +65,7 @@ class OpsSystemHttpTest {
     private StpInterface previousStpInterface;
     private SaTokenDao previousDao;
     private SystemManagementService service;
+    private ParameterConfigurationService configuration;
     private MockMvc mvc;
 
     @BeforeEach
@@ -75,6 +79,7 @@ class OpsSystemHttpTest {
         context.register(HttpTestConfig.class);
         context.refresh();
         service = context.getBean(SystemManagementService.class);
+        configuration = context.getBean(ParameterConfigurationService.class);
         SaManager.setConfig(new SaTokenConfig().setTokenName("Authorization").setTokenPrefix("Bearer")
                 .setIsReadHeader(true).setIsReadCookie(false).setIsReadBody(false)
                 .setIsShare(false).setIsLog(false));
@@ -176,6 +181,62 @@ class OpsSystemHttpTest {
         verify(service, never()).assignRoles(anyLong(), anyLong(), anySet());
     }
 
+    @Test
+    void developerCanMaintainMallProfileAndReadDccButCannotUseAdminActions() throws Exception {
+        SessionIdentity developer = new SessionIdentity(22, "developer", "开发者", 8, Set.of(RoleCode.DEVELOPER),
+                List.of(new PermissionGrant("config:mall:update", null, "修改商城资料", PermissionKind.ACTION, 1),
+                        new PermissionGrant("config:dcc:list", null, "查询全局参数", PermissionKind.ACTION, 2)));
+        when(service.login("developer", LOGIN_PASSWORD)).thenReturn(developer);
+        when(service.session(22L)).thenReturn(developer);
+        when(configuration.listParameters(22L)).thenReturn(List.of(new Parameter("cutRange", "100")));
+        String token = bearer(login("developer"));
+
+        mvc.perform(put(BASE + "/config/malls/mall-1/profile").header("Authorization", token)
+                        .contentType(APPLICATION_JSON).content("""
+                                {"name":"商户一","callbackUrl":"https://mall.example/notify"}
+                                """))
+                .andExpect(status().isOk());
+        verify(configuration).updateMallProfile(22L, "mall-1", "商户一", "https://mall.example/notify");
+
+        mvc.perform(get(BASE + "/config/dcc").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].key").value("cutRange"));
+        mvc.perform(put(BASE + "/config/malls/mall-1/enabled").header("Authorization", token)
+                        .contentType(APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/config/malls/mall-1/rotate-credential").header("Authorization", token))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(BASE + "/config/dcc/cutRange").header("Authorization", token)
+                        .contentType(APPLICATION_JSON).content("{\"value\":\"30\"}"))
+                .andExpect(status().isForbidden());
+        verify(configuration, never()).setMallEnabled(22L, "mall-1", false);
+        verify(configuration, never()).rotateMallCredential(22L, "mall-1");
+        verify(configuration, never()).updateParameter(22L, "cutRange", "30");
+    }
+
+    @Test
+    void credentialResponseMustNotBeCachedAndUnconfirmedWriteHasOwnStatus() throws Exception {
+        SessionIdentity admin = new SessionIdentity(11, "admin", "管理员", 3, Set.of(RoleCode.SUPER_ADMIN),
+                List.of(new PermissionGrant("config:mall:rotate-credential", null, "轮换凭证", PermissionKind.ACTION, 1),
+                        new PermissionGrant("config:dcc:update", null, "修改全局参数", PermissionKind.ACTION, 2)));
+        when(service.login("admin", LOGIN_PASSWORD)).thenReturn(admin);
+        when(service.session(11L)).thenReturn(admin);
+        when(configuration.rotateMallCredential(11L, "mall-1"))
+                .thenReturn(new Credential("mall-1", "fixture-credential"));
+        when(configuration.updateParameter(11L, "cutRange", "30"))
+                .thenThrow(new OpsException(OpsError.CORE_WRITE_UNCERTAIN));
+        String token = bearer(login("admin"));
+
+        mvc.perform(post(BASE + "/config/malls/mall-1/rotate-credential").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.token").value("fixture-credential"));
+        mvc.perform(put(BASE + "/config/dcc/cutRange").header("Authorization", token)
+                        .contentType(APPLICATION_JSON).content("{\"value\":\"30\"}"))
+                .andExpect(status().isGatewayTimeout())
+                .andExpect(jsonPath("$.code").value(OpsError.CORE_WRITE_UNCERTAIN.getCode()));
+    }
+
     private String login(String username) throws Exception {
         String response = mvc.perform(post(BASE + "/auth/login").contentType(APPLICATION_JSON)
                         .content(mapper.writeValueAsString(new LoginForm(username, LOGIN_PASSWORD))))
@@ -194,13 +255,18 @@ class OpsSystemHttpTest {
 
     @TestConfiguration
     @EnableWebMvc
-    @Import({OpsAuthController.class, OpsSystemController.class, OpsExceptionAdvice.class,
+    @Import({OpsAuthController.class, OpsSystemController.class, ParameterConfigurationController.class, OpsExceptionAdvice.class,
             OpsWebSecurityConfig.class, OpsAuthorization.class})
     static class HttpTestConfig {
 
         @Bean
         SystemManagementService systemManagementService() {
             return mock(SystemManagementService.class);
+        }
+
+        @Bean
+        ParameterConfigurationService parameterConfigurationService() {
+            return mock(ParameterConfigurationService.class);
         }
     }
 }
