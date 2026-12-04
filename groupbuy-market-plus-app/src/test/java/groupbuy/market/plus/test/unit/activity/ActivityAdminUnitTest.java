@@ -4,10 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.service.admin.ActivityAdminService;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
 import groupbuy.market.plus.trigger.http.ActivityAdminController;
+import groupbuy.market.plus.trigger.http.MallAccessAuthConfig;
+import groupbuy.market.plus.trigger.http.MallActivityAdminController;
 import groupbuy.market.plus.types.exception.AppException;
 import org.junit.Before;
 import org.junit.Test;
@@ -42,7 +45,7 @@ public class ActivityAdminUnitTest {
     @Before
     public void init() {
         ReflectionTestUtils.setField(service, "repository", repository);
-        when(repository.product(any())).thenReturn(new ActivityAdminRepository.Product(
+        when(repository.product(eq(ActivityOwnerVO.LEGACY), any())).thenReturn(new ActivityAdminRepository.Product(
                 1L, "9890001", "示例商品", "s01", "c01", new BigDecimal("100")));
     }
 
@@ -56,23 +59,23 @@ public class ActivityAdminUnitTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"))
                 .andExpect(jsonPath("$.data.tiers[0].tierId").value(1))
                 .andExpect(jsonPath("$.data.tiers[0].leaderPrice").value(75.05));
-        verify(repository, never()).create(any());
+        verify(repository, never()).create(any(), any());
     }
 
     @Test
     public void publishesAndAllowsSafeRetry() {
         ActivityDraftVO draft = service.preview(draft());
-        when(repository.find(1L)).thenReturn(new ManagedActivityEntity(1L, null, ManagedActivityEntity.State.DRAFT, draft));
-        when(repository.publish(1L, draft)).thenReturn(100L);
+        when(repository.find(ActivityOwnerVO.LEGACY, 1L)).thenReturn(new ManagedActivityEntity(1L, null, ManagedActivityEntity.State.DRAFT, draft));
+        when(repository.publish(ActivityOwnerVO.LEGACY, 1L, draft)).thenReturn(100L);
         assertEquals(100L, service.publish(1L));
 
-        when(repository.find(1L)).thenReturn(new ManagedActivityEntity(1L, 100L, ManagedActivityEntity.State.PUBLISHED, draft));
+        when(repository.find(ActivityOwnerVO.LEGACY, 1L)).thenReturn(new ManagedActivityEntity(1L, 100L, ManagedActivityEntity.State.PUBLISHED, draft));
         assertEquals(100L, service.publish(1L));
-        verify(repository, times(1)).publish(1L, draft);
+        verify(repository, times(1)).publish(ActivityOwnerVO.LEGACY, 1L, draft);
 
-        when(repository.offline(1L)).thenReturn(true);
+        when(repository.offline(ActivityOwnerVO.LEGACY, 1L)).thenReturn(true);
         service.offline(1L);
-        when(repository.find(1L)).thenReturn(new ManagedActivityEntity(1L, 100L, ManagedActivityEntity.State.OFFLINE, draft));
+        when(repository.find(ActivityOwnerVO.LEGACY, 1L)).thenReturn(new ManagedActivityEntity(1L, 100L, ManagedActivityEntity.State.OFFLINE, draft));
         assertEquals("E0041", assertThrows(AppException.class, () -> service.publish(1L)).getCode());
     }
 
@@ -99,6 +102,48 @@ public class ActivityAdminUnitTest {
         mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
                         .contentType("application/json").content(withSkip))
                 .andExpect(jsonPath("$.code").value("E0050"));
+    }
+
+    @Test
+    public void mallActivityPreviewAndDetailsOnlyUseTheAuthenticatedMerchantScope() throws Exception {
+        ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "shop-1");
+        ActivityOwnerVO anotherMerchant = ActivityOwnerVO.merchant("mall-a", "shop-2");
+        ActivityOwnerVO anotherMall = ActivityOwnerVO.merchant("mall-b", "shop-1");
+        when(repository.product(eq(owner), any())).thenReturn(new ActivityAdminRepository.Product(
+                1L, "SKU-1", "示例商品", "open", "default", new BigDecimal("100")));
+        when(repository.product(eq(anotherMerchant), any())).thenReturn(new ActivityAdminRepository.Product(
+                2L, "SKU-1", "另一个商家的商品", "open", "default", new BigDecimal("50")));
+        when(repository.product(eq(anotherMall), any())).thenReturn(new ActivityAdminRepository.Product(
+                3L, "SKU-1", "另一个商城的商品", "open", "default", new BigDecimal("100")));
+        when(repository.find(owner, 99L)).thenReturn(new ManagedActivityEntity(99L, null, ManagedActivityEntity.State.DRAFT, draft()));
+
+        MallActivityAdminController controller = new MallActivityAdminController();
+        ReflectionTestUtils.setField(controller, "service", service);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        String path = "/open/v1/group-buy/merchants/";
+        String body = """
+                {"name":"普通团","goodsId":"SKU-1","targetCount":3,"memberPrice":79,
+                 "startTime":"2026-11-19T00:00:00Z","endTime":"2099-01-01T00:00:00Z"}
+                """;
+        mvc.perform(post(path + "shop-1/activities/preview").requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                        .contentType("application/json").content(body))
+                .andExpect(jsonPath("$.code").value("0000"))
+                .andExpect(jsonPath("$.data.draft.validMinutes").value(30))
+                .andExpect(jsonPath("$.data.draft.userLimit").value(1))
+                .andExpect(jsonPath("$.data.leaderPrice").value(75.05));
+        mvc.perform(post(path + "shop-2/activities/preview").requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                        .contentType("application/json").content(body))
+                .andExpect(jsonPath("$.code").value("E0036"));
+        mvc.perform(get(path + "shop-1/activities/99").requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-b"))
+                .andExpect(jsonPath("$.code").value("E0039"));
+        mvc.perform(get(path + "shop-1/activities/99").requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a"))
+                .andExpect(jsonPath("$.code").value("0000"));
+        mvc.perform(put(path + "shop-1/activities/99").requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-b")
+                        .contentType("application/json").content(body))
+                .andExpect(jsonPath("$.code").value("E0041"));
+        verify(repository).find(anotherMall, 99L);
+        verify(repository).update(eq(anotherMall), eq(99L), any());
+        verify(repository, never()).update(eq(owner), eq(99L), any());
     }
 
     private MockMvc mvc(String token) {
