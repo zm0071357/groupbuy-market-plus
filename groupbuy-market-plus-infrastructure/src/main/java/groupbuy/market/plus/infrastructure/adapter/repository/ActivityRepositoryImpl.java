@@ -47,7 +47,15 @@ public class ActivityRepositoryImpl implements ActivityRepository {
 
     @Override
     public SkuVO getSkuByGoodsId(String goodsId) {
-        Sku sku = skuDao.getSkuByGoodsId(goodsId);
+        return toSku(skuDao.getSkuByGoodsId(goodsId));
+    }
+
+    @Override
+    public SkuVO getScopedSkuByGoodsId(String goodsId, ActivityOwnerVO owner) {
+        return toSku(skuDao.getScopedSkuByGoodsId(goodsId, owner));
+    }
+
+    private SkuVO toSku(Sku sku) {
         if (sku == null) {
             return null;
         }
@@ -60,8 +68,15 @@ public class ActivityRepositoryImpl implements ActivityRepository {
 
     @Override
     public ActivityVO getActivityById(Long activityId) {
-        // 获取活动
-        Activity activity = activityDao.getActivityById(activityId);
+        return toActivity(activityDao.getActivityById(activityId));
+    }
+
+    @Override
+    public ActivityVO getScopedActivityById(Long activityId, ActivityOwnerVO owner) {
+        return toActivity(activityDao.getScopedActivityById(activityId, owner));
+    }
+
+    private ActivityVO toActivity(Activity activity) {
         if (activity == null) {
             return null;
         }
@@ -104,7 +119,15 @@ public class ActivityRepositoryImpl implements ActivityRepository {
         scSkuActivityReq.setChannel(channel);
         scSkuActivityReq.setSource(source);
         scSkuActivityReq.setGoodsId(goodsId);
-        SCSkuActivity scSkuActivity = scSkuActivityDao.getSCSkuActivityByIdWithSC(scSkuActivityReq);
+        return toSkuActivity(scSkuActivityDao.getSCSkuActivityByIdWithSC(scSkuActivityReq));
+    }
+
+    @Override
+    public SCSkuActivityVO getScopedActivityMapping(String goodsId, ActivityOwnerVO owner) {
+        return toSkuActivity(scSkuActivityDao.getScopedActivityMapping(goodsId, owner));
+    }
+
+    private SCSkuActivityVO toSkuActivity(SCSkuActivity scSkuActivity) {
         if (scSkuActivity == null) {
             return null;
         }
@@ -131,7 +154,8 @@ public class ActivityRepositoryImpl implements ActivityRepository {
     }
 
     @Override
-    public List<IndexTeamEntity> getUserTeam(Long activityId, String userId, String goodsId, String source, String channel, Integer userTeamCount) {
+    public List<IndexTeamEntity> getUserTeam(Long activityId, String userId, String goodsId, String source, String channel,
+                                             Integer userTeamCount, ActivityOwnerVO owner) {
         // 查询用户的组队ID集合
         GroupBuyTeamOrder groupBuyTeamOrderReq = new GroupBuyTeamOrder();
         groupBuyTeamOrderReq.setActivityId(activityId);
@@ -139,12 +163,14 @@ public class ActivityRepositoryImpl implements ActivityRepository {
         groupBuyTeamOrderReq.setGoodsId(goodsId);
         groupBuyTeamOrderReq.setSource(source);
         groupBuyTeamOrderReq.setChannel(channel);
+        groupBuyTeamOrderReq.setMallId(owner.getMallId());
+        groupBuyTeamOrderReq.setMerchantId(owner.getMerchantId());
         List<String> teamIdList = groupBuyTeamOrderDao.getUserTeamIdList(groupBuyTeamOrderReq);
         if (teamIdList == null || teamIdList.isEmpty()) {
             return null;
         }
         // 根据组队ID集合查询对应组队信息
-        List<GroupBuyTeam> userTeamList = groupBuyTeamDao.getUserTeam(teamIdList, userTeamCount);
+        List<GroupBuyTeam> userTeamList = groupBuyTeamDao.getUserTeam(teamIdList, userTeamCount, owner);
         if (userTeamList == null || userTeamList.isEmpty()) {
             return null;
         }
@@ -165,7 +191,8 @@ public class ActivityRepositoryImpl implements ActivityRepository {
     }
 
     @Override
-    public List<IndexTeamEntity> getRandomTeam(Long activityId, String userId, String goodsId, String source, String channel, Integer randomTeamCount) {
+    public List<IndexTeamEntity> getRandomTeam(Long activityId, String userId, String goodsId, String source, String channel,
+                                               Integer randomTeamCount, ActivityOwnerVO owner) {
         // 查询用户未参与的组队ID集合
         GroupBuyTeamOrder groupBuyTeamOrderReq = new GroupBuyTeamOrder();
         groupBuyTeamOrderReq.setActivityId(activityId);
@@ -173,6 +200,8 @@ public class ActivityRepositoryImpl implements ActivityRepository {
         groupBuyTeamOrderReq.setGoodsId(goodsId);
         groupBuyTeamOrderReq.setSource(source);
         groupBuyTeamOrderReq.setChannel(channel);
+        groupBuyTeamOrderReq.setMallId(owner.getMallId());
+        groupBuyTeamOrderReq.setMerchantId(owner.getMerchantId());
         List<String> teamIdList = groupBuyTeamOrderDao.getRandomTeamIdList(groupBuyTeamOrderReq, randomTeamCount * 2);
         if (teamIdList == null || teamIdList.isEmpty()) {
             return null;
@@ -185,7 +214,7 @@ public class ActivityRepositoryImpl implements ActivityRepository {
             teamIdList = teamIdList.subList(0, randomTeamCount);
         }
         // 根据组队ID集合查询对应组队信息
-        List<GroupBuyTeam> userTeamList = groupBuyTeamDao.getRandomTeam(teamIdList);
+        List<GroupBuyTeam> userTeamList = groupBuyTeamDao.getRandomTeam(teamIdList, owner);
         if (userTeamList == null || userTeamList.isEmpty()) {
             return null;
         }
@@ -193,6 +222,8 @@ public class ActivityRepositoryImpl implements ActivityRepository {
         for (GroupBuyTeam groupBuyTeam : userTeamList) {
             indexTeamEntityList.add(IndexTeamEntity.builder()
                     .teamId(groupBuyTeam.getTeamId())
+                    .tierId(groupBuyTeam.getTierId())
+                    .memberPrice(groupBuyTeam.getTierId() == null ? null : groupBuyTeam.getPayPrice())
                     .targetCount(groupBuyTeam.getTargetCount())
                     .completeCount(groupBuyTeam.getCompleteCount())
                     .lockCount(groupBuyTeam.getLockCount())
@@ -204,10 +235,12 @@ public class ActivityRepositoryImpl implements ActivityRepository {
     }
 
     @Override
-    public StatisticsVO getStatistics(Long activityId, String goodsId) {
+    public StatisticsVO getStatistics(Long activityId, String goodsId, ActivityOwnerVO owner) {
         GroupBuyTeam groupBuyTeamReq = new GroupBuyTeam();
         groupBuyTeamReq.setActivityId(activityId);
         groupBuyTeamReq.setGoodsId(goodsId);
+        groupBuyTeamReq.setMallId(owner.getMallId());
+        groupBuyTeamReq.setMerchantId(owner.getMerchantId());
         // 单条聚合 SQL 统计，不再加载全部组队ID拼接 IN 查询
         GroupBuyTeamStatistics statistics = groupBuyTeamDao.getTeamStatistics(groupBuyTeamReq);
         if (statistics == null) {

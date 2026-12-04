@@ -59,7 +59,8 @@ public class RefundRepeatNode extends AbstractRefundOrderSupport<PreRefundEntity
     protected RefundResEntity doApply(PreRefundEntity preRefundEntity, DefaultRefundStrategyFactory.DynamicContext dynamicContext) throws Exception {
         log.info("退单服务 - 重复退单节点，用户ID：{}，外部交易单号：{}", preRefundEntity.getUserId(), preRefundEntity.getOutTradeNo());
         PreRefundOrderEntity preRefundOrderEntity = dynamicContext.getPreRefundOrderEntity();
-        if (preRefundOrderEntity.getOrderStatusEnum().equals(OrderStatusEnum.REFUND)) {
+        if (preRefundOrderEntity.getOrderStatusEnum() == OrderStatusEnum.REFUND
+                || preRefundOrderEntity.getOrderStatusEnum() == OrderStatusEnum.CLOSE) {
             log.info("退单服务 - 重复退单节点，用户已退单，用户ID：{}，外部交易单号：{}", preRefundEntity.getUserId(), preRefundEntity.getOutTradeNo());
             dynamicContext.setRefundStatusEnum(RefundStatusEnum.REPEAT);
         }

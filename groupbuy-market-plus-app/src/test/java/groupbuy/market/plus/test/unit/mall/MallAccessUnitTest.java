@@ -1,0 +1,59 @@
+package groupbuy.market.plus.test.unit.mall;
+
+import groupbuy.market.plus.domain.mall.adapter.repository.MallAccessRepository;
+import groupbuy.market.plus.domain.mall.model.entity.MallConnectionEntity;
+import groupbuy.market.plus.domain.mall.service.MallAccessService;
+import groupbuy.market.plus.types.enums.ResponseCodeEnum;
+import groupbuy.market.plus.types.exception.AppException;
+import org.junit.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import static org.junit.Assert.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+public class MallAccessUnitTest {
+
+    private final MallAccessRepository repository = mock(MallAccessRepository.class);
+    private final MallAccessService service = new MallAccessService();
+
+    public MallAccessUnitTest() {
+        ReflectionTestUtils.setField(service, "repository", repository);
+    }
+
+    @Test
+    public void credentialsAreIssuedOnceAndOnlyTheirHashIsStored() {
+        doAnswer(call -> {
+            String digest = call.getArgument(1);
+            when(repository.findActiveMallIdByCredentialHash(digest)).thenReturn("mall-a");
+            return null;
+        }).when(repository).register(any(MallConnectionEntity.class), anyString());
+        String token = service.register("mall-a", "试点商城", "https://mall.example.com/group-buy").token();
+        assertEquals("mall-a", service.authenticate(token));
+
+        when(repository.rotateCredential(eq("mall-a"), anyString())).thenAnswer(call -> {
+            reset(repository);
+            String digest = call.getArgument(1);
+            assertNotEquals(token, digest);
+            assertTrue(digest.matches("[a-f0-9]{64}"));
+            when(repository.findActiveMallIdByCredentialHash(digest)).thenReturn("mall-a");
+            return true;
+        });
+        String replacement = service.rotateCredential("mall-a").token();
+        assertNotEquals(token, replacement);
+        assertEquals("mall-a", service.authenticate(replacement));
+        assertEquals(ResponseCodeEnum.E0043.getCode(), assertThrows(AppException.class, () -> service.authenticate(token)).getCode());
+    }
+
+    @Test
+    public void invalidCredentialOrCallbackIsRejectedBeforeRepositoryAccess() {
+        assertEquals(ResponseCodeEnum.E0043.getCode(),
+                assertThrows(AppException.class, () -> service.authenticate("admin-token")).getCode());
+        assertEquals(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(),
+                assertThrows(AppException.class, () -> service.register("mall-a", "试点商城", "http://mall.example.com/hooks")).getCode());
+        assertEquals(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(),
+                assertThrows(AppException.class, () -> service.register("mall-a", "试点商城", "https://user@mall.example.com/hooks")).getCode());
+        verifyNoInteractions(repository);
+    }
+}

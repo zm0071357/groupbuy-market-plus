@@ -1,5 +1,6 @@
 package groupbuy.market.plus.infrastructure.dao;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeam;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamStatistics;
 import org.apache.ibatis.annotations.Mapper;
@@ -10,6 +11,21 @@ import java.util.Set;
 
 @Mapper
 public interface GroupBuyTeamDao {
+
+    /** 按商城及商家范围查询组队。 */
+    GroupBuyTeam getScopedTeam(GroupBuyTeam team);
+
+    /** 按商城及商家范围锁定组队。 */
+    GroupBuyTeam getScopedTeamForUpdate(GroupBuyTeam team);
+
+    /** 仅为归属范围内仍可参团的组队增加名额。 */
+    Integer incrementScopedLockCount(GroupBuyTeam team);
+
+    /** 仅为归属范围内仍在拼单的组队增加付款人数。 */
+    Integer incrementScopedCompleteCount(GroupBuyTeam team);
+
+    /** 达到人数时将归属范围内的组队标记为成功。 */
+    Integer completeScopedTeam(GroupBuyTeam team);
 
     /**
      * 新增拼团组队
@@ -68,14 +84,15 @@ public interface GroupBuyTeamDao {
      * @param limitCount 数量
      * @return
      */
-    List<GroupBuyTeam> getUserTeam(@Param("teamIdList") List<String> teamIdList, @Param("limitCount") Integer limitCount);
+    List<GroupBuyTeam> getUserTeam(@Param("teamIdList") List<String> teamIdList, @Param("limitCount") Integer limitCount,
+                                   @Param("owner") ActivityOwnerVO owner);
 
     /**
      * 根据组队ID集合查询随机组队信息
      * @param teamIdList 组队ID集合
      * @return
      */
-    List<GroupBuyTeam> getRandomTeam(@Param("teamIdList") List<String> teamIdList);
+    List<GroupBuyTeam> getRandomTeam(@Param("teamIdList") List<String> teamIdList, @Param("owner") ActivityOwnerVO owner);
 
     /**
      * 更新拼团组队 - 锁单量-1
