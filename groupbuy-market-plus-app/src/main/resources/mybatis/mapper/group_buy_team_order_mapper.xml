@@ -4,6 +4,14 @@
 
     <resultMap id="dataMap" type="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
         <id column="id" property="id"/>
+        <result column="mall_id" property="mallId"/>
+        <result column="merchant_id" property="merchantId"/>
+        <result column="external_goods_id" property="externalGoodsId"/>
+        <result column="requested_team_id" property="requestedTeamId"/>
+        <result column="requested_invite_id" property="requestedInviteId"/>
+        <result column="requested_tier_id" property="requestedTierId"/>
+        <result column="reported_paid_amount" property="reportedPaidAmount"/>
+        <result column="reported_paid_at" property="reportedPaidAt"/>
         <result column="user_id" property="userId"/>
         <result column="team_id" property="teamId"/>
         <result column="order_id" property="orderId"/>
@@ -28,16 +36,72 @@
         <result column="update_time" property="updateTime"/>
     </resultMap>
 
+    <sql id="owner">
+        mall_id = #{mallId} and merchant_id = #{merchantId}
+    </sql>
+
+    <sql id="scopedOrderColumns">
+        mall_id, merchant_id, external_goods_id, requested_team_id, requested_invite_id, requested_tier_id,
+        user_id, team_id, order_id, activity_id, goods_id, source, channel, original_price, deduction_price, pay_price,
+        status, is_header, out_trade_no, out_trade_no_pay_time, start_time, end_time, create_time,
+        reported_paid_amount, reported_paid_at
+    </sql>
+
+    <select id="findMallOrder" resultMap="dataMap">
+        select <include refid="scopedOrderColumns"/>
+        from group_buy_team_order
+        where <include refid="owner"/> and out_trade_no = #{outTradeNo}
+    </select>
+
+    <select id="mallOrderExists" resultType="boolean">
+        select exists (
+            select 1 from group_buy_team_order
+            where mall_id = #{mallId} and out_trade_no = #{outTradeNo}
+        )
+    </select>
+
+    <select id="getScopedOrderForUpdate" resultMap="dataMap">
+        select <include refid="scopedOrderColumns"/>
+        from group_buy_team_order
+        where order_id = #{orderId} and team_id = #{teamId} and <include refid="owner"/>
+        for update
+    </select>
+
+    <update id="updateScopedOrderStatusComplete">
+        update group_buy_team_order
+        set status = 1, out_trade_no_pay_time = #{outTradeNoPayTime}, update_time = now()
+        where order_id = #{orderId} and team_id = #{teamId} and <include refid="owner"/>
+          and status = 0
+    </update>
+
+    <!-- 对已经释放过名额的订单记录迟到支付，组队计数继续保持原终态。 -->
+    <update id="recordScopedLatePayment">
+        update group_buy_team_order
+        set status = 2, out_trade_no_pay_time = #{outTradeNoPayTime}, update_time = now()
+        where order_id = #{orderId} and team_id = #{teamId} and <include refid="owner"/>
+          and status in (2, 3) and out_trade_no_pay_time is null
+    </update>
+
+    <update id="recordScopedPaymentMismatch">
+        update group_buy_team_order
+        set reported_paid_amount = #{reportedPaidAmount}, reported_paid_at = #{reportedPaidAt}, update_time = now()
+        where order_id = #{orderId} and team_id = #{teamId} and <include refid="owner"/>
+    </update>
+
     <insert id="insert" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
         insert into group_buy_team_order(
             user_id, team_id, order_id, invite_user_id, activity_id, start_time,
             end_time, goods_id, source, channel, original_price,
-            deduction_price, pay_price, is_header, status, out_trade_no, biz_id, create_time, update_time
+            deduction_price, pay_price, is_header, status, out_trade_no, biz_id, create_time, update_time,
+            mall_id, merchant_id, external_goods_id, requested_team_id, requested_invite_id, requested_tier_id
         )
         values(
                   #{userId}, #{teamId}, #{orderId}, #{inviteUserId}, #{activityId}, #{startTime},
                   #{endTime}, #{goodsId}, #{source}, #{channel}, #{originalPrice},
-                  #{deductionPrice}, #{payPrice}, #{isHeader}, #{status}, #{outTradeNo}, #{bizId}, now(), now()
+                  #{deductionPrice}, #{payPrice}, #{isHeader}, #{status}, #{outTradeNo}, #{bizId}, now(), now(),
+                  coalesce(#{mallId,jdbcType=VARCHAR}, ''), coalesce(#{merchantId,jdbcType=VARCHAR}, ''),
+                  #{externalGoodsId,jdbcType=VARCHAR}, #{requestedTeamId,jdbcType=VARCHAR},
+                  #{requestedInviteId,jdbcType=VARCHAR}, #{requestedTierId,jdbcType=BIGINT}
               )
     </insert>
 
@@ -45,6 +109,7 @@
     <select id="checkUserTakeActivityCount" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder" resultType="java.lang.Integer">
         select count(id) from group_buy_team_order
         where user_id = #{userId} and activity_id = #{activityId} and status in (0, 1)
+        <if test="mallId != null">and <include refid="owner"/></if>
     </select>
 
     <select id="checkUserTakeTeamCount" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder" resultType="java.lang.Integer">
@@ -52,6 +117,7 @@
         where user_id = #{userId} and
               team_id = #{teamId} and
               status in (0, 1)
+        <if test="mallId != null">and <include refid="owner"/></if>
     </select>
 
     <select id="getNoPayLockOrderByOutTradeNo" resultMap="dataMap" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
@@ -59,6 +125,7 @@
                goods_id, source, channel, original_price, deduction_price, pay_price, status, is_header
         from group_buy_team_order
         where user_id = #{userId} and out_trade_no = #{outTradeNo} and status = 0
+          and mall_id = '' and merchant_id = ''
     </select>
 
     <select id="checkLockOrderStatusByOutTradeNo" resultMap="dataMap" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
@@ -67,18 +134,28 @@
                pay_price, is_header, out_trade_no, out_trade_no_pay_time, status
         from group_buy_team_order
         where user_id = #{userId} and out_trade_no = #{outTradeNo}
+          and mall_id = '' and merchant_id = ''
     </select>
 
     <update id="updateOrderStatusComplete" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
         update group_buy_team_order
         set status = 1, out_trade_no_pay_time = #{outTradeNoPayTime}, update_time = now()
         where out_trade_no = #{outTradeNo} and user_id = #{userId} and status = 0
+          and mall_id = '' and merchant_id = ''
     </update>
 
     <select id="getCompleteTeamOutTradeNoList" resultMap="dataMap" parameterType="java.lang.String">
         select order_id, user_id, source, channel, invite_user_id, out_trade_no
         from group_buy_team_order
         where team_id = #{teamId} and status = 1
+          and mall_id = '' and merchant_id = ''
+    </select>
+
+    <select id="getScopedCompleteTeamOrders" resultMap="dataMap">
+        select out_trade_no
+        from group_buy_team_order
+        where team_id = #{teamId} and <include refid="owner"/> and status = 1
+        order by id
     </select>
 
     <select id="getUserTeamIdList" resultType="java.lang.String" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
@@ -86,6 +163,7 @@
         from group_buy_team_order
         where activity_id = #{activityId} and user_id = #{userId} and source = #{source} and goods_id = #{goodsId}
                 and channel = #{channel} and end_time > now() and status in (0, 1)
+        and mall_id = #{mallId} and merchant_id = #{merchantId}
         order by id desc
     </select>
 
@@ -96,9 +174,11 @@
         where activity_id = #{groupBuyTeamOrderReq.activityId} and user_id != #{groupBuyTeamOrderReq.userId}
           and source = #{groupBuyTeamOrderReq.source} and goods_id = #{groupBuyTeamOrderReq.goodsId}
           and channel = #{groupBuyTeamOrderReq.channel} and end_time > now() and status in (0, 1)
+          and mall_id = #{groupBuyTeamOrderReq.mallId} and merchant_id = #{groupBuyTeamOrderReq.merchantId}
           and team_id not in (
               select team_id from group_buy_team_order
               where activity_id = #{groupBuyTeamOrderReq.activityId} and user_id = #{groupBuyTeamOrderReq.userId} and status in (0, 1)
+              and mall_id = #{groupBuyTeamOrderReq.mallId} and merchant_id = #{groupBuyTeamOrderReq.merchantId}
           )
         group by team_id
         order by max(id) desc
@@ -113,6 +193,7 @@
               out_trade_no = #{outTradeNo} and
               source = #{source} and
               channel = #{channel}
+              and mall_id = '' and merchant_id = ''
     </select>
 
     <select id="getOrderHeaderFlag" resultType="java.lang.Integer">
@@ -140,12 +221,19 @@
          并发重复退单时只有一个请求能更新成功 -->
     <update id="updateOrderStatusRefund">
         update group_buy_team_order
-        set status = 2, update_time = now()
+        <choose>
+            <when test="mallId != null">set status = #{targetStatus}, update_time = now()</when>
+            <otherwise>set status = 2, update_time = now()</otherwise>
+        </choose>
         where user_id = #{userId} and order_id = #{orderId} and status = #{status}
+        <choose>
+            <when test="mallId != null">and team_id = #{teamId} and <include refid="owner"/></when>
+            <otherwise>and mall_id = '' and merchant_id = ''</otherwise>
+        </choose>
     </update>
 
     <select id="getTimeoutOrderList" resultMap="dataMap">
-        select user_id, out_trade_no, source, channel
+        select order_id, mall_id, merchant_id, user_id, out_trade_no, source, channel
         from group_buy_team_order
         where status in (0, 1) and team_id in
         <foreach item="teamId" collection="timeoutTeamIdList" open="(" separator="," close=")">
@@ -157,6 +245,7 @@
         update group_buy_team_order
         set out_refund_no = #{outRefundNo}, out_refund_no_complete_time = #{outRefundNoCompleteTime}, update_time = now()
         where user_id = #{userId} and out_trade_no = #{outTradeNo}
+          and mall_id = '' and merchant_id = ''
     </update>
 
     <select id="checkUserInTeam" resultType="java.lang.Integer" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
@@ -165,6 +254,7 @@
         where user_id = #{userId} and
               team_id = #{teamId} and
               status in (0, 1)
+        <if test="mallId != null">and <include refid="owner"/></if>
     </select>
 
 </mapper>

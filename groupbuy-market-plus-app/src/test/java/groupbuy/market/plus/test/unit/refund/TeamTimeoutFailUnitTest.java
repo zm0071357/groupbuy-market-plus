@@ -76,7 +76,9 @@ public class TeamTimeoutFailUnitTest {
 
         Assert.assertTrue(sql, sql.contains("set t.status = 2"));
         Assert.assertTrue(sql, sql.contains("where t.status = 0 and now() > t.end_time"));
-        Assert.assertTrue(sql, sql.contains("not exists ( select 1 from group_buy_team_order o where o.team_id = t.team_id and o.status in (0, 1) )"));
+        // 仅同归属下仍待支付、已支付的订单会阻塞关闭，历史退单和商城关单均为终态。
+        Assert.assertTrue(sql, sql.contains("not exists ( select 1 from group_buy_team_order o where o.team_id = t.team_id and o.status in (0, 1)"));
+        Assert.assertTrue(sql, sql.contains("o.mall_id = t.mall_id and o.merchant_id = t.merchant_id"));
     }
 
 }

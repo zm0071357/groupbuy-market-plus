@@ -5,6 +5,7 @@ import groupbuy.market.plus.domain.activity.adapter.repository.ActivityRepositor
 import groupbuy.market.plus.domain.activity.model.entity.IndexTeamEntity;
 import groupbuy.market.plus.domain.activity.model.entity.MarketProductEntity;
 import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.StatisticsVO;
 import groupbuy.market.plus.domain.activity.service.trial.factory.DefaultActivityStrategyFactory;
 import groupbuy.market.plus.types.design.framework.tree.StrategyHandler;
@@ -34,12 +35,15 @@ public class IndexGroupBuyMarketServiceImpl implements IndexGroupBuyMarketServic
     }
 
     @Override
-    public List<IndexTeamEntity> getTeamList(Long activityId, String userId, String goodsId, String source, String channel, Integer userTeamCount, Integer randomTeamCount) {
+    public List<IndexTeamEntity> getTeamList(Long activityId, String userId, String goodsId, String source,
+                                             String channel, Integer userTeamCount, Integer randomTeamCount,
+                                             ActivityOwnerVO owner) {
         List<IndexTeamEntity> indexTeamEntityList = new ArrayList<>();
         List<IndexTeamEntity> userTeamEntityList = new ArrayList<>();
         if (userTeamCount != 0) {
             // 获取个人拼团组队
-            userTeamEntityList = activityRepository.getUserTeam(activityId, userId, goodsId, source, channel, userTeamCount);
+            userTeamEntityList = activityRepository.getUserTeam(activityId, userId, goodsId, source, channel,
+                    userTeamCount, owner);
             if (userTeamEntityList != null && !userTeamEntityList.isEmpty()) {
                 indexTeamEntityList.addAll(userTeamEntityList);
             }
@@ -49,7 +53,8 @@ public class IndexGroupBuyMarketServiceImpl implements IndexGroupBuyMarketServic
             randomTeamCount += userTeamCount;
         }
         // 获取随机拼团组队
-        List<IndexTeamEntity> randomTeamEntityList = activityRepository.getRandomTeam(activityId, userId, goodsId, source, channel, randomTeamCount);
+        List<IndexTeamEntity> randomTeamEntityList = activityRepository.getRandomTeam(activityId, userId, goodsId,
+                source, channel, randomTeamCount, owner);
         if (randomTeamEntityList != null && !randomTeamEntityList.isEmpty()) {
             indexTeamEntityList.addAll(randomTeamEntityList);
         }
@@ -57,8 +62,8 @@ public class IndexGroupBuyMarketServiceImpl implements IndexGroupBuyMarketServic
     }
 
     @Override
-    public StatisticsVO getStatistics(Long activityId, String goodsId) {
-        return activityRepository.getStatistics(activityId, goodsId);
+    public StatisticsVO getStatistics(Long activityId, String goodsId, ActivityOwnerVO owner) {
+        return activityRepository.getStatistics(activityId, goodsId, owner);
     }
 
 }

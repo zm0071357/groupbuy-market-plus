@@ -2,6 +2,7 @@ package groupbuy.market.plus.test.unit.activity;
 
 import groupbuy.market.plus.api.dto.IndexResponseDTO;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityRepository;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.service.IndexGroupBuyMarketServiceImpl;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder;
 import groupbuy.market.plus.test.unit.mapper.MapperTestSupport;
@@ -33,13 +34,14 @@ public class IndexPageUnitTest {
         param.put("groupBuyTeamOrderReq", new GroupBuyTeamOrder());
         param.put("limitCount", 4);
         String idSql = MapperTestSupport.sql(configuration, NAMESPACE_ORDER + "getRandomTeamIdList", param);
-        Assert.assertTrue("应排除用户已参与的组队：" + idSql, idSql.contains("and team_id not in ( select team_id from group_buy_team_order where activity_id = ? and user_id = ? and status in (0, 1) )"));
+        Assert.assertTrue("应排除用户已参与的组队：" + idSql, idSql.contains("and team_id not in ( select team_id from group_buy_team_order where activity_id = ? and user_id = ? and status in (0, 1) and mall_id = ? and merchant_id = ? )"));
         Assert.assertTrue("应按组队去重：" + idSql, idSql.contains("group by team_id order by max(id) desc"));
 
         Map<String, Object> teamParam = new HashMap<>();
         teamParam.put("teamIdList", Collections.singletonList("TEAM12345678"));
         String teamSql = MapperTestSupport.sql(configuration, NAMESPACE_TEAM + "getRandomTeam", teamParam);
         Assert.assertTrue("应过滤免拼、满员与过期组队：" + teamSql, teamSql.contains("where status = 0 and skip_group = 0 and lock_count < target_count and end_time > now()"));
+        Assert.assertTrue("返回的随机组队应具有相同归属：" + teamSql, teamSql.contains("mall_id = ? and merchant_id = ?"));
     }
 
     @Test
@@ -66,14 +68,15 @@ public class IndexPageUnitTest {
     public void test_noUserTeam_randomCountIncrease() {
         ActivityRepository activityRepository = mock(ActivityRepository.class);
         // 用户没有组队时仓储返回 null
-        when(activityRepository.getUserTeam(anyLong(), anyString(), anyString(), anyString(), anyString(), anyInt())).thenReturn(null);
+        when(activityRepository.getUserTeam(anyLong(), anyString(), anyString(), anyString(), anyString(), anyInt(),
+                eq(ActivityOwnerVO.LEGACY))).thenReturn(null);
         IndexGroupBuyMarketServiceImpl service = new IndexGroupBuyMarketServiceImpl();
         ReflectionTestUtils.setField(service, "activityRepository", activityRepository);
 
-        service.getTeamList(100123L, "user01", "9890001", "s01", "c01", 1, 2);
+        service.getTeamList(100123L, "user01", "9890001", "s01", "c01", 1, 2, ActivityOwnerVO.LEGACY);
 
         // 个人名额 1 补给随机组队：2 + 1 = 3
-        verify(activityRepository).getRandomTeam(100123L, "user01", "9890001", "s01", "c01", 3);
+        verify(activityRepository).getRandomTeam(100123L, "user01", "9890001", "s01", "c01", 3, ActivityOwnerVO.LEGACY);
     }
 
 }

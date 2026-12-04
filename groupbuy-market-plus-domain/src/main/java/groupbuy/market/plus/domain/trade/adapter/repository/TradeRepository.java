@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.trade.adapter.repository;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.model.aggregate.LockOrderAggregate;
 import groupbuy.market.plus.domain.trade.model.aggregate.RefundOrderAggregate;
 import groupbuy.market.plus.domain.trade.model.aggregate.RefundThreadTaskAggregate;
@@ -9,10 +10,47 @@ import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
 import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupBalanceVO;
 import groupbuy.market.plus.domain.trade.model.valobj.RefundNotifyTasks;
 
+import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 
 public interface TradeRepository {
+
+    /** 按商城和商家定位已有活动。 */
+    ActivityEntity getActivityById(ActivityOwnerVO owner, Long activityId);
+
+    /** 在活动归属下统计用户参与次数。 */
+    Integer checkUserTakeActivityCount(ActivityOwnerVO owner, Long activityId, String userId);
+
+    /** 在组队归属下统计用户参与次数。 */
+    Integer checkUserTakeTeamCount(ActivityOwnerVO owner, String teamId, String userId);
+
+    /** 按商城与商家范围查询商城订单的当前状态及锁单快照。 */
+    LockOrderEntity findMallOrder(ActivityOwnerVO owner, String outTradeNo);
+
+    /** 检查本商城订单号是否已占用，不返回其他商家的订单内容。 */
+    boolean mallOrderExists(String mallId, String outTradeNo);
+
+    /** 获取商城商家范围内的组队进度。 */
+    TeamProgressVO getTeamProgress(ActivityOwnerVO owner, String teamId);
+
+    /** 获取商城商家范围内的组队。 */
+    GroupBuyTeamEntity getTeamById(ActivityOwnerVO owner, String teamId);
+
+    /** 获取归属范围内有效的邀请记录。 */
+    InviteEntity getInvite(ActivityOwnerVO owner, String inviteId);
+
+    /** 在商城商家归属范围内为团员签发邀请码。 */
+    InviteEntity invite(ActivityOwnerVO owner, String userId, String teamId);
+
+    /** 检查指定商城商家范围内的组队成员资格。 */
+    Integer checkUserInTeam(ActivityOwnerVO owner, String userId, String teamId);
+
+    /** 已关闭订单收到付款时记录付款并生成唯一退款请求，重复确认返回同一结果。 */
+    boolean refundLatePayment(LockOrderEntity order, Date payTime, BigDecimal paidAmount);
+
+    /** 保存该归属订单最近一次金额不符的支付上报，供商城对账。 */
+    void recordPaymentMismatch(LockOrderEntity order, Date reportedAt, BigDecimal reportedAmount);
 
     /**
      * 根据活动ID获取活动

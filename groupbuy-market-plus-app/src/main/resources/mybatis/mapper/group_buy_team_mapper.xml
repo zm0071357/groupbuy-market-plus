@@ -4,6 +4,8 @@
 
     <resultMap id="dataMap" type="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeam">
         <id column="id" property="id"/>
+        <result column="mall_id" property="mallId"/>
+        <result column="merchant_id" property="merchantId"/>
         <result column="team_id" property="teamId"/>
         <result column="activity_id" property="activityId"/>
         <result column="goods_id" property="goodsId"/>
@@ -31,16 +33,58 @@
         <result column="update_time" property="updateTime"/>
     </resultMap>
 
+    <sql id="scopedTeamKey">
+        team_id = #{teamId} and mall_id = #{mallId} and merchant_id = #{merchantId}
+    </sql>
+
+    <select id="getScopedTeam" resultMap="dataMap">
+        select team_id, mall_id, merchant_id, activity_id, goods_id, tier_id, source, channel, original_price,
+               pay_price, target_count, complete_count, lock_count, status, notify_type, notify_url,
+               refund_notify_mq, header_refund_notify_url, header_refund_notify_mq, skip_group,
+               eligibility_shop_id, start_time, end_time
+        from group_buy_team
+        where <include refid="scopedTeamKey"/>
+    </select>
+
+    <select id="getScopedTeamForUpdate" resultMap="dataMap">
+        select team_id, mall_id, merchant_id, activity_id, status, target_count, lock_count, complete_count,
+               start_time, end_time, notify_type, header_refund_notify_url, skip_group
+        from group_buy_team
+        where <include refid="scopedTeamKey"/>
+        for update
+    </select>
+
+    <update id="incrementScopedLockCount">
+        update group_buy_team
+        set lock_count = lock_count + 1, update_time = now()
+        where <include refid="scopedTeamKey"/>
+          and lock_count &lt; target_count and status = 0 and end_time > now()
+    </update>
+
+    <update id="incrementScopedCompleteCount">
+        update group_buy_team
+        set complete_count = complete_count + 1, update_time = now()
+        where <include refid="scopedTeamKey"/> and complete_count &lt; target_count and status = 0
+    </update>
+
+    <update id="completeScopedTeam">
+        update group_buy_team
+        set status = 1, update_time = now()
+        where <include refid="scopedTeamKey"/> and status = 0 and complete_count = target_count
+    </update>
+
     <insert id="insert" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeam">
         insert into group_buy_team(
             team_id, activity_id, goods_id, tier_id, source, channel, original_price,
             deduction_price, pay_price, target_count, complete_count, lock_count,
             status, start_time, end_time, notify_type, notify_url, notify_mq, skip_group, eligibility_shop_id,
-            refund_notify_mq, header_refund_notify_url, header_refund_notify_mq, create_time, update_time
+            refund_notify_mq, header_refund_notify_url, header_refund_notify_mq, create_time, update_time,
+            mall_id, merchant_id
         ) values(
                     #{teamId}, #{activityId}, #{goodsId}, #{tierId,jdbcType=BIGINT}, #{source}, #{channel}, #{originalPrice}, #{deductionPrice}, #{payPrice},
                     #{targetCount}, #{completeCount}, #{lockCount}, 0, #{startTime}, #{endTime}, #{notifyType}, #{notifyUrl},
-                    #{notifyMQ}, coalesce(#{skipGroup,jdbcType=TINYINT}, 0), #{eligibilityShopId,jdbcType=VARCHAR}, #{refundNotifyMQ}, #{headerRefundNotifyUrl}, #{headerRefundNotifyMQ}, now(), now()
+                    #{notifyMQ}, coalesce(#{skipGroup,jdbcType=TINYINT}, 0), #{eligibilityShopId,jdbcType=VARCHAR}, #{refundNotifyMQ}, #{headerRefundNotifyUrl}, #{headerRefundNotifyMQ}, now(), now(),
+                    coalesce(#{mallId,jdbcType=VARCHAR}, ''), coalesce(#{merchantId,jdbcType=VARCHAR}, '')
                 )
     </insert>
 
@@ -50,13 +94,14 @@
         update group_buy_team
         set lock_count = lock_count + 1, update_time= now()
         where team_id = #{teamId} and lock_count < target_count and status = 0 and end_time > now()
+          and mall_id = '' and merchant_id = ''
         ]]>
     </update>
 
     <select id="getTeamProgress" resultMap="dataMap" parameterType="java.lang.String">
-        select status, target_count, complete_count, lock_count, skip_group
+        select status, target_count, complete_count, lock_count, skip_group, end_time
         from group_buy_team
-        where team_id = #{teamId}
+        where team_id = #{teamId} and mall_id = '' and merchant_id = ''
     </select>
 
     <select id="getTeamById" resultMap="dataMap" parameterType="java.lang.String">
@@ -64,13 +109,13 @@
                status, notify_type, notify_url, refund_notify_mq, header_refund_notify_url, header_refund_notify_mq, skip_group, eligibility_shop_id,
                start_time, end_time
         from group_buy_team
-        where team_id = #{teamId}
+        where team_id = #{teamId} and mall_id = '' and merchant_id = ''
     </select>
 
     <select id="getTeamByIdForUpdate" resultMap="dataMap" parameterType="java.lang.String">
         select team_id, activity_id, status, notify_type, header_refund_notify_url, skip_group
         from group_buy_team
-        where team_id = #{teamId}
+        where team_id = #{teamId} and mall_id = '' and merchant_id = ''
         for update
     </select>
 
@@ -80,6 +125,7 @@
         update group_buy_team
         set complete_count = complete_count + 1, update_time= now()
         where team_id = #{teamId} and complete_count < target_count and status = 0
+          and mall_id = '' and merchant_id = ''
         ]]>
     </update>
 
@@ -87,6 +133,7 @@
         update group_buy_team
         set status = 1, update_time= now()
         where team_id = #{teamId} and status = 0 and complete_count = target_count
+          and mall_id = '' and merchant_id = ''
     </update>
 
     <!-- 按活动与商品单条聚合统计：组队总数、完成组队数、完成组队的参团人数；无数据时返回 0
@@ -97,12 +144,13 @@
                coalesce(sum(case when status in (1, 3) then lock_count else 0 end), 0) as allTeamUserCount
         from group_buy_team
         where activity_id = #{activityId} and goods_id = #{goodsId}
+        and mall_id = #{mallId} and merchant_id = #{merchantId}
     </select>
 
     <select id="getUserTeam" resultMap="dataMap">
         select team_id, tier_id, pay_price, target_count, complete_count, lock_count, start_time, end_time
         from group_buy_team
-        where status = 0 and team_id in
+        where status = 0 and mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId} and team_id in
         <foreach item="teamId" collection="teamIdList" open="(" separator="," close=")">
             #{teamId}
         </foreach>
@@ -114,7 +162,8 @@
     <select id="getRandomTeam" resultMap="dataMap">
         select team_id, tier_id, pay_price, target_count, complete_count, lock_count, start_time, end_time
         from group_buy_team
-        where status = 0 and skip_group = 0 and lock_count &lt; target_count and end_time > now() and team_id in
+        where status = 0 and skip_group = 0 and lock_count &lt; target_count and end_time > now()
+          and mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId} and team_id in
         <foreach item="teamId" collection="teamIdList" open="(" separator="," close=")">
             #{teamId}
         </foreach>
@@ -125,6 +174,8 @@
         set lock_count = lock_count + #{lockCount},
             update_time= now()
         where team_id = #{teamId} and status = 0
+        and mall_id = coalesce(#{mallId,jdbcType=VARCHAR}, '')
+        and merchant_id = coalesce(#{merchantId,jdbcType=VARCHAR}, '')
     </update>
 
     <update id="updateTeamByTeamInCompletePaidRefund">
@@ -133,6 +184,8 @@
             complete_count = complete_count + #{completeCount},
             update_time= now()
         where team_id = #{teamId} and status = 0
+        and mall_id = coalesce(#{mallId,jdbcType=VARCHAR}, '')
+        and merchant_id = coalesce(#{merchantId,jdbcType=VARCHAR}, '')
     </update>
 
     <!-- 已成团组队退单：status 放在 complete_count 之前赋值，使用扣减前的完成量计算，
@@ -144,6 +197,8 @@
             complete_count = complete_count + #{completeCount},
             update_time= now()
         where team_id = #{teamId} and status in (1, 3)
+        and mall_id = coalesce(#{mallId,jdbcType=VARCHAR}, '')
+        and merchant_id = coalesce(#{merchantId,jdbcType=VARCHAR}, '')
     </update>
 
     <!-- 超时组队标记为失败(2)：仅当组队内已无已创建(0)或已支付(1)的订单，即全部退单完成后才更新；
@@ -155,6 +210,7 @@
           and not exists (
               select 1 from group_buy_team_order o
               where o.team_id = t.team_id and o.status in (0, 1)
+                and o.mall_id = t.mall_id and o.merchant_id = t.merchant_id
           )
     </update>
 

@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.trade.model.entity;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamStatusEnum;
 import lombok.AllArgsConstructor;
@@ -18,6 +19,9 @@ import java.util.Date;
 @AllArgsConstructor
 @NoArgsConstructor
 public class GroupBuyTeamEntity {
+    /** 已认证的商城及商家归属。空值供历史流程使用。 */
+    private ActivityOwnerVO owner;
+
 
     /**
      * 组队ID

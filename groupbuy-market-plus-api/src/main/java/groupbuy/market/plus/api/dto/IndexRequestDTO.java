@@ -8,6 +8,8 @@ import lombok.Getter;
 @Getter
 public class IndexRequestDTO {
 
+    /** 商城内的商家标识。 */
+    private String merchantId;
 
     /**
      * 用户ID
@@ -15,7 +17,7 @@ public class IndexRequestDTO {
     private String userId;
 
     /**
-     * 商品ID
+     * 商城商品 ID。
      */
     private String goodsId;
 

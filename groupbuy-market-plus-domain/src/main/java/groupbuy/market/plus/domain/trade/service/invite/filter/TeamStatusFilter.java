@@ -28,7 +28,9 @@ public class TeamStatusFilter implements LogicHandler<CheckInviteEntity, InviteL
     public InviteEntity apply(CheckInviteEntity checkInviteEntity, InviteLinkFactory.DynamicContext dynamicContext) throws Exception {
         log.info("进入邀请责任链 - 拼团组队过滤节点");
         log.info("邀请责任链 - 拼团组队过滤节点，拼团组队状态校验。邀请人ID：{}，拼团组队ID：{}", checkInviteEntity.getInviteUserId(), checkInviteEntity.getTeamId());
-        TeamProgressVO teamProgressVO = tradeRepository.getTeamProgress(checkInviteEntity.getTeamId());
+        TeamProgressVO teamProgressVO = checkInviteEntity.getOwner() == null
+                ? tradeRepository.getTeamProgress(checkInviteEntity.getTeamId())
+                : tradeRepository.getTeamProgress(checkInviteEntity.getOwner(), checkInviteEntity.getTeamId());
         if (teamProgressVO == null) {
             throw new AppException(ResponseCodeEnum.E0015.getCode(), ResponseCodeEnum.E0015.getInfo());
         }
@@ -36,7 +38,9 @@ public class TeamStatusFilter implements LogicHandler<CheckInviteEntity, InviteL
                 || !teamProgressVO.getStatus().equals(TeamStatusEnum.PROGRESS.getStatus())) {
             throw new AppException(ResponseCodeEnum.E0023.getCode(), ResponseCodeEnum.E0023.getInfo());
         }
-        return tradeRepository.invite(checkInviteEntity.getInviteUserId(), checkInviteEntity.getTeamId());
+        return checkInviteEntity.getOwner() == null
+                ? tradeRepository.invite(checkInviteEntity.getInviteUserId(), checkInviteEntity.getTeamId())
+                : tradeRepository.invite(checkInviteEntity.getOwner(), checkInviteEntity.getInviteUserId(), checkInviteEntity.getTeamId());
     }
 
 }

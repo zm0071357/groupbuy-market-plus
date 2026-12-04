@@ -15,6 +15,11 @@ import java.util.Date;
 @AllArgsConstructor
 @NoArgsConstructor
 public class SettleOrderResponseDTO {
+    /** 付款确认后的订单、组队状态和退款处理标记。 */
+    private Integer orderStatus;
+    private Integer teamStatus;
+    private Boolean refundRequired;
+
 
     /**
      * 用户ID

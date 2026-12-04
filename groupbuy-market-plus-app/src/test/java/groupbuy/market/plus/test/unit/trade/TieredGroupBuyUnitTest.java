@@ -7,6 +7,7 @@ import groupbuy.market.plus.api.dto.LockOrderRequestDTO;
 import groupbuy.market.plus.api.dto.LockOrderResponseDTO;
 import groupbuy.market.plus.api.response.Response;
 import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.model.valobj.StatisticsVO;
@@ -146,7 +147,7 @@ public class TieredGroupBuyUnitTest {
     public void displaysBothTiersAndSettlesAtTheirOwnTargetCounts() throws Exception {
         IndexController index = new IndexController();
         ReflectionTestUtils.setField(index, "indexGroupBuyMarketService", trialService);
-        when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID)).thenReturn(StatisticsVO.builder().build());
+        when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID, ActivityOwnerVO.LEGACY)).thenReturn(StatisticsVO.builder().build());
         IndexRequestDTO request = new ObjectMapper().readValue("""
                 {"userId":"buyer","goodsId":"%s","source":"%s","channel":"%s"}
                 """.formatted(GOODS_ID, SOURCE, CHANNEL), IndexRequestDTO.class);
@@ -194,7 +195,7 @@ public class TieredGroupBuyUnitTest {
         ReflectionTestUtils.setField(eligibility, "clock", Clock.fixed(now, ZoneOffset.UTC));
         ReflectionTestUtils.setField(index, "customerEligibilityService", eligibility);
         ReflectionTestUtils.setField(index, "indexGroupBuyMarketService", trialService);
-        when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID)).thenReturn(StatisticsVO.builder().build());
+        when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID, ActivityOwnerVO.LEGACY)).thenReturn(StatisticsVO.builder().build());
         setTrial(TIERS, "100").setEligibilityShopId("legacy-shop");
         when(profiles.findByUserId("buyer")).thenReturn(
                 Optional.of(new CustomerProfile(createdAt, 3)), Optional.of(new CustomerProfile(createdAt, 4)));
