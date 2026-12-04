@@ -63,6 +63,7 @@ public class LockOrderServiceImpl implements LockOrderService{
         }
         // 责任链过滤
         CheckLockEntity checkLockEntity = CheckLockEntity.builder()
+                .owner(groupBuyTeamEntity.getOwner())
                 .activityId(groupBuyTeamEntity.getActivityId())
                 .eligibilityShopId(groupBuyTeamEntity.getEligibilityShopId())
                 .outTradeNo(orderDetailEntity.getOutTradeNo())

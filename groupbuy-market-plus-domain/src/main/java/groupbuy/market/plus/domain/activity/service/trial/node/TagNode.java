@@ -41,12 +41,14 @@ public class TagNode extends AbstractGroupBuyMarketSupport<MarketProductEntity, 
     @Override
     protected void multiThread(MarketProductEntity marketProductEntity, DefaultActivityStrategyFactory.DynamicContext dynamicContext) throws ExecutionException, InterruptedException, TimeoutException {
         // 异步查询拼团商品
-        GetSkuVOThreadTask getSkuVOThreadTask = new GetSkuVOThreadTask(marketProductEntity.getGoodsId(), activityRepository);
+        GetSkuVOThreadTask getSkuVOThreadTask = new GetSkuVOThreadTask(marketProductEntity.getGoodsId(),
+                marketProductEntity.getOwner(), activityRepository);
         FutureTask<SkuVO> skuVOFutureTask = new FutureTask<>(getSkuVOThreadTask);
         threadPoolExecutor.execute(skuVOFutureTask);
 
         // 异步查询拼团活动
-        GetActivityVOThreadTask getActivityVOThreadTask = new GetActivityVOThreadTask(marketProductEntity.getGoodsId(), marketProductEntity.getSource(), marketProductEntity.getChannel(), activityRepository);
+        GetActivityVOThreadTask getActivityVOThreadTask = new GetActivityVOThreadTask(marketProductEntity.getGoodsId(),
+                marketProductEntity.getSource(), marketProductEntity.getChannel(), marketProductEntity.getOwner(), activityRepository);
         FutureTask<ActivityVO> activityVOFutureTask = new FutureTask<>(getActivityVOThreadTask);
         threadPoolExecutor.execute(activityVOFutureTask);
 

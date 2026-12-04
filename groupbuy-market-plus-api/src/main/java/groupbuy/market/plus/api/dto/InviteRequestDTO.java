@@ -7,6 +7,9 @@ import lombok.Getter;
  */
 @Getter
 public class InviteRequestDTO {
+    /** 订单或组队所属的商城内商家标识。 */
+    private String merchantId;
+
 
     /**
      * 邀请人ID

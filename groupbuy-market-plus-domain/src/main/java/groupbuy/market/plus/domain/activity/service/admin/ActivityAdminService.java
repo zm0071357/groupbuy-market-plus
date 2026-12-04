@@ -3,6 +3,7 @@ package groupbuy.market.plus.domain.activity.service.admin;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
@@ -10,6 +11,7 @@ import groupbuy.market.plus.types.exception.AppException;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -17,24 +19,41 @@ import java.util.List;
 @Service
 public class ActivityAdminService {
 
+    private static final BigDecimal MAX_SYNC_PRODUCT_PRICE = new BigDecimal("999999.99");
+
     @Resource
     private ActivityAdminRepository repository;
 
     /** 查询商品供运营选择。 */
     public List<ActivityAdminRepository.Product> products(long afterId, int limit) {
+        return products(ActivityOwnerVO.LEGACY, afterId, limit);
+    }
+
+    /** 按归属及游标查询可供选择的商品。 */
+    public List<ActivityAdminRepository.Product> products(ActivityOwnerVO owner, long afterId, int limit) {
         validatePage(afterId, limit);
-        return repository.products(afterId, limit);
+        return repository.products(owner, afterId, limit);
     }
 
     /** 查询后台活动列表。 */
     public List<ManagedActivityEntity> list(long afterId, int limit) {
+        return list(ActivityOwnerVO.LEGACY, afterId, limit);
+    }
+
+    /** 按归属及游标查询活动草稿和发布状态。 */
+    public List<ManagedActivityEntity> list(ActivityOwnerVO owner, long afterId, int limit) {
         validatePage(afterId, limit);
-        return repository.list(afterId, limit);
+        return repository.list(owner, afterId, limit);
     }
 
     /** 查询一条运营活动记录。 */
     public ManagedActivityEntity detail(long id) {
-        ManagedActivityEntity activity = repository.find(id);
+        return detail(ActivityOwnerVO.LEGACY, id);
+    }
+
+    /** 查询归属内的活动记录，其他记录与不存在的记录统一处理。 */
+    public ManagedActivityEntity detail(ActivityOwnerVO owner, long id) {
+        ManagedActivityEntity activity = repository.find(owner, id);
         if (activity == null) {
             throw failure(ResponseCodeEnum.E0039);
         }
@@ -43,6 +62,11 @@ public class ActivityAdminService {
 
     /** 使用真实商品的原价校验并预览配置。 */
     public ActivityDraftVO preview(ActivityDraftVO draft) {
+        return preview(ActivityOwnerVO.LEGACY, draft);
+    }
+
+    /** 按归属内商品的原价校验草稿。 */
+    public ActivityDraftVO preview(ActivityOwnerVO owner, ActivityDraftVO draft) {
         if (draft == null || !text(draft.name(), 64) || !text(draft.goodsId(), 32)
                 || !text(draft.source(), 16) || !text(draft.channel(), 16)
                 || draft.eligibilityShopId() != null && (!text(draft.eligibilityShopId(), 64)
@@ -54,7 +78,7 @@ public class ActivityAdminService {
                 || draft.tiers().stream().anyMatch(tier -> tier != null && tier.targetCount() != null && tier.targetCount() > 10000)) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
-        ActivityAdminRepository.Product product = repository.product(draft);
+        ActivityAdminRepository.Product product = repository.product(owner, draft);
         if (product == null) {
             throw failure(ResponseCodeEnum.E0040);
         }
@@ -74,34 +98,65 @@ public class ActivityAdminService {
 
     /** 保存新草稿。 */
     public long create(ActivityDraftVO draft) {
-        return repository.create(preview(draft));
+        return create(ActivityOwnerVO.LEGACY, draft);
+    }
+
+    /** 校验并保存归属内的新活动草稿。 */
+    public long create(ActivityOwnerVO owner, ActivityDraftVO draft) {
+        return repository.create(owner, preview(owner, draft));
     }
 
     /** 保存草稿配置，发布后的活动配置保持稳定。 */
     public void update(long id, ActivityDraftVO draft) {
-        if (!repository.update(id, preview(draft))) {
+        update(ActivityOwnerVO.LEGACY, id, draft);
+    }
+
+    /** 更新归属内仍可编辑的草稿。 */
+    public void update(ActivityOwnerVO owner, long id, ActivityDraftVO draft) {
+        if (!repository.update(owner, id, preview(owner, draft))) {
             throw failure(ResponseCodeEnum.E0041);
         }
     }
 
     /** 在事务中创建活动和商品映射，开始时间到达后可开团。 */
     public long publish(long id) {
-        ManagedActivityEntity activity = detail(id);
+        return publish(ActivityOwnerVO.LEGACY, id);
+    }
+
+    /** 发布归属内的草稿，重复发布返回原活动编号。 */
+    public long publish(ActivityOwnerVO owner, long id) {
+        ManagedActivityEntity activity = detail(owner, id);
         if (activity.state() == ManagedActivityEntity.State.PUBLISHED) {
             return activity.activityId();
         }
         if (activity.state() != ManagedActivityEntity.State.DRAFT || !activity.draft().endTime().isAfter(Instant.now())) {
             throw failure(ResponseCodeEnum.E0041);
         }
-        preview(activity.draft());
-        return repository.publish(id, activity.draft());
+        preview(owner, activity.draft());
+        return repository.publish(owner, id, activity.draft());
     }
 
     /** 下架已发布活动。 */
     public void offline(long id) {
-        if (!repository.offline(id)) {
+        offline(ActivityOwnerVO.LEGACY, id);
+    }
+
+    /** 停止归属内已发布的活动开放新组队。 */
+    public void offline(ActivityOwnerVO owner, long id) {
+        if (!repository.offline(owner, id)) {
             throw failure(ResponseCodeEnum.E0041);
         }
+    }
+
+    /** 同步商家选中的商品及用于活动校验的原价。 */
+    public void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice) {
+        if (owner.isLegacy() || !text(goodsId, 32) || !text(name, 64)
+                || goodsId.codePoints().anyMatch(Character::isISOControl)
+                || name.codePoints().anyMatch(Character::isISOControl)
+                || !GroupBuyPrice.isValidOffer(originalPrice, MAX_SYNC_PRODUCT_PRICE)) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        }
+        repository.syncProduct(owner, goodsId, name, originalPrice.setScale(2));
     }
 
     private void validatePage(long afterId, int limit) {

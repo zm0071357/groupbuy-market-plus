@@ -28,7 +28,9 @@ public class OrderTimeFilter implements LogicHandler<CheckSettleEntity, SettleOr
     @Override
     public CheckSettleResEntity apply(CheckSettleEntity checkSettleEntity, SettleOrderLinkFactory.DynamicContext dynamicContext) throws Exception {
         log.info("进入结算责任链 - 订单支付时间过滤节点");
-        GroupBuyTeamEntity groupBuyTeamEntity = tradeRepository.getTeamById(dynamicContext.getLockOrderEntity().getTeamId());
+        GroupBuyTeamEntity groupBuyTeamEntity = checkSettleEntity.getOwner() == null
+                ? tradeRepository.getTeamById(dynamicContext.getLockOrderEntity().getTeamId())
+                : tradeRepository.getTeamById(checkSettleEntity.getOwner(), dynamicContext.getLockOrderEntity().getTeamId());
         if (groupBuyTeamEntity == null) {
             throw new AppException(ResponseCodeEnum.E0015.getCode(), ResponseCodeEnum.E0015.getInfo());
         }

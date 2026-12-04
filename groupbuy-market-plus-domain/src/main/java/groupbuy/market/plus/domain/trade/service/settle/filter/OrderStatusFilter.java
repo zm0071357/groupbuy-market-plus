@@ -27,7 +27,9 @@ public class OrderStatusFilter implements LogicHandler<CheckSettleEntity, Settle
     @Override
     public CheckSettleResEntity apply(CheckSettleEntity checkSettleEntity, SettleOrderLinkFactory.DynamicContext dynamicContext) throws Exception {
         log.info("进入结算责任链 - 订单过滤节点");
-        LockOrderEntity lockOrderEntity = tradeRepository.checkLockOrderStatusByOutTradeNo(checkSettleEntity.getUserId(), checkSettleEntity.getOutTradeNo());
+        LockOrderEntity lockOrderEntity = checkSettleEntity.getOwner() == null
+                ? tradeRepository.checkLockOrderStatusByOutTradeNo(checkSettleEntity.getUserId(), checkSettleEntity.getOutTradeNo())
+                : dynamicContext.getLockOrderEntity();
         if (lockOrderEntity == null) {
             throw new AppException(ResponseCodeEnum.E0013.getCode(), ResponseCodeEnum.E0013.getInfo());
         }

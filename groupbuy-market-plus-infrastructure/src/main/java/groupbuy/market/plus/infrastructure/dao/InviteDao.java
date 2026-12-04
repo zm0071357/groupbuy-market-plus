@@ -1,5 +1,6 @@
 package groupbuy.market.plus.infrastructure.dao;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.infrastructure.dao.po.Invite;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -8,6 +9,9 @@ import java.util.List;
 
 @Mapper
 public interface InviteDao {
+
+    /** 由组队归属限制可查询的邀请码。 */
+    Invite getScopedInvite(@Param("owner") ActivityOwnerVO owner, @Param("inviteId") String inviteId);
 
     /**
      * 获取邀请
