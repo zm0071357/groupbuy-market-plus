@@ -3,6 +3,7 @@ package groupbuy.market.plus.domain.activity.service;
 import groupbuy.market.plus.domain.activity.model.entity.IndexTeamEntity;
 import groupbuy.market.plus.domain.activity.model.entity.MarketProductEntity;
 import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.StatisticsVO;
 
 import java.util.List;
@@ -29,7 +30,8 @@ public interface IndexGroupBuyMarketService {
      * @return
      */
     List<IndexTeamEntity> getTeamList(Long activityId, String userId, String goodsId, String source,
-                                      String channel, Integer userTeamCount, Integer randomTeamCount);
+                                      String channel, Integer userTeamCount, Integer randomTeamCount,
+                                      ActivityOwnerVO owner);
 
     /**
      * 查询统计信息
@@ -37,5 +39,5 @@ public interface IndexGroupBuyMarketService {
      * @param goodsId 商品ID
      * @return
      */
-    StatisticsVO getStatistics(Long activityId, String goodsId);
+    StatisticsVO getStatistics(Long activityId, String goodsId, ActivityOwnerVO owner);
 }

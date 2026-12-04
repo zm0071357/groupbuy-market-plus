@@ -31,7 +31,9 @@ public class InviteFilter implements LogicHandler<CheckLockEntity, LockOrderLink
         log.info("进入锁单责任链 - 邀请码过滤节点");
         if (StringUtils.isNotBlank(checkLockEntity.getInviteId())) {
             log.info("锁单责任链 - 邀请码过滤节点，邀请码可用校验：{}", checkLockEntity.getInviteId());
-            InviteEntity inviteEntity = tradeRepository.getInvite(checkLockEntity.getInviteId());
+            InviteEntity inviteEntity = checkLockEntity.getOwner() == null
+                ? tradeRepository.getInvite(checkLockEntity.getInviteId())
+                : tradeRepository.getInvite(checkLockEntity.getOwner(), checkLockEntity.getInviteId());
             if (inviteEntity == null) {
                 throw new AppException(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(), ResponseCodeEnum.ILLEGAL_PARAMETER.getInfo());
             }

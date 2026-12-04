@@ -1,6 +1,7 @@
 package groupbuy.market.plus.domain.activity.adapter.repository;
 
 import groupbuy.market.plus.domain.activity.model.entity.IndexTeamEntity;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
 import groupbuy.market.plus.domain.activity.model.valobj.SCSkuActivityVO;
 import groupbuy.market.plus.domain.activity.model.valobj.SkuVO;
@@ -17,12 +18,18 @@ public interface ActivityRepository {
      */
     SkuVO getSkuByGoodsId(String goodsId);
 
+    /** 按商城和商家的外部商品号读取中台商品。 */
+    SkuVO getScopedSkuByGoodsId(String goodsId, ActivityOwnerVO owner);
+
     /**
      * 根据活动ID获取活动
      * @param activityId 活动ID
      * @return
      */
     ActivityVO getActivityById(Long activityId);
+
+    /** 在商城商家的归属内读取活动。 */
+    ActivityVO getScopedActivityById(Long activityId, ActivityOwnerVO owner);
 
     /**
      * 查询商品活动关联
@@ -32,6 +39,9 @@ public interface ActivityRepository {
      * @return
      */
     SCSkuActivityVO getSCSkuActivityByGoodsIdWithSC(String goodsId, String source, String channel);
+
+    /** 查询同归属的商品与活动映射。 */
+    SCSkuActivityVO getScopedActivityMapping(String goodsId, ActivityOwnerVO owner);
 
     /**
      * 降级拦截
@@ -56,7 +66,8 @@ public interface ActivityRepository {
      * @param userTeamCount 数量
      * @return
      */
-    List<IndexTeamEntity> getUserTeam(Long activityId, String userId, String goodsId, String source, String channel, Integer userTeamCount);
+    List<IndexTeamEntity> getUserTeam(Long activityId, String userId, String goodsId, String source, String channel,
+                                    Integer userTeamCount, ActivityOwnerVO owner);
 
     /**
      * 获取随机拼团组队
@@ -68,7 +79,8 @@ public interface ActivityRepository {
      * @param randomTeamCount 数量
      * @return
      */
-    List<IndexTeamEntity> getRandomTeam(Long activityId, String userId, String goodsId, String source, String channel, Integer randomTeamCount);
+    List<IndexTeamEntity> getRandomTeam(Long activityId, String userId, String goodsId, String source, String channel,
+                                      Integer randomTeamCount, ActivityOwnerVO owner);
 
     /**
      * 查询统计信息
@@ -76,6 +88,6 @@ public interface ActivityRepository {
      * @param goodsId 商品ID
      * @return
      */
-    StatisticsVO getStatistics(Long activityId, String goodsId);
+    StatisticsVO getStatistics(Long activityId, String goodsId, ActivityOwnerVO owner);
 
 }

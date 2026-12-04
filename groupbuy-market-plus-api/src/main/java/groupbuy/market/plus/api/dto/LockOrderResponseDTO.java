@@ -1,5 +1,6 @@
 package groupbuy.market.plus.api.dto;
 
+import java.util.Date;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -15,6 +16,9 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @NoArgsConstructor
 public class LockOrderResponseDTO {
+    /** 最晚支付时间。 */
+    private Date payDeadline;
+
 
     /** 当前拼团组队 ID，包含未支付订单重试的原组队。 */
     private String teamId;

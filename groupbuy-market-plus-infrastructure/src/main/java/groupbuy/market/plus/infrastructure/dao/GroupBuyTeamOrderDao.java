@@ -9,6 +9,27 @@ import java.util.List;
 @Mapper
 public interface GroupBuyTeamOrderDao {
 
+    /** 按商城和商家查询商城订单。 */
+    GroupBuyTeamOrder findMallOrder(GroupBuyTeamOrder order);
+
+    /** 判断商城订单号是否已占用。 */
+    boolean mallOrderExists(@Param("mallId") String mallId, @Param("outTradeNo") String outTradeNo);
+
+    /** 锁定已知内部编号的同归属订单，用于结算或退单。 */
+    GroupBuyTeamOrder getScopedOrderForUpdate(GroupBuyTeamOrder order);
+
+    /** 查询本商城同一组队内已支付的商城单号，供成团通知使用。 */
+    List<GroupBuyTeamOrder> getScopedCompleteTeamOrders(GroupBuyTeamOrder order);
+
+    /** 从初始状态结算已锁定的同归属订单。 */
+    Integer updateScopedOrderStatusComplete(GroupBuyTeamOrder order);
+
+    /** 记录已关闭订单的有效支付，要求此前支付时间为空。 */
+    Integer recordScopedLatePayment(GroupBuyTeamOrder order);
+
+    /** 保存商城订单金额不符的支付上报。 */
+    Integer recordScopedPaymentMismatch(GroupBuyTeamOrder order);
+
     /**
      * 用户参与活动次数
      * @param groupBuyTeamOrderReq

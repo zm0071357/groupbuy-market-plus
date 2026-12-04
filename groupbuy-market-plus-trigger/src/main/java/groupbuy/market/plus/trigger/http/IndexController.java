@@ -8,6 +8,7 @@ import groupbuy.market.plus.api.response.Response;
 import groupbuy.market.plus.domain.activity.model.entity.IndexTeamEntity;
 import groupbuy.market.plus.domain.activity.model.entity.MarketProductEntity;
 import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.model.valobj.StatisticsVO;
@@ -27,7 +28,6 @@ import java.util.Date;
 import java.util.List;
 
 @Slf4j
-@CrossOrigin("*")
 @RestController
 @RequestMapping("/index")
 public class IndexController implements IndexService {
@@ -41,13 +41,32 @@ public class IndexController implements IndexService {
     @Resource
     private CustomerEligibilityService customerEligibilityService;
 
+    /** 使用认证商城及请求指定商家试算拼团商品。 */
     @PostMapping("/calc")
-    @Override
-    public Response<IndexResponseDTO> index(@RequestBody IndexRequestDTO indexRequestDTO) {
+    public Response<IndexResponseDTO> index(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
+                                            @RequestBody IndexRequestDTO indexRequestDTO) {
         try {
+            return index(indexRequestDTO, ActivityOwnerVO.merchant(mallId, indexRequestDTO.getMerchantId()));
+        } catch (AppException exception) {
+            return Response.<IndexResponseDTO>builder().code(exception.getCode()).info(exception.getInfo()).build();
+        }
+    }
+
+    @Override
+    public Response<IndexResponseDTO> index(IndexRequestDTO indexRequestDTO) {
+        return index(indexRequestDTO, ActivityOwnerVO.LEGACY);
+    }
+
+    private Response<IndexResponseDTO> index(IndexRequestDTO indexRequestDTO, ActivityOwnerVO owner) {
+        try {
+            String goodsId = indexRequestDTO.getGoodsId();
+            String source = owner.isLegacy() ? indexRequestDTO.getSource() : ActivityOwnerVO.OPEN_SOURCE;
+            String channel = owner.isLegacy() ? indexRequestDTO.getChannel() : ActivityOwnerVO.OPEN_CHANNEL;
             // 参数校验
-            if (StringUtils.isBlank(indexRequestDTO.getUserId()) || StringUtils.isBlank(indexRequestDTO.getGoodsId()) ||
-                    StringUtils.isBlank(indexRequestDTO.getSource()) || StringUtils.isBlank(indexRequestDTO.getChannel())) {
+            if (StringUtils.isBlank(indexRequestDTO.getUserId()) || StringUtils.isBlank(goodsId)
+                    || StringUtils.isBlank(source) || StringUtils.isBlank(channel)
+                    || !owner.isLegacy() && (goodsId.length() > 32 || !goodsId.equals(goodsId.strip())
+                    || goodsId.codePoints().anyMatch(Character::isISOControl))) {
                 return Response.<IndexResponseDTO>builder()
                         .code(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode())
                         .info(ResponseCodeEnum.ILLEGAL_PARAMETER.getInfo())
@@ -59,8 +78,9 @@ public class IndexController implements IndexService {
             TrialBalanceEntity trialBalanceEntity = indexGroupBuyMarketService.indexMarketTrial(MarketProductEntity.builder()
                             .userId(indexRequestDTO.getUserId())
                             .goodsId(indexRequestDTO.getGoodsId())
-                            .source(indexRequestDTO.getSource())
-                            .channel(indexRequestDTO.getChannel())
+                            .source(source)
+                            .channel(channel)
+                            .owner(owner)
                             .build());
 
             Long activityId = trialBalanceEntity.getActivityVO().getActivityId();
@@ -80,15 +100,16 @@ public class IndexController implements IndexService {
                                     .build())
                             .toList()
                     : List.of();
-            // 查询拼团组队信息
-            List<IndexTeamEntity> teamEntityList = indexGroupBuyMarketService.getTeamList(activityId, indexRequestDTO.getUserId(), indexRequestDTO.getGoodsId(), indexRequestDTO.getSource(),
-                    indexRequestDTO.getChannel(), 1, 2);
+            // 活动和内部商品已按归属定位，后续组队查询使用中台标识。
+            String internalGoodsId = owner.isLegacy() ? goodsId : trialBalanceEntity.getGoodsId();
+            List<IndexTeamEntity> teamEntityList = indexGroupBuyMarketService.getTeamList(
+                    activityId, indexRequestDTO.getUserId(), internalGoodsId, source, channel, 1, 2, owner);
             // 查询统计信息
-            StatisticsVO statisticsVO = indexGroupBuyMarketService.getStatistics(activityId, indexRequestDTO.getGoodsId());
+            StatisticsVO statisticsVO = indexGroupBuyMarketService.getStatistics(activityId, internalGoodsId, owner);
 
             // 组装响应体 - 商品信息
             IndexResponseDTO.Goods goods = IndexResponseDTO.Goods.builder()
-                    .goodsId(trialBalanceEntity.getGoodsId())
+                    .goodsId(goodsId)
                     .originalPrice(trialBalanceEntity.getOriginalPrice())
                     .deductionPrice(trialBalanceEntity.getDeductionPrice())
                     .payPrice(trialBalanceEntity.getPayPrice())
@@ -118,16 +139,20 @@ public class IndexController implements IndexService {
                     .build();
 
             IndexResponseDTO.SkipGroup skipGroup = null;
-            if (eligible && canOpen && activity.getEligibilityShopId() == null && GroupBuyPrice.isValidOffer(activity.getSkipGroupPrice(), trialBalanceEntity.getOriginalPrice())) {
+            if (owner.isLegacy() && eligible && canOpen && activity.getEligibilityShopId() == null
+                    && GroupBuyPrice.isValidOffer(activity.getSkipGroupPrice(), trialBalanceEntity.getOriginalPrice())) {
                 SkipGroupBalanceVO balance = lockOrderService.getSkipGroupBalance(indexRequestDTO.getUserId(),
-                        indexRequestDTO.getSource(), indexRequestDTO.getChannel());
+                        source, channel);
                 skipGroup = new IndexResponseDTO.SkipGroup(activity.getSkipGroupPrice(), balance.available(), balance.ordersUntilNext());
             }
             IndexResponseDTO indexResponseDTO = IndexResponseDTO.builder()
+                    .activityId(activityId)
                     .goods(goods)
                     .tiers(tiers)
                     .skipGroup(skipGroup)
-                    .customerEligibility(customerEligibility(indexRequestDTO.getUserId(), activity.getEligibilityShopId(), eligible, canOpen))
+                    .customerEligibility(owner.isLegacy()
+                            ? customerEligibility(indexRequestDTO.getUserId(), activity.getEligibilityShopId(), eligible, canOpen)
+                            : null)
                     .teamList(teamList)
                     .statistics(statistics)
                     .build();
@@ -139,8 +164,8 @@ public class IndexController implements IndexService {
                     .build();
 
         } catch (Exception e) {
-            if (e instanceof AppException appException && ResponseCodeEnum.E0036.getCode().equals(appException.getCode())) {
-                log.warn("商品拼团档位配置不可用，商品ID：{}", indexRequestDTO.getGoodsId());
+            if (e instanceof AppException appException) {
+                log.warn("商品拼团试算被拒绝，商品ID：{}，错误码：{}", indexRequestDTO.getGoodsId(), appException.getCode());
                 return Response.<IndexResponseDTO>builder().code(appException.getCode()).info(appException.getInfo()).build();
             }
             log.info("获取商品详情页面数据失败，商品ID：{}，错误信息：{}", indexRequestDTO.getGoodsId(), e);

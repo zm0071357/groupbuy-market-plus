@@ -26,7 +26,9 @@ public class InviteUserFilter implements LogicHandler<CheckInviteEntity, InviteL
     public InviteEntity apply(CheckInviteEntity checkInviteEntity, InviteLinkFactory.DynamicContext dynamicContext) throws Exception {
         log.info("进入邀请责任链 - 邀请人过滤节点");
         log.info("邀请责任链 - 邀请人过滤节点，邀请人是否在拼团组队校验。邀请人ID：{}，拼团组队ID：{}", checkInviteEntity.getInviteUserId(), checkInviteEntity.getTeamId());
-        Integer count = tradeRepository.checkUserInTeam(checkInviteEntity.getInviteUserId(), checkInviteEntity.getTeamId());
+        Integer count = checkInviteEntity.getOwner() == null
+                ? tradeRepository.checkUserInTeam(checkInviteEntity.getInviteUserId(), checkInviteEntity.getTeamId())
+                : tradeRepository.checkUserInTeam(checkInviteEntity.getOwner(), checkInviteEntity.getInviteUserId(), checkInviteEntity.getTeamId());
         if (count == 0) {
             throw new AppException(ResponseCodeEnum.E0025.getCode(), ResponseCodeEnum.E0025.getInfo());
         }

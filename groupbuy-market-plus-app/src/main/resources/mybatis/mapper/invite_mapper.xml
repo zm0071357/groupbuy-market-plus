@@ -36,10 +36,17 @@
     </insert>
 
     <select id="getInviteByInviteId" resultMap="dataMap">
-        select invite_user_id, team_id, invite_id, invite_success_count,
-               start_time, end_time, status
-        from invite
-        where invite_id = #{inviteId}
+        select i.invite_user_id, i.team_id, i.invite_id, i.invite_success_count,
+               i.start_time, i.end_time, i.status
+        from invite i join group_buy_team t on t.team_id = i.team_id
+        where i.invite_id = #{inviteId} and t.mall_id = '' and t.merchant_id = ''
+    </select>
+
+    <select id="getScopedInvite" resultMap="dataMap">
+        select i.invite_user_id, i.team_id, i.invite_id, i.invite_success_count,
+               i.start_time, i.end_time, i.status
+        from invite i join group_buy_team t on t.team_id = i.team_id
+        where i.invite_id = #{inviteId} and t.mall_id = #{owner.mallId} and t.merchant_id = #{owner.merchantId}
     </select>
 
     <update id="inviteExpire">

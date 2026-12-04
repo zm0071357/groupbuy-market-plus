@@ -22,6 +22,22 @@ public class GroupBuyTeamOrder {
      */
     private Long id;
 
+    /** 接入商城标识，空字符串表示历史数据。 */
+    private String mallId;
+    /** 商城内的商家标识。 */
+    private String merchantId;
+    /** 锁单时的商城商品号，用于回放下单意图。 */
+    private String externalGoodsId;
+    /** 锁单请求传入的组队、邀请码和档位，空值表示未指定。 */
+    private String requestedTeamId;
+    private String requestedInviteId;
+    private Long requestedTierId;
+    /** 退单条件更新的目标订单状态。 */
+    private Integer targetStatus;
+    /** 最近一次金额不符的支付上报，金额单位为元。 */
+    private BigDecimal reportedPaidAmount;
+    private Date reportedPaidAt;
+
     /**
      * 用户ID
      */
