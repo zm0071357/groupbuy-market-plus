@@ -9,6 +9,7 @@ import org.junit.Test;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class MallAccessMapperUnitTest {
@@ -27,5 +28,19 @@ public class MallAccessMapperUnitTest {
         MallConnection mall = new MallConnection("mall-a", "试点商城", true, "https://mall.example.com/notify");
         assertEquals("mall-a", configuration.newMetaObject(Map.of("mall", mall)).getValue("mall.mallId"));
         assertEquals(true, configuration.newMetaObject(mall).getValue("enabled"));
+    }
+
+    @Test
+    public void profileAndEnabledUpdatesTouchDisjointColumns() throws Exception {
+        Configuration configuration = MapperTestSupport.parse("mybatis/mapper/mall_access_mapper.xml");
+        String namespace = MallAccessDao.class.getName() + ".";
+        String profile = MapperTestSupport.sql(configuration, namespace + "updateProfile",
+                Map.of("mallId", "mall-a", "name", "试点商城", "callbackUrl", "https://mall.example.com/notify"));
+        assertTrue(profile.contains("set name = ?, callback_url = ? where mall_id = ?"));
+        assertFalse(profile.contains("enabled"));
+
+        String enabled = MapperTestSupport.sql(configuration, namespace + "updateEnabled", Map.of("mallId", "mall-a", "enabled", false));
+        assertTrue(enabled.contains("set enabled = ? where mall_id = ?"));
+        assertFalse(enabled.contains("callback_url"));
     }
 }

@@ -1,0 +1,118 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { ChevronRight, LogOut, Menu, UserRound, X } from 'lucide-vue-next'
+import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, DialogTrigger } from 'reka-ui'
+import { useSessionStore } from '../stores/session'
+import { NAVIGATION_GROUPS } from '../system-navigation'
+import BrandMark from './BrandMark.vue'
+
+const session = useSessionStore()
+const route = useRoute()
+const router = useRouter()
+const navigationOpen = ref(false)
+const signingOut = ref(false)
+const displayName = computed(() => session.user?.displayName || session.user?.username || '操作员')
+const initial = computed(() => Array.from(displayName.value)[0] || '员')
+const visibleGroups = computed(() => NAVIGATION_GROUPS.map(group => ({
+  label: group.label,
+  items: group.items.filter(link => session.hasPermission(link.permission)),
+})).filter(group => group.items.length > 0))
+
+async function logout() {
+  signingOut.value = true
+  let confirmed = true
+  try {
+    await session.logout()
+  } catch {
+    confirmed = false
+  } finally {
+    signingOut.value = false
+    await router.replace({ name: 'login', query: confirmed ? {} : { logout: 'unconfirmed' } })
+  }
+}
+</script>
+
+<template>
+  <div class="console-frame">
+    <a class="skip-link" href="#content">跳到主内容</a>
+    <aside class="console-sidebar" aria-label="桌面导航">
+      <RouterLink :to="{ name: 'home' }" class="console-brand" aria-label="拼团中台首页">
+        <BrandMark />
+        <span>拼团中台<small>运营工作台</small></span>
+      </RouterLink>
+
+      <nav class="navigation-stack" aria-label="主菜单">
+        <section v-for="group in visibleGroups" :key="group.label" class="navigation-group" :aria-label="group.label">
+          <div class="navigation-label">{{ group.label }}</div>
+          <RouterLink v-for="link in group.items" :key="link.name" :to="{ name: link.name }" class="navigation-link">
+            <component :is="link.icon" :size="17" aria-hidden="true" /> {{ link.label }}
+          </RouterLink>
+        </section>
+        <RouterLink :to="{ name: 'account' }" class="navigation-link account-link">
+          <UserRound :size="17" aria-hidden="true" /> 我的账号
+        </RouterLink>
+      </nav>
+
+      <div class="sidebar-account">
+        <span class="account-initial" aria-hidden="true">{{ initial }}</span>
+        <div class="sidebar-identity">
+          <strong :title="displayName">{{ displayName }}</strong>
+          <small :title="session.user?.username">{{ session.user?.username }}</small>
+        </div>
+        <button class="icon-button" type="button" title="退出登录" aria-label="退出登录" :disabled="signingOut" @click="logout">
+          <LogOut :size="16" aria-hidden="true" />
+        </button>
+      </div>
+    </aside>
+
+    <header class="console-topbar">
+      <DialogRoot v-model:open="navigationOpen">
+        <DialogTrigger as-child>
+          <button class="icon-button mobile-menu" type="button" aria-label="打开菜单">
+            <Menu :size="20" aria-hidden="true" />
+          </button>
+        </DialogTrigger>
+        <DialogPortal>
+          <DialogOverlay class="mobile-nav-overlay" />
+          <DialogContent class="mobile-nav-panel" :aria-describedby="undefined">
+            <div class="mobile-nav-heading">
+              <BrandMark />
+              <DialogTitle>拼团中台</DialogTitle>
+              <DialogClose as-child>
+                <button type="button" class="icon-button" aria-label="关闭菜单"><X :size="20" /></button>
+              </DialogClose>
+            </div>
+            <nav class="navigation-stack" aria-label="移动端主菜单">
+              <section v-for="group in visibleGroups" :key="group.label" class="navigation-group" :aria-label="group.label">
+                <div class="navigation-label">{{ group.label }}</div>
+                <RouterLink
+                  v-for="link in group.items" :key="link.name" :to="{ name: link.name }"
+                  class="navigation-link" @click="navigationOpen = false"
+                >
+                  <component :is="link.icon" :size="17" aria-hidden="true" /> {{ link.label }}
+                </RouterLink>
+              </section>
+              <RouterLink :to="{ name: 'account' }" class="navigation-link" @click="navigationOpen = false">
+                <UserRound :size="17" aria-hidden="true" /> 我的账号
+              </RouterLink>
+            </nav>
+            <button class="button button-secondary mobile-logout" type="button" :disabled="signingOut" @click="logout">
+              <LogOut :size="16" aria-hidden="true" /> 退出登录
+            </button>
+          </DialogContent>
+        </DialogPortal>
+      </DialogRoot>
+      <nav class="breadcrumb" aria-label="当前位置">
+        <template v-if="route.meta.section">
+          <span>{{ route.meta.section }}</span><ChevronRight :size="14" aria-hidden="true" />
+        </template>
+        <span aria-current="page">{{ route.meta.title }}</span>
+      </nav>
+    </header>
+
+    <main id="content" class="console-sheet" tabindex="-1">
+      <RouterView />
+    </main>
+  </div>
+</template>

@@ -27,9 +27,11 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 public class MallAccessHttpUnitTest {
@@ -86,6 +88,44 @@ public class MallAccessHttpUnitTest {
                         .andExpect(status().isUnauthorized())
                         .andExpect(jsonPath("$.code").value("E0043"));
             }
+        }
+    }
+
+    @Test
+    public void separateMallWritesRequireAdminCredential() throws Exception {
+        try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());
+            context.register(TestConfig.class);
+            context.refresh();
+
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            for (String operation : new String[]{"profile", "enabled"}) {
+                mvc.perform(put("/admin/group-buy/malls/mall-a/" + operation)
+                                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                        .andExpect(status().isUnauthorized())
+                        .andExpect(jsonPath("$.code").value("E0043"));
+            }
+
+            MallAccessRepository repository = context.getBean(MallAccessRepository.class);
+            when(repository.updateProfile("mall-a", "新名称", "https://mall.example.com/notify")).thenReturn(true);
+            when(repository.updateEnabled("mall-a", false)).thenReturn(true);
+
+            mvc.perform(put("/admin/group-buy/malls/mall-a/profile").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"name":" 新名称 ","callbackUrl":"https://mall.example.com/notify","enabled":true}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("0000"));
+            mvc.perform(put("/admin/group-buy/malls/mall-a/enabled").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"enabled":false}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("0000"));
+            verify(repository).updateProfile("mall-a", "新名称", "https://mall.example.com/notify");
+            verify(repository).updateEnabled("mall-a", false);
         }
     }
 

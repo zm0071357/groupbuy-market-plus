@@ -74,6 +74,25 @@ class OpsSystemRepositoryTest {
     }
 
     @Test
+    void parameterMigrationGrantsSharedPermissionsAndKeepsSensitiveWritesForSuperAdmin() {
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/2026-12-04-2-ops-parameter-config.sql"))
+                .execute(java.util.Objects.requireNonNull(jdbc.getDataSource()));
+        long admin = create("parameter-admin", Set.of(RoleCode.SUPER_ADMIN));
+        long developer = create("parameter-developer", Set.of(RoleCode.DEVELOPER));
+        long operator = create("parameter-operator", Set.of(RoleCode.OPERATOR));
+
+        var shared = Set.of("config", "config:mall", "config:mall:list", "config:mall:update", "config:dcc", "config:dcc:list");
+        for (long user : List.of(developer, operator)) {
+            assertEquals(shared, Set.copyOf(repository.permissions(user).stream().map(PermissionGrant::code).toList()));
+        }
+
+        var adminCodes = repository.permissions(admin).stream().map(PermissionGrant::code).toList();
+        assertTrue(adminCodes.containsAll(shared));
+        assertTrue(adminCodes.containsAll(Set.of(
+                "config:mall:register", "config:mall:enable", "config:mall:rotate-credential", "config:dcc:update")));
+    }
+
+    @Test
     void multipleRolesReturnDistinctGrantsAndAllAccountChangesBumpVersion() {
         long first = create("developer", Set.of(RoleCode.DEVELOPER));
         long second = create("operator", Set.of(RoleCode.OPERATOR));
