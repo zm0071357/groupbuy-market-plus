@@ -38,6 +38,9 @@ sa-token:
 
 groupbuy:
   ops:
+    core:
+      base-url: ${GROUPBUY_CORE_BASE_URL:}
+      admin-token: ${GROUPBUY_CORE_ADMIN_TOKEN:}
     bootstrap:
       username: ${GROUPBUY_OPS_BOOTSTRAP_USERNAME:}
       password: ${GROUPBUY_OPS_BOOTSTRAP_PASSWORD:}
