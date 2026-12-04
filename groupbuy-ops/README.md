@@ -1,6 +1,6 @@
 # 内部运营服务
 
-本期交付系统管理后端，包括本地账号、Sa-Token 登录会话、预置角色、操作权限和审计。运营服务使用 JDK 17、Spring Boot 2.7.18、MyBatis 和 MySQL，Redis 保存登录会话。
+内部运营后端提供本地账号、Sa-Token 登录会话、角色权限、参数配置和审计。运营服务使用 JDK 17、Spring Boot 2.7.18、MyBatis 和 MySQL，Redis 保存登录会话。
 
 | 模块 | 职责 |
 | --- | --- |
@@ -16,9 +16,9 @@
 
 运营服务使用自己的数据库和数据库账号。首次部署在运营库执行 [系统管理迁移](db/migration/2026-12-04-1-ops-system.sql)，再启动应用。迁移建立账号、角色、权限、账号角色、角色权限和审计表，预置超级管理员、开发者、运营三个角色及系统管理权限点。
 
-系统管理只授予超级管理员。开发者和运营可登录并查看自己的身份，参数配置和运营权限随对应功能发布时授予。超级管理员读取全量权限目录。账号停用、密码重置、角色变更都会更新会话版本，旧令牌在下一次受保护请求时失效。管理事务串行检查至少还有一个启用的超级管理员。
+系统管理只授予超级管理员。开发者和运营可登录查看自己的身份，执行参数配置中已授权的操作。超级管理员读取全量权限目录。账号停用、密码重置、角色变更都会更新会话版本，旧令牌在下一次受保护请求时失效。管理事务串行检查至少还有一个启用的超级管理员。
 
-| 角色 | 编码 | 后续业务模块授权 |
+| 角色 | 编码 | 业务模块授权范围 |
 | --- | --- | --- |
 | 超级管理员 | `SUPER_ADMIN` | 所有模块 |
 | 开发者 | `DEVELOPER` | 参数配置 |
@@ -71,3 +71,23 @@ java -jar groupbuy-ops/app/target/groupbuy-ops.jar
 ```
 
 审计保存操作人、动作、目标和结果。密码只存 BCrypt 摘要，登录令牌只在登录响应中返回。
+
+## 参数配置
+
+在系统管理迁移之后，执行 [参数配置权限迁移](db/migration/2026-12-04-2-ops-parameter-config.sql)。启动运营服务时，设置 `GROUPBUY_CORE_BASE_URL`（核心服务地址，例如 `http://127.0.0.1:8091`）及 `GROUPBUY_CORE_ADMIN_TOKEN`（与核心服务的 `GROUPBUY_ADMIN_TOKEN` 对应）。浏览器仍发送运营用户会话令牌。
+
+以下路径均基于 `/ops/api/v1/config`。
+
+| 方法和路径 | 请求 | 权限 |
+| --- | --- | --- |
+| GET `/malls` | 字符串游标 `afterMallId`、页大小 `limit` | `config:mall:list` |
+| POST `/malls` | `mallId`、`name`、`callbackUrl` | `config:mall:register` |
+| PUT `/malls/{mallId}/profile` | `name`、`callbackUrl` | `config:mall:update` |
+| PUT `/malls/{mallId}/enabled` | `enabled` | `config:mall:enable` |
+| POST `/malls/{mallId}/rotate-credential` | 无请求体 | `config:mall:rotate-credential` |
+| GET `/dcc` | 无请求参数 | `config:dcc:list` |
+| PUT `/dcc/{key}` | `value`（字符串） | `config:dcc:update` |
+
+开发者和运营拥有商城查询、商城资料修改和 DCC 查询权限。超管拥有全量权限。资料和启停采用独立写入，避免编辑资料时覆盖启停状态。登记和轮换响应只在签发时返回凭证明文。审计保存操作者、目标、动作及处理结果。
+
+`E1006` 表示核心服务不可用。收到 `E1007` 时，根据响应提示处理。写入结果未知时，先核对状态再决定是否重试。若提示 DCC 已保存但刷新通知发送失败，可核对后保存同一个值补发通知。DCC 保存成功表示配置已持久化且刷新通知已发出，各实例异步刷新。 [核心服务 DCC 说明](../groupbuy-core/README.md#全局动态参数)

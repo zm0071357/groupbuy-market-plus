@@ -1,0 +1,342 @@
+export type RoleCode = 'SUPER_ADMIN' | 'DEVELOPER' | 'OPERATOR'
+
+export const ROLE_LABELS: Record<RoleCode, string> = {
+  SUPER_ADMIN: '超级管理员',
+  DEVELOPER: '开发者',
+  OPERATOR: '运营',
+}
+
+export const USER_PERMISSIONS = {
+  list: 'system:user:list',
+  create: 'system:user:create',
+  enable: 'system:user:enable',
+  assignRoles: 'system:user:assign-role',
+  resetPassword: 'system:user:reset-password',
+  listRoles: 'system:role:list',
+} as const
+
+export const CONFIG_PERMISSIONS = {
+  mallList: 'config:mall:list',
+  mallUpdate: 'config:mall:update',
+  mallRegister: 'config:mall:register',
+  mallEnable: 'config:mall:enable',
+  mallRotateCredential: 'config:mall:rotate-credential',
+  dccList: 'config:dcc:list',
+  dccUpdate: 'config:dcc:update',
+} as const
+
+export interface MallProfile {
+  name: string
+  callbackUrl: string
+}
+
+export interface MallConfig extends MallProfile {
+  mallId: string
+  enabled: boolean
+}
+
+export interface MallCredential {
+  mallId: string
+  token: string
+}
+
+export type DccKey = 'downgradeSwitch' | 'cutRange' | 'scBlack'
+
+export interface DccConfig {
+  key: DccKey
+  value: string
+}
+
+export interface PermissionNode {
+  code: string
+  label: string
+  kind: string
+  children: PermissionNode[]
+}
+
+export interface CurrentUser {
+  id: number
+  username: string
+  displayName: string
+  roles: RoleCode[]
+  permissionCodes: string[]
+  menus: PermissionNode[]
+}
+
+export interface UserAccount {
+  id: number
+  username: string
+  displayName: string
+  enabled: boolean
+  roles: RoleCode[]
+}
+
+export interface RoleOption {
+  code: RoleCode
+  label: string
+}
+
+export interface CreateUserRequest {
+  username: string
+  displayName: string
+  password: string
+  roles: RoleCode[]
+}
+
+interface LoginResult {
+  token: string
+  user: CurrentUser
+}
+
+interface OpsResponse<T> {
+  code: string
+  info: string
+  data: T
+}
+
+export class OpsApiError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(message: string, status: number, code: string) {
+    super(message)
+    this.name = 'OpsApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+const BASE_URL = '/ops/api/v1'
+const REQUEST_TIMEOUT_MS = 15_000
+
+let bearerToken: string | null = null
+let handleUnauthorized: (() => void) | undefined
+
+export function setApiSession(token: string | null, onUnauthorized?: () => void) {
+  bearerToken = token
+  handleUnauthorized = onUnauthorized
+}
+
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT'
+  body?: unknown
+  anonymous?: boolean
+  signal?: AbortSignal
+}
+
+function isEnvelope(value: unknown): value is OpsResponse<unknown> {
+  return typeof value === 'object' && value !== null
+    && 'code' in value && typeof value.code === 'string'
+    && 'info' in value && typeof value.info === 'string'
+    && 'data' in value
+}
+
+function invalidResponse(status = 200) {
+  return new OpsApiError('运营服务返回的数据格式异常', status, 'INVALID_RESPONSE')
+}
+
+function isSafeId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+function isPermissionTree(value: unknown): value is PermissionNode[] {
+  return Array.isArray(value) && value.every((node) =>
+    node !== null && typeof node === 'object'
+    && typeof node.code === 'string' && typeof node.label === 'string'
+    && typeof node.kind === 'string' && isPermissionTree(node.children),
+  )
+}
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const tokenUsed = options.anonymous ? null : bearerToken
+  const headers = new Headers({ Accept: 'application/json' })
+  if (tokenUsed) headers.set('Authorization', `Bearer ${tokenUsed}`)
+  if (options.body !== undefined) headers.set('Content-Type', 'application/json')
+
+  const controller = new AbortController()
+  const abortRequest = () => controller.abort(options.signal?.reason)
+  if (options.signal?.aborted) abortRequest()
+  else options.signal?.addEventListener('abort', abortRequest, { once: true })
+
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  let response: Response
+  let payload: unknown
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+
+    // 已退出或重新登录时，迟到的旧请求不能注销新会话。
+    if (response.status === 401 && tokenUsed && bearerToken === tokenUsed) {
+      handleUnauthorized?.()
+    }
+
+    try {
+      payload = await response.json()
+    } catch (error) {
+      if (controller.signal.aborted) throw error
+    }
+  } catch (error) {
+    if (options.signal?.aborted) throw options.signal.reason
+    if (controller.signal.aborted) throw new OpsApiError('请求超时，请稍后重试', 0, 'TIMEOUT')
+    throw new OpsApiError('暂时无法连接运营服务，请稍后重试', 0, 'NETWORK_ERROR')
+  } finally {
+    clearTimeout(timeout)
+    options.signal?.removeEventListener('abort', abortRequest)
+  }
+
+  if (response.status === 401) {
+    const message = options.anonymous ? '登录失败，请检查登录名和密码' : '会话已失效，请重新登录'
+    throw new OpsApiError(message, 401, 'E1002')
+  }
+  if (response.status === 403) throw new OpsApiError('没有操作权限', 403, 'E1003')
+  if (response.status === 504 && isEnvelope(payload) && payload.code === 'E1007') {
+    throw new OpsApiError(payload.info || '写入结果未知，请核对状态后再操作', 504, 'E1007')
+  }
+  if (response.status >= 500) {
+    throw new OpsApiError('运营服务暂时不可用，请稍后重试', response.status, 'E1000')
+  }
+  if (!isEnvelope(payload)) throw invalidResponse(response.status)
+  if (!response.ok || payload.code !== '0000') {
+    throw new OpsApiError(payload.info || '操作失败，请稍后重试', response.status, payload.code)
+  }
+  return payload.data as T
+}
+
+function userPath(id: number, action: 'enabled' | 'roles' | 'password') {
+  if (!isSafeId(id)) throw new OpsApiError('账号标识无效', 400, 'E1001')
+  return `/system/users/${id}/${action}`
+}
+
+function checkCurrentUser(user: CurrentUser | null): CurrentUser {
+  if (!user || !isSafeId(user.id) || typeof user.username !== 'string'
+    || typeof user.displayName !== 'string' || !Array.isArray(user.roles)
+    || !Array.isArray(user.permissionCodes) || !Array.isArray(user.menus)) {
+    throw invalidResponse()
+  }
+  return user
+}
+
+export const opsApi = {
+  async login(username: string, password: string) {
+    const result = await request<LoginResult | null>('/auth/login', {
+      method: 'POST',
+      body: { username, password },
+      anonymous: true,
+    })
+    if (!result || typeof result.token !== 'string' || !result.token.trim()) {
+      throw invalidResponse()
+    }
+    return { token: result.token, user: checkCurrentUser(result.user) }
+  },
+
+  async me() {
+    return checkCurrentUser(await request<CurrentUser | null>('/auth/me'))
+  },
+
+  logout() {
+    return request<null>('/auth/logout', { method: 'POST' })
+  },
+
+  async listUsers(afterId: number, limit: number, signal?: AbortSignal) {
+    if (!Number.isSafeInteger(afterId) || afterId < 0
+      || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new OpsApiError('账号列表分页参数无效', 400, 'E1001')
+    }
+    const query = new URLSearchParams({ afterId: String(afterId), limit: String(limit) })
+    const users = await request<UserAccount[]>(`/system/users?${query}`, { signal })
+    if (!Array.isArray(users) || users.some(user => !user || !isSafeId(user.id))) {
+      throw invalidResponse()
+    }
+    return users
+  },
+
+  async listRoles(signal?: AbortSignal) {
+    const roles = await request<RoleOption[]>('/system/roles', { signal })
+    if (!Array.isArray(roles) || roles.some(role => !role || typeof role.code !== 'string' || typeof role.label !== 'string')) {
+      throw invalidResponse()
+    }
+    return roles
+  },
+
+  async listPermissions(signal?: AbortSignal) {
+    const permissions = await request<unknown>('/system/permissions', { signal })
+    if (!isPermissionTree(permissions)) throw invalidResponse()
+    return permissions
+  },
+
+  createUser(account: CreateUserRequest) {
+    return request<UserAccount>('/system/users', {
+      method: 'POST',
+      body: account,
+    })
+  },
+
+  setUserEnabled(id: number, enabled: boolean) {
+    return request<null>(userPath(id, 'enabled'), { method: 'PUT', body: { enabled } })
+  },
+
+  assignUserRoles(id: number, roles: RoleCode[]) {
+    return request<null>(userPath(id, 'roles'), { method: 'PUT', body: { roles } })
+  },
+
+  resetUserPassword(id: number, password: string) {
+    return request<null>(userPath(id, 'password'), { method: 'PUT', body: { password } })
+  },
+
+  async listMalls(afterMallId: string, limit: number, signal?: AbortSignal) {
+    const query = new URLSearchParams({ afterMallId, limit: String(limit) })
+    const malls = await request<MallConfig[]>(`/config/malls?${query}`, { signal })
+    if (!Array.isArray(malls) || malls.some(mall => !mall || typeof mall.mallId !== 'string'
+      || typeof mall.name !== 'string' || typeof mall.enabled !== 'boolean'
+      || typeof mall.callbackUrl !== 'string')) {
+      throw invalidResponse()
+    }
+    return malls
+  },
+
+  async registerMall(mall: MallProfile & { mallId: string }) {
+    return checkMallCredential(await request<MallCredential>('/config/malls', { method: 'POST', body: mall }), mall.mallId)
+  },
+
+  updateMallProfile(mallId: string, profile: MallProfile) {
+    return request<null>(`/config/malls/${encodeURIComponent(mallId)}/profile`, { method: 'PUT', body: profile })
+  },
+
+  setMallEnabled(mallId: string, enabled: boolean) {
+    return request<null>(`/config/malls/${encodeURIComponent(mallId)}/enabled`, { method: 'PUT', body: { enabled } })
+  },
+
+  async rotateMallCredential(mallId: string) {
+    const credential = await request<MallCredential>(`/config/malls/${encodeURIComponent(mallId)}/rotate-credential`, {
+      method: 'POST',
+    })
+    return checkMallCredential(credential, mallId)
+  },
+
+  async listDcc(signal?: AbortSignal) {
+    const settings = await request<DccConfig[]>('/config/dcc', { signal })
+    if (!Array.isArray(settings) || settings.some(setting => !setting || typeof setting.key !== 'string'
+      || typeof setting.value !== 'string')) {
+      throw invalidResponse()
+    }
+    return settings
+  },
+
+  async updateDcc(key: DccKey, value: string) {
+    const setting = await request<DccConfig>(`/config/dcc/${key}`, { method: 'PUT', body: { value } })
+    if (!setting || setting.key !== key || typeof setting.value !== 'string') throw invalidResponse()
+    return setting
+  },
+}
+
+function checkMallCredential(credential: MallCredential, mallId: string) {
+  if (!credential || credential.mallId !== mallId || typeof credential.token !== 'string' || !credential.token.trim()) {
+    throw invalidResponse()
+  }
+  return credential
+}

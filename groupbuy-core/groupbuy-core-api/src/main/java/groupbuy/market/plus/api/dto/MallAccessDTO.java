@@ -14,6 +14,14 @@ public final class MallAccessDTO {
     public record Update(String name, Boolean enabled, String callbackUrl) {
     }
 
+    /** 变更名称与 HTTPS 回调地址，接入状态单独控制。 */
+    public record UpdateProfileRequestDTO(String name, String callbackUrl) {
+    }
+
+    /** 变更接入启停状态，enabled 必填。 */
+    public record UpdateEnabledRequestDTO(Boolean enabled) {
+    }
+
     /** 查询返回的登记信息。 */
     public record Mall(String mallId, String name, boolean enabled, String callbackUrl) {
     }

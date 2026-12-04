@@ -42,6 +42,18 @@ public class MallAccessRepositoryImpl implements MallAccessRepository {
         return dao.update(toPO(mall)) == 1;
     }
 
+    /** 仅修改商城名称及回调地址。 */
+    @Override
+    public boolean updateProfile(String mallId, String name, String callbackUrl) {
+        return dao.updateProfile(mallId, name, callbackUrl) == 1;
+    }
+
+    /** 仅修改商城接入启停状态。 */
+    @Override
+    public boolean updateEnabled(String mallId, boolean enabled) {
+        return dao.updateEnabled(mallId, enabled) == 1;
+    }
+
     /** 替换指定商城的凭证摘要。 */
     @Override
     public boolean rotateCredential(String mallId, String credentialHash) {
