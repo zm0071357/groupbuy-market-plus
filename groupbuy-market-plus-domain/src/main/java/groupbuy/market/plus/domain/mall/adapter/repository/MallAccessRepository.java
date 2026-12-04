@@ -1,0 +1,24 @@
+package groupbuy.market.plus.domain.mall.adapter.repository;
+
+import groupbuy.market.plus.domain.mall.model.entity.MallConnectionEntity;
+
+import java.util.List;
+
+/** 保存商城配置和凭证摘要，按启用状态解析接入身份。 */
+public interface MallAccessRepository {
+
+    /** 登记商城并保存首个凭证摘要。 */
+    void register(MallConnectionEntity mall, String credentialHash);
+
+    /** 按商城 ID 正序查询，游标为空字符串时从头开始。 */
+    List<MallConnectionEntity> list(String afterMallId, int limit);
+
+    /** 更新商城配置，记录不存在时返回 false。 */
+    boolean update(MallConnectionEntity mall);
+
+    /** 替换凭证摘要，记录不存在时返回 false。 */
+    boolean rotateCredential(String mallId, String credentialHash);
+
+    /** 仅返回启用且凭证摘要匹配的商城 ID。 */
+    String findActiveMallIdByCredentialHash(String credentialHash);
+}
