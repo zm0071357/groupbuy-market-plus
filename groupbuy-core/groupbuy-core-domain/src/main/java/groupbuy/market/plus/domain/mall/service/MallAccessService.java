@@ -54,6 +54,24 @@ public class MallAccessService {
         }
     }
 
+    /** 仅更新商城名称及回调地址。 */
+    public void updateProfile(String mallId, String name, String callbackUrl) {
+        validateProfile(mallId, name, callbackUrl);
+        if (!repository.updateProfile(mallId, name.strip(), callbackUrl)) {
+            throw failure(ResponseCodeEnum.UPDATE_ZERO);
+        }
+    }
+
+    /** 独立改变商城接入状态。 */
+    public void updateEnabled(String mallId, Boolean enabled) {
+        if (!validMallId(mallId) || enabled == null) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        }
+        if (!repository.updateEnabled(mallId, enabled)) {
+            throw failure(ResponseCodeEnum.UPDATE_ZERO);
+        }
+    }
+
     /** 轮换商城接入凭证，旧凭证在摘要替换后失效。 */
     public IssuedMallCredentialVO rotateCredential(String mallId) {
         if (!validMallId(mallId)) {
@@ -79,11 +97,18 @@ public class MallAccessService {
     }
 
     private MallConnectionEntity connection(String mallId, String name, Boolean enabled, String callbackUrl) {
-        if (!validMallId(mallId) || name == null || name.isBlank() || name.length() > 100
-                || name.codePoints().anyMatch(Character::isISOControl) || enabled == null || !validCallback(callbackUrl)) {
+        validateProfile(mallId, name, callbackUrl);
+        if (enabled == null) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
         return new MallConnectionEntity(mallId, name.strip(), enabled, callbackUrl);
+    }
+
+    private void validateProfile(String mallId, String name, String callbackUrl) {
+        if (!validMallId(mallId) || name == null || name.isBlank() || name.length() > 100
+                || name.codePoints().anyMatch(Character::isISOControl) || !validCallback(callbackUrl)) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        }
     }
 
     private boolean validMallId(String mallId) {
