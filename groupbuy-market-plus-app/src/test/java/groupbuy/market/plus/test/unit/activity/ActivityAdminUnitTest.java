@@ -94,10 +94,20 @@ public class ActivityAdminUnitTest {
     @Test
     public void allowsOldBringsNewOnTiersButRejectsCombinationWithSkipGroup() throws Exception {
         MockMvc mvc = mvc(TOKEN);
-        String oldBringsNew = DRAFT_JSON.replace("\"validMinutes\":30", "\"eligibilityShopId\":\"shop-a\",\"validMinutes\":30");
+        String legacyOldBringsNew = DRAFT_JSON.replace("\"validMinutes\":30", "\"eligibilityShopId\":\"shop-a\",\"validMinutes\":30");
+        mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
+                        .contentType("application/json").content(legacyOldBringsNew))
+                .andExpect(jsonPath("$.data.eligibilityShopId").value("shop-a"))
+                .andExpect(jsonPath("$.data.oldBringsNewEnabled").value(true));
+        String oldBringsNew = DRAFT_JSON.replace("\"validMinutes\":30", "\"oldBringsNewEnabled\":true,\"validMinutes\":30");
         mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
                         .contentType("application/json").content(oldBringsNew))
-                .andExpect(jsonPath("$.data.eligibilityShopId").value("shop-a"));
+                .andExpect(jsonPath("$.data.oldBringsNewEnabled").value(true))
+                .andExpect(jsonPath("$.data.eligibilityShopId").doesNotExist());
+        String explicitlyDisabled = legacyOldBringsNew.replace("\"validMinutes\":30", "\"oldBringsNewEnabled\":false,\"validMinutes\":30");
+        mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
+                        .contentType("application/json").content(explicitlyDisabled))
+                .andExpect(jsonPath("$.data.oldBringsNewEnabled").value(false));
         String withSkip = oldBringsNew.replace("\"validMinutes\":30", "\"skipGroupEnabled\":true,\"skipGroupPrice\":75,\"validMinutes\":30");
         mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
                         .contentType("application/json").content(withSkip))
