@@ -37,6 +37,9 @@ public class Sku {
      */
     private String goodsId;
 
+    /** 商城侧商品标识，历史商品为空。 */
+    private String externalGoodsId;
+
     /**
      * 商品名称
      */

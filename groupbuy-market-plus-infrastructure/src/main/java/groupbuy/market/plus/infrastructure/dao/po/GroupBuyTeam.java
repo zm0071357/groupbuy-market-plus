@@ -22,6 +22,11 @@ public class GroupBuyTeam {
      */
     private Long id;
 
+    /** 接入商城标识，空字符串表示历史数据。 */
+    private String mallId;
+    /** 商城内的商家标识。 */
+    private String merchantId;
+
     /**
      * 组队ID
      */

@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.trade.model.entity;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.model.valobj.RefundTypeEnum;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -14,6 +15,12 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class PreRefundEntity {
+    /** 已认证的商城及商家归属。空值供历史流程使用。 */
+    private ActivityOwnerVO owner;
+
+    /** 超时扫描或归属检查后确定的内部订单号。 */
+    private String orderId;
+
 
     /**
      * 用户ID

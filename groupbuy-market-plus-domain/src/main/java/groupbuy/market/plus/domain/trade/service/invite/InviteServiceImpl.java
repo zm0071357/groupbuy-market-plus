@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.trade.service.invite;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.service.trial.factory.DefaultActivityStrategyFactory;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.model.entity.CheckInviteEntity;
@@ -24,8 +25,14 @@ public class InviteServiceImpl implements InviteService{
 
     @Override
     public InviteEntity invite(String userId, String teamId) throws Exception {
+        return invite(null, userId, teamId);
+    }
+
+    @Override
+    public InviteEntity invite(ActivityOwnerVO owner, String userId, String teamId) throws Exception {
         // 责任链过滤并生成邀请码
         CheckInviteEntity checkInviteEntity = CheckInviteEntity.builder()
+                .owner(owner)
                 .inviteUserId(userId)
                 .teamId(teamId)
                 .build();

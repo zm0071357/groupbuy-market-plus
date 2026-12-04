@@ -16,7 +16,13 @@
     <select id="getSkuByGoodsId" parameterType="java.lang.String" resultMap="dataMap">
         select source, channel, goods_id, goods_name, original_price
         from sku
-        where goods_id = #{goodsId}
+        where goods_id = #{goodsId} and mall_id = '' and merchant_id = ''
+    </select>
+
+    <select id="getScopedSkuByGoodsId" resultMap="dataMap">
+        select source, channel, goods_id, goods_name, original_price
+        from sku
+        where external_goods_id = #{goodsId} and mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId}
     </select>
 
 </mapper>

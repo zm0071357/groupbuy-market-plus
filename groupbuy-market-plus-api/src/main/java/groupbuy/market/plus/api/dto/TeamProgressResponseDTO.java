@@ -1,5 +1,6 @@
 package groupbuy.market.plus.api.dto;
 
+import java.util.Date;
 import lombok.*;
 
 /**
@@ -10,6 +11,9 @@ import lombok.*;
 @AllArgsConstructor
 @NoArgsConstructor
 public class TeamProgressResponseDTO {
+    /** 组队截止时间。 */
+    private Date endTime;
+
 
     /**
      * 拼团状态
