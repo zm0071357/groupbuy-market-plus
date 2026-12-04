@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.market.plus.infrastructure.dao.MallAccessDao">
+    <resultMap id="mallConnection" type="groupbuy.market.plus.infrastructure.dao.po.MallConnection">
+        <constructor>
+            <idArg column="mall_id" javaType="java.lang.String"/>
+            <arg column="name" javaType="java.lang.String"/>
+            <arg column="enabled" javaType="_boolean"/>
+            <arg column="callback_url" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="register">
+        insert into group_buy_mall (mall_id, name, enabled, callback_url, credential_hash)
+        values (#{mall.mallId}, #{mall.name}, #{mall.enabled}, #{mall.callbackUrl}, #{credentialHash})
+    </insert>
+
+    <select id="list" resultMap="mallConnection">
+        select mall_id, name, enabled, callback_url
+        from group_buy_mall
+        where mall_id &gt; #{afterMallId}
+        order by mall_id
+        limit #{limit}
+    </select>
+
+    <update id="update">
+        update group_buy_mall
+        set name = #{name}, enabled = #{enabled}, callback_url = #{callbackUrl}
+        where mall_id = #{mallId}
+    </update>
+
+    <update id="rotateCredential">
+        update group_buy_mall
+        set credential_hash = #{credentialHash}
+        where mall_id = #{mallId}
+    </update>
+
+    <!-- 停用商城在同一条查询中失去接入权限。 -->
+    <select id="findActiveMallIdByCredentialHash" resultType="java.lang.String">
+        select mall_id
+        from group_buy_mall
+        where credential_hash = #{credentialHash} and enabled = 1
+    </select>
+
+    <select id="findRegisteredCallbackUrl" resultType="java.lang.String">
+        select callback_url
+        from group_buy_mall
+        where mall_id = #{mallId}
+    </select>
+</mapper>
