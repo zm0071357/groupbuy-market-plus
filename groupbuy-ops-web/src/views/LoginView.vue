@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, Eye, EyeOff, LoaderCircle } from 'lucide-vue-next'
 import BrandMark from '../components/BrandMark.vue'
+import LoginGroupIllustration from '../components/LoginGroupIllustration.vue'
 import Button from '../components/ui/Button.vue'
 import { useSessionStore } from '../stores/session'
 import { OpsApiError } from '../api/ops'
@@ -39,22 +40,19 @@ async function submit() {
 
 <template>
   <main class="login-frame">
-    <section class="login-brand-panel" aria-labelledby="brand-title">
-      <div class="login-wordmark"><BrandMark /><span>拼团中台</span></div>
-      <div class="login-identity">
-        <div class="formation" aria-hidden="true">
-          <i class="formation-link link-first"></i>
-          <i class="formation-link link-second"></i>
-          <i class="formation-node node-first"></i>
-          <i class="formation-node node-second"></i>
-          <i class="formation-node node-third"></i>
-        </div>
-        <h2 id="brand-title">运营工作台</h2>
-      </div>
-    </section>
+    <div class="login-illustration-panel">
+      <LoginGroupIllustration />
+    </div>
 
     <section class="login-sheet" aria-labelledby="login-title">
       <form class="login-form" @submit.prevent="submit">
+        <div class="login-wordmark">
+          <BrandMark />
+          <div>
+            <strong>团一团</strong>
+            <span>运营工作台</span>
+          </div>
+        </div>
         <div class="login-form-heading">
           <h1 id="login-title">登录</h1>
           <p>使用你的内部运营账号。</p>
