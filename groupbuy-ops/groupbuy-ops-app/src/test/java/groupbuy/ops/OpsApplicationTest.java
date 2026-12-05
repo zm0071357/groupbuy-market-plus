@@ -4,6 +4,7 @@ import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.domain.configuration.CoreConfigurationPort;
+import groupbuy.ops.domain.system.SystemRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -19,6 +20,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -56,8 +60,26 @@ class OpsApplicationTest {
     @Autowired
     private ObjectMapper mapper;
 
+    @Autowired
+    private SystemRepository repository;
+
     @MockBean
     private CoreConfigurationPort core;
+
+    @Test
+    void accountWriteAndAuditRollBackTogether() {
+        String username = "rollback-test";
+        IllegalStateException failure = assertThrows(IllegalStateException.class, () -> repository.writeInTransaction(() -> {
+            repository.lockAdministration();
+            repository.insertUser(username, "回滚测试", "test-hash");
+            repository.appendAudit(0L, "CREATE_USER", username, "SUCCESS");
+            throw new IllegalStateException("模拟账号写入后的异常");
+        }));
+
+        assertEquals("模拟账号写入后的异常", failure.getMessage());
+        assertFalse(repository.findUserByUsername(username).isPresent());
+        assertFalse(repository.listAudits(0L, 100).stream().anyMatch(entry -> username.equals(entry.target())));
+    }
 
     @Test
     void bootstrapAdministratorCanGrantRoleAndRoleChangesRevokeExistingSession() throws Exception {

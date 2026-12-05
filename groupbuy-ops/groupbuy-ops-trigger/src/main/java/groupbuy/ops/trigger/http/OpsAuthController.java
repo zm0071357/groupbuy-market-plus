@@ -5,7 +5,7 @@ import groupbuy.ops.api.OpsResponse;
 import groupbuy.ops.api.dto.OpsAuthDTO.CurrentUserResponse;
 import groupbuy.ops.api.dto.OpsAuthDTO.LoginRequest;
 import groupbuy.ops.api.dto.OpsAuthDTO.LoginResponse;
-import groupbuy.ops.application.SystemManagementService;
+import groupbuy.ops.domain.system.service.SystemManagementService;
 import groupbuy.ops.domain.system.SessionIdentity;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;

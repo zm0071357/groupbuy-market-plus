@@ -27,7 +27,6 @@
         <module>groupbuy-ops-types</module>
         <module>groupbuy-ops-api</module>
         <module>groupbuy-ops-domain</module>
-        <module>groupbuy-ops-application</module>
         <module>groupbuy-ops-infrastructure</module>
         <module>groupbuy-ops-trigger</module>
         <module>groupbuy-ops-app</module>
