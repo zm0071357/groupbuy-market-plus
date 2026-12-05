@@ -19,7 +19,7 @@ mvn -f groupbuy-ops/pom.xml clean verify
 ```
 
 - 核心服务产物为 `groupbuy-core/groupbuy-core-app/target/groupbuy-core-app.jar`。
-- 运营服务产物为 `groupbuy-ops/app/target/groupbuy-ops.jar`，默认端口为 `8092`。
+- 运营服务产物为 `groupbuy-ops/groupbuy-ops-app/target/groupbuy-ops.jar`，默认端口为 `8092`。
 
 使用 Node.js 22.12 或更高版本构建运营前端，产物位于 `groupbuy-ops-web/dist/`。
 
