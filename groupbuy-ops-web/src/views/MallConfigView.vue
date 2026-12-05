@@ -249,7 +249,7 @@ watch(canList, (allowed) => {
 .mall-table th, .mall-table td { min-width: 0; padding: .625rem .95rem; text-align: start; vertical-align: middle; }
 .mall-table thead th { color: var(--muted-foreground); font-size: .875rem; font-weight: 550; }
 .mall-table tbody :is(th, td) { border-top: 1px solid var(--rule); }
-.mall-table tbody tr:hover { background: #f5f8f6; }
+.mall-table tbody tr:hover { background: var(--muted); }
 .mall-name, .mall-id, .callback-url { display: block; }
 .mall-name { overflow-wrap: anywhere; font-weight: 600; }
 .mall-id, .callback-url { color: var(--muted-foreground); font-size: .875rem; }

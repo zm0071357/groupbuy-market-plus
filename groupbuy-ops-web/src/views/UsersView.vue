@@ -413,7 +413,7 @@ watch(canList, (allowed) => {
 }
 
 .users-table tbody tr:hover {
-  background: var(--row-hover, #f7faf8);
+  background: var(--muted);
 }
 
 .account-cell {
