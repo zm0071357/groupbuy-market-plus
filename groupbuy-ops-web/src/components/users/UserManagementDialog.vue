@@ -223,7 +223,7 @@ async function submit() {
             <p v-if="errors.password" id="user-management-password-error" class="form-error" role="alert">
               {{ errors.password }}
             </p>
-            <p v-else id="user-management-password-hint" class="field-hint">至少 12 个字符，最多 72 字节。</p>
+            <p v-else id="user-management-password-hint" class="field-hint">至少 6 个字符，最多 72 字节。</p>
           </div>
 
           <fieldset v-if="needsRoles" class="role-fieldset" :disabled="busy">
