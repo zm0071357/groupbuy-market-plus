@@ -2,7 +2,7 @@ package groupbuy.ops.trigger.http;
 
 import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpUtil;
-import groupbuy.ops.application.SystemManagementService;
+import groupbuy.ops.domain.system.service.SystemManagementService;
 import groupbuy.ops.domain.system.PermissionGrant;
 import groupbuy.ops.domain.system.SessionIdentity;
 import groupbuy.ops.types.OpsError;

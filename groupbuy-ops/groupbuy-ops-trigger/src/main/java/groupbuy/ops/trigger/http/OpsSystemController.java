@@ -10,7 +10,7 @@ import groupbuy.ops.api.dto.OpsSystemDTO.ResetPasswordRequest;
 import groupbuy.ops.api.dto.OpsSystemDTO.RoleResponse;
 import groupbuy.ops.api.dto.OpsSystemDTO.SetEnabledRequest;
 import groupbuy.ops.api.dto.OpsSystemDTO.UserResponse;
-import groupbuy.ops.application.SystemManagementService;
+import groupbuy.ops.domain.system.service.SystemManagementService;
 import groupbuy.ops.domain.system.SessionIdentity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

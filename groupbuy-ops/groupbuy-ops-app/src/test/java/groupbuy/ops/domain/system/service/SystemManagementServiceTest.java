@@ -1,4 +1,4 @@
-package groupbuy.ops.application;
+package groupbuy.ops.domain.system.service;
 
 import groupbuy.ops.domain.system.OpsUser;
 import groupbuy.ops.domain.system.PasswordHasher;
@@ -15,9 +15,11 @@ import org.mockito.InOrder;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
@@ -38,6 +40,10 @@ class SystemManagementServiceTest {
 
     @BeforeEach
     void prepare() {
+        when(repository.writeInTransaction(any()))
+                .thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+        when(repository.readInTransaction(any()))
+                .thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
         when(repository.findUser(ADMIN)).thenReturn(Optional.of(adminUser(true)));
         when(repository.findUser(DEVELOPER)).thenReturn(Optional.of(developerUser(true)));
     }

@@ -6,9 +6,8 @@
 | --- | --- |
 | `groupbuy-ops-api` | 请求和响应协议 |
 | `groupbuy-ops-trigger` | HTTP 接口和 Sa-Token 权限适配 |
-| `groupbuy-ops-application` | 登录、创建账号、授予角色、停用和重置密码等用例 |
-| `groupbuy-ops-domain` | 账号、角色、权限及仓储契约 |
-| `groupbuy-ops-infrastructure` | MyBatis 持久化和 BCrypt 密码摘要 |
+| `groupbuy-ops-domain` | 登录、账号管理、授权、审计与参数配置的业务规则，以及仓储和出站端口 |
+| `groupbuy-ops-infrastructure` | MyBatis 持久化、数据库事务、BCrypt 密码摘要和核心服务 HTTP 适配 |
 | `groupbuy-ops-types` | 统一错误码 |
 | `groupbuy-ops-app` | 应用启动、数据源与 Redis 装配和测试 |
 

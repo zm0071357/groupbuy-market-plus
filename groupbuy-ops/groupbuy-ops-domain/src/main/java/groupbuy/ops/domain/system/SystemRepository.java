@@ -3,9 +3,16 @@ package groupbuy.ops.domain.system;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
-/** 系统管理持久化端口。账号写入、权限变更和审计由应用服务在同一事务内协调。 */
+/** 系统管理持久化端口，负责账号、权限与审计数据的事务边界。 */
 public interface SystemRepository {
+    /** 在同一事务内执行账号管理写入，异常时回滚。 */
+    <T> T writeInTransaction(Supplier<T> operation);
+
+    /** 在同一只读事务内查询账号、角色或权限。 */
+    <T> T readInTransaction(Supplier<T> operation);
+
     /** 串行化账号管理写入，锁必须保持至事务提交。 */
     void lockAdministration();
 
