@@ -33,7 +33,7 @@
 | `GROUPBUY_OPS_REDIS_USERNAME`、`GROUPBUY_OPS_REDIS_PASSWORD`、`GROUPBUY_OPS_REDIS_SSL` | Redis 认证与 TLS 配置 |
 | `GROUPBUY_OPS_BOOTSTRAP_USERNAME`、`GROUPBUY_OPS_BOOTSTRAP_PASSWORD` | 首次启动创建超级管理员，两项同时由部署侧注入 |
 
-首次启动前由部署侧提供初始化账号和密码，已有启用的超级管理员时跳过初始化。初始化成功后移除这两个部署变量。密码至少 12 个字符，UTF-8 编码后最多 72 字节。每个账号可分配一个或多个预置角色。运营 Redis 使用独立实例或独立逻辑库。
+首次启动前由部署侧提供初始化账号和密码，已有启用的超级管理员时跳过初始化。初始化成功后移除这两个部署变量。密码至少 6 个字符，UTF-8 编码后最多 72 字节。每个账号可分配一个或多个预置角色。运营 Redis 使用独立实例或独立逻辑库。
 
 在仓库根目录运行：
 
