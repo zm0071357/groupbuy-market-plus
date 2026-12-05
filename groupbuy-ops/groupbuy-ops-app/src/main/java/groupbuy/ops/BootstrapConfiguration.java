@@ -1,6 +1,6 @@
 package groupbuy.ops;
 
-import groupbuy.ops.application.SystemManagementService;
+import groupbuy.ops.domain.system.service.SystemManagementService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;

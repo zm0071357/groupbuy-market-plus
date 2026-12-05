@@ -7,6 +7,7 @@ import groupbuy.ops.domain.system.RoleCode;
 import groupbuy.ops.domain.system.SystemRepository;
 import groupbuy.ops.infrastructure.system.dao.OpsSystemDao;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.EnumSet;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /** 使用运营数据库实现系统管理的持久化。 */
 @Repository
@@ -24,6 +26,18 @@ public class MyBatisSystemRepository implements SystemRepository {
 
     public MyBatisSystemRepository(OpsSystemDao dao) {
         this.dao = dao;
+    }
+
+    @Override
+    @Transactional
+    public <T> T writeInTransaction(Supplier<T> operation) {
+        return operation.get();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public <T> T readInTransaction(Supplier<T> operation) {
+        return operation.get();
     }
 
     @Override

@@ -20,7 +20,7 @@
         </dependency>
         <dependency>
             <groupId>top.xiaoming-programming</groupId>
-            <artifactId>groupbuy-ops-application</artifactId>
+            <artifactId>groupbuy-ops-domain</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
