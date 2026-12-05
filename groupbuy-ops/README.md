@@ -4,13 +4,13 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| `api` | 请求和响应协议 |
-| `trigger` | HTTP 接口和 Sa-Token 权限适配 |
-| `application` | 登录、创建账号、授予角色、停用和重置密码等用例 |
-| `domain` | 账号、角色、权限及仓储契约 |
-| `infrastructure` | MyBatis 持久化和 BCrypt 密码摘要 |
-| `types` | 统一错误码 |
-| `app` | 应用启动、数据源与 Redis 装配和测试 |
+| `groupbuy-ops-api` | 请求和响应协议 |
+| `groupbuy-ops-trigger` | HTTP 接口和 Sa-Token 权限适配 |
+| `groupbuy-ops-application` | 登录、创建账号、授予角色、停用和重置密码等用例 |
+| `groupbuy-ops-domain` | 账号、角色、权限及仓储契约 |
+| `groupbuy-ops-infrastructure` | MyBatis 持久化和 BCrypt 密码摘要 |
+| `groupbuy-ops-types` | 统一错误码 |
+| `groupbuy-ops-app` | 应用启动、数据源与 Redis 装配和测试 |
 
 ## 数据与会话
 
@@ -39,7 +39,7 @@
 
 ```bash
 mvn -f groupbuy-ops/pom.xml clean verify
-java -jar groupbuy-ops/app/target/groupbuy-ops.jar
+java -jar groupbuy-ops/groupbuy-ops-app/target/groupbuy-ops.jar
 ```
 
 ## 系统管理 API
