@@ -37,9 +37,9 @@ async function logout() {
   <div class="console-frame">
     <a class="skip-link" href="#content">跳到主内容</a>
     <aside class="console-sidebar" aria-label="桌面导航">
-      <RouterLink :to="{ name: 'home' }" class="console-brand" aria-label="拼团中台首页">
+      <RouterLink :to="{ name: 'home' }" class="console-brand" aria-label="团一团首页">
         <BrandMark />
-        <span>拼团中台<small>运营工作台</small></span>
+        <span>团一团<small>运营工作台</small></span>
       </RouterLink>
 
       <nav class="navigation-stack" aria-label="主菜单">
@@ -78,7 +78,7 @@ async function logout() {
           <DialogContent class="mobile-nav-panel" :aria-describedby="undefined">
             <div class="mobile-nav-heading">
               <BrandMark />
-              <DialogTitle>拼团中台</DialogTitle>
+              <DialogTitle>团一团</DialogTitle>
               <DialogClose as-child>
                 <button type="button" class="icon-button" aria-label="关闭菜单"><X :size="20" /></button>
               </DialogClose>
