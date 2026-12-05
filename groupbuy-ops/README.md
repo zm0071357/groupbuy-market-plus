@@ -14,7 +14,7 @@
 
 ## 数据与会话
 
-运营服务使用自己的数据库和数据库账号。首次部署在运营库执行 [系统管理迁移](db/migration/2026-12-04-1-ops-system.sql)，再启动应用。迁移建立账号、角色、权限、账号角色、角色权限和审计表，预置超级管理员、开发者、运营三个角色及系统管理权限点。
+运营服务与核心服务共用 `groupbuy-market-plus`。首次部署执行[共享库初始化 SQL](../db/init.sql)，建好账号、角色、权限、账号角色、角色权限和审计表，并预置运营角色与权限。已有核心库且未部署运营服务时，在同一库先执行[系统管理迁移](db/migration/2026-12-04-1-ops-system.sql)，再执行[参数配置权限迁移](db/migration/2026-12-04-2-ops-parameter-config.sql)。
 
 系统管理只授予超级管理员。开发者和运营可登录查看自己的身份，执行参数配置中已授权的操作。超级管理员读取全量权限目录。账号停用、密码重置、角色变更都会更新会话版本，旧令牌在下一次受保护请求时失效。管理事务串行检查至少还有一个启用的超级管理员。
 
@@ -27,7 +27,8 @@
 | 环境变量 | 说明 |
 | --- | --- |
 | `GROUPBUY_OPS_PORT` | HTTP 端口，默认 8092 |
-| `GROUPBUY_OPS_DB_URL`、`GROUPBUY_OPS_DB_USERNAME`、`GROUPBUY_OPS_DB_PASSWORD` | 运营服务 MySQL JDBC 地址和凭据 |
+| `GROUPBUY_OPS_DB_URL` | 指向核心服务使用的同一个 MySQL 实例及库，例如 `jdbc:mysql://localhost:3306/groupbuy-market-plus` |
+| `GROUPBUY_OPS_DB_USERNAME`、`GROUPBUY_OPS_DB_PASSWORD` | 运营服务访问共享库的数据库账号和密码 |
 | `GROUPBUY_OPS_REDIS_HOST`、`GROUPBUY_OPS_REDIS_PORT`、`GROUPBUY_OPS_REDIS_DATABASE` | 运营服务 Redis，端口和逻辑库默认 6379、0 |
 | `GROUPBUY_OPS_REDIS_USERNAME`、`GROUPBUY_OPS_REDIS_PASSWORD`、`GROUPBUY_OPS_REDIS_SSL` | Redis 认证与 TLS 配置 |
 | `GROUPBUY_OPS_BOOTSTRAP_USERNAME`、`GROUPBUY_OPS_BOOTSTRAP_PASSWORD` | 首次启动创建超级管理员，两项同时由部署侧注入 |
@@ -74,7 +75,7 @@ java -jar groupbuy-ops/app/target/groupbuy-ops.jar
 
 ## 参数配置
 
-在系统管理迁移之后，执行 [参数配置权限迁移](db/migration/2026-12-04-2-ops-parameter-config.sql)。启动运营服务时，设置 `GROUPBUY_CORE_BASE_URL`（核心服务地址，例如 `http://127.0.0.1:8091`）及 `GROUPBUY_CORE_ADMIN_TOKEN`（与核心服务的 `GROUPBUY_ADMIN_TOKEN` 对应）。浏览器仍发送运营用户会话令牌。
+启动运营服务时，设置 `GROUPBUY_CORE_BASE_URL`（核心服务地址，例如 `http://127.0.0.1:8091`）及 `GROUPBUY_CORE_ADMIN_TOKEN`（与核心服务的 `GROUPBUY_ADMIN_TOKEN` 对应）。浏览器仍发送运营用户会话令牌。
 
 以下路径均基于 `/ops/api/v1/config`。
 

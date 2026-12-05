@@ -102,12 +102,20 @@ sequenceDiagram
 
 ### 2. 数据库
 
-基础表需要自行准备。升级已有数据库时，按以下顺序执行尚未应用的迁移。
+首次部署按仓库根目录的[数据库初始化步骤](../README.md#初始化数据库)建库。核心服务和运营服务共用 `groupbuy-market-plus`。商品、优惠、人群标签及活动数据按业务需要配置。
+
+已有数据库按以下顺序执行尚未应用的核心迁移，提前核对各迁移要求的表和索引。
 
 1. [自选档位](db/migration/2026-11-18-tiered-group-buy.sql)
 2. [活动运营管理](db/migration/2026-11-18-2-activity-admin.sql)
 3. [免拼账本](db/migration/2026-11-18-3-earned-skip-group.sql)
 4. [老带新活动与组队开关](db/migration/2026-11-18-4-old-brings-new.sql)
+5. [商城接入](db/migration/2026-12-04-1-mall-access.sql)
+6. [商品活动归属](db/migration/2026-12-04-2-mall-activity-scope.sql)
+7. [交易归属](db/migration/2026-12-04-3-mall-trade-scope.sql)
+8. [商城通知](db/migration/2026-12-04-4-mall-trade-notifications.sql)
+
+MySQL DDL 分步提交。迁移中断时先核对已创建的表、字段和索引，再补齐剩余语句，必要时从备份恢复。
 
 涉及的数据表：
 
@@ -120,8 +128,11 @@ sequenceDiagram
 | `crowd_tags` / `crowd_tags_user` / `crowd_tags_job` | 人群标签、标签用户、标签任务 |
 | `group_buy_team` | 拼团组队（含开团档位、人数、价格、状态、有效期及回调配置） |
 | `group_buy_team_order` | 拼团订单（外部交易单号、价格、状态、邀请人） |
-| `notify_task` | 回调任务（按 `task_id` 唯一标识，建议为其建立唯一索引） |
+| `notify_task` | 拼团与商城回调任务，`task_id` 具有唯一索引 |
 | `invite` | 邀请码 |
+| `group_buy_activity_admin` | 活动草稿、发布与下架状态 |
+| `group_buy_skip_account` / `group_buy_skip_record` | 免拼机会余额与订单账本 |
+| `group_buy_mall` | 接入商城、凭证摘要及回调配置 |
 
 #### 自选档位配置
 
