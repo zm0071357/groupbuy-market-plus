@@ -399,8 +399,8 @@ async function submit() {
 
 .role-checkbox[data-state='checked'] {
   color: #fff;
-  background: var(--primary, #234f42);
-  border-color: var(--primary, #234f42);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 
 .role-option > label {
