@@ -241,8 +241,8 @@ public class SystemManagementService {
     }
 
     private void validatePassword(String password) {
-        if (!isStorablePassword(password) || password.codePointCount(0, password.length()) < 12) {
-            throw new OpsException(OpsError.INVALID_PARAMETER, "密码至少 12 个字符，UTF-8 编码不超过 72 字节");
+        if (!isStorablePassword(password) || password.codePointCount(0, password.length()) < 6) {
+            throw new OpsException(OpsError.INVALID_PARAMETER, "密码至少 6 个字符，UTF-8 编码不超过 72 字节");
         }
     }
 

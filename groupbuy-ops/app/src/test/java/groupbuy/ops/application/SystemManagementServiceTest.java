@@ -69,14 +69,15 @@ class SystemManagementServiceTest {
 
     @Test
     void createsOperatorWithPasswordHashAndAuditsTheActingUser() {
+        String minimumPassword = "Abc123";
         grant(ADMIN, "system:user:create", "system:user:assign-role");
         when(repository.findUserByUsername("new-operator")).thenReturn(Optional.empty());
-        when(passwordHasher.encode(PASSWORD)).thenReturn(HASH);
+        when(passwordHasher.encode(minimumPassword)).thenReturn(HASH);
         when(repository.insertUser("new-operator", "新运营", HASH)).thenReturn(3L);
         when(repository.findUser(3L)).thenReturn(Optional.of(new OpsUser(3L, "new-operator", "新运营",
                 HASH, true, 1, Set.of(RoleCode.OPERATOR))));
 
-        assertThat(service.createUser(ADMIN, "new-operator", "新运营", PASSWORD, Set.of(RoleCode.OPERATOR)).roles())
+        assertThat(service.createUser(ADMIN, "new-operator", "新运营", minimumPassword, Set.of(RoleCode.OPERATOR)).roles())
                 .containsExactly(RoleCode.OPERATOR);
         InOrder order = inOrder(repository);
         order.verify(repository).insertUser("new-operator", "新运营", HASH);
@@ -126,6 +127,13 @@ class SystemManagementServiceTest {
         assertThat(assertThrows(OpsException.class, () -> service.listUsers(0, 101)).getError())
                 .isEqualTo(OpsError.INVALID_PARAMETER);
         assertThat(assertThrows(OpsException.class, () -> service.resetPassword(ADMIN, DEVELOPER, "团".repeat(25)))
+                .getError()).isEqualTo(OpsError.INVALID_PARAMETER);
+        verify(repository, never()).updatePassword(anyLong(), anyString());
+    }
+
+    @Test
+    void rejectsPasswordShorterThanSixCharacters() {
+        assertThat(assertThrows(OpsException.class, () -> service.resetPassword(ADMIN, DEVELOPER, "Ab123"))
                 .getError()).isEqualTo(OpsError.INVALID_PARAMETER);
         verify(repository, never()).updatePassword(anyLong(), anyString());
     }
