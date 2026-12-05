@@ -28,14 +28,26 @@ npm --prefix groupbuy-ops-web ci
 npm --prefix groupbuy-ops-web run build
 ```
 
+## 初始化数据库
+
+核心服务和运营服务共用 MySQL 8 的 `groupbuy-market-plus` 库。首次部署时，在仓库根目录用有建库和建表权限的账号执行[初始化 SQL](db/init.sql)。
+
+```bash
+mysql --default-character-set=utf8mb4 -u bootstrap_user -p < db/init.sql
+```
+
+脚本创建 15 张核心表和 6 张运营表，并写入运营角色和权限。首个超级管理员由运营服务启动时创建。两个服务的 JDBC 地址应指向同一个 MySQL 实例和库，可以使用各自的数据库账号。
+
+已有数据库按版本执行尚未应用的迁移，保留现有表和数据。若已有独立运营库，先备份，在停止运营写入后将 6 张 `ops_*` 表的结构和数据迁到共享库，保留账号 ID、密码摘要、角色关联和审计记录。确认数据完整后再修改 `GROUPBUY_OPS_DB_URL`。迁移前核对目标库是否已有同名运营表，避免与预置角色和权限冲突。
+
 ## 内部运营工作台
 
 超级管理员可访问系统管理下的用户管理、角色管理、权限管理和菜单管理。开发者和运营可访问参数配置下的商城接入配置和全局 DCC。侧栏按当前账号权限显示入口。
 
-首次部署先在独立运营库执行[系统管理迁移](groupbuy-ops/db/migration/2026-12-04-1-ops-system.sql)，再配置 MySQL、Redis 和首个超级管理员的初始化凭据。账号、角色和审计数据由运营服务管理，商城接入、活动及交易数据由核心服务管理。 [运营服务启动与接口说明](groupbuy-ops/README.md)
+首次启动运营服务前，配置 MySQL、Redis 和首个超级管理员的初始化凭据。账号、角色和审计数据由运营服务管理，商城接入、活动及交易数据由核心服务管理。 [运营服务启动与接口说明](groupbuy-ops/README.md)
 
 ## 参数配置
 
 运营服务通过核心服务的管理 API 读取和修改参数。开发者和运营可查看商城与全局 DCC，并修改商城名称和 HTTPS 回调地址。超级管理员可以登记、启停商城、轮换凭证及修改 DCC。
 
-在系统管理迁移之后，在同一个运营库执行[参数配置权限迁移](groupbuy-ops/db/migration/2026-12-04-2-ops-parameter-config.sql)，再为运营服务设置 `GROUPBUY_CORE_BASE_URL` 和 `GROUPBUY_CORE_ADMIN_TOKEN`。启用 DCC 写入前，先升级所有核心服务实例。旧入口 `POST /dcc/config/update` 也需携带核心管理凭证。 [接口和权限说明](groupbuy-ops/README.md#参数配置)
+为运营服务设置 `GROUPBUY_CORE_BASE_URL` 和 `GROUPBUY_CORE_ADMIN_TOKEN`。已有共享库若尚未应用参数配置权限迁移，在系统管理迁移之后执行[参数配置权限迁移](groupbuy-ops/db/migration/2026-12-04-2-ops-parameter-config.sql)。启用 DCC 写入前，先升级所有核心服务实例。旧入口 `POST /dcc/config/update` 也需携带核心管理凭证。 [接口和权限说明](groupbuy-ops/README.md#参数配置)
