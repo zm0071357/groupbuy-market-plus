@@ -1,4 +1,4 @@
-# 拼团中台运营前端
+# 团一团运营前端
 
 使用 Vue 3、TypeScript、Vite 和 Tailwind CSS。按钮、弹窗、复选框和菜单按 shadcn-vue 的方式在项目中封装，交互由 Reka UI 提供。
 
