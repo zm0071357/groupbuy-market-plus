@@ -68,9 +68,5 @@ export function createOpsRouter(pinia: Pinia) {
     return true
   })
 
-  router.afterEach((to) => {
-    document.title = to.meta.title ? `${to.meta.title} · 拼团中台` : '拼团中台'
-  })
-
   return router
 }
