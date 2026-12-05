@@ -1,24 +1,15 @@
+<script setup lang="ts">
+import brandMarkUrl from '../assets/tuan-yituan.svg?no-inline'
+</script>
+
 <template>
-  <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+  <img class="brand-mark" :src="brandMarkUrl" width="32" height="32" alt="" />
 </template>
 
 <style scoped>
 .brand-mark {
-  position: relative;
-  display: inline-block;
   width: 32px;
   height: 32px;
-  flex: 0 0 32px;
-  color: var(--primary);
+  flex-shrink: 0;
 }
-.brand-mark i {
-  position: absolute;
-  width: 13px;
-  height: 13px;
-  border: 2px solid currentColor;
-  border-radius: 5px;
-}
-.brand-mark i:first-child { top: 1px; left: 10px; }
-.brand-mark i:nth-child(2) { top: 13px; left: 3px; }
-.brand-mark i:last-child { top: 13px; left: 17px; background: currentColor; }
 </style>
