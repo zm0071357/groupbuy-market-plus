@@ -1,0 +1,446 @@
+-- MySQL 8 首次部署脚本，由拼团核心服务和运营服务共用。
+-- 仅在全新或已确认无表的目标库执行。已部署环境按 README 应用所需迁移。
+SET NAMES utf8mb4;
+
+CREATE DATABASE IF NOT EXISTS `groupbuy-market-plus`
+    DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+USE `groupbuy-market-plus`;
+
+-- 核心服务基础表。字段与索引依据持久化对象、Mapper 和迁移前置条件。
+CREATE TABLE activity (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    activity_id BIGINT NOT NULL COMMENT '活动编号，由活动运营管理迁移添加唯一约束',
+    activity_name VARCHAR(128) NOT NULL COMMENT '拼团活动名称',
+    discount_expr VARCHAR(255) NOT NULL DEFAULT '' COMMENT '折扣编号组合，空串表示没有普通优惠配置',
+    group_type TINYINT NOT NULL COMMENT '0 自动成团，1 达到目标人数成团',
+    take_limit_count INT NOT NULL COMMENT '每用户最多参与次数',
+    target INT NOT NULL COMMENT '成团目标人数',
+    valid_time INT NOT NULL COMMENT '组队有效期，单位为分钟',
+    status TINYINT NOT NULL DEFAULT 0 COMMENT '0 创建，1 生效，2 过期，3 废弃',
+    start_time DATETIME NOT NULL COMMENT '活动开始时间',
+    end_time DATETIME NOT NULL COMMENT '活动结束时间',
+    tag_id VARCHAR(64) NULL COMMENT '人群标签编号，未设置时不限定人群',
+    tag_scope VARCHAR(32) NULL COMMENT '1 限制可见，2 限制参与，可组合',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='拼团活动';
+
+CREATE TABLE discount (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    discount_id INT NOT NULL COMMENT '优惠配置编号',
+    discount_name VARCHAR(128) NOT NULL COMMENT '优惠名称',
+    discount_desc VARCHAR(512) NULL COMMENT '优惠说明，未配置时为空',
+    discount_type TINYINT NOT NULL COMMENT '0 基础优惠，1 人群优惠',
+    market_plan VARCHAR(16) NOT NULL COMMENT 'ZJ、MJ、ZK、MZK 或 N',
+    market_expr VARCHAR(255) NOT NULL COMMENT '按营销计划解释的优惠表达式',
+    tag_id VARCHAR(64) NULL COMMENT '优惠适用的人群标签编号，未配置时为空',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_discount_id (discount_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='活动优惠配置';
+
+CREATE TABLE sku (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    goods_id VARCHAR(64) NOT NULL COMMENT '内部商品号，支持接入商城的 32 字符商品号',
+    goods_name VARCHAR(128) NOT NULL COMMENT '商品名称',
+    source VARCHAR(32) NOT NULL COMMENT '业务来源标识',
+    channel VARCHAR(32) NOT NULL COMMENT '业务渠道标识',
+    original_price DECIMAL(12,2) NOT NULL COMMENT '商品原价，单位为元',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_sku_goods_id (goods_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='拼团商品';
+
+CREATE TABLE sc_sku_activity (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    goods_id VARCHAR(64) NOT NULL COMMENT '中台内部商品号',
+    source VARCHAR(32) NOT NULL COMMENT '业务来源标识',
+    channel VARCHAR(32) NOT NULL COMMENT '业务渠道标识',
+    activity_id BIGINT NOT NULL COMMENT '拼团活动编号',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (id),
+    KEY idx_sku_activity_id (activity_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商品来源和渠道的活动映射';
+
+CREATE TABLE crowd_tags (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    tag_id VARCHAR(64) NOT NULL COMMENT '人群标签编号',
+    tag_name VARCHAR(128) NOT NULL COMMENT '人群标签名称',
+    tag_desc VARCHAR(512) NULL COMMENT '人群标签说明，未配置时为空',
+    statistics INT NOT NULL DEFAULT 0 COMMENT '标签覆盖用户数',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_crowd_tag_id (tag_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人群标签';
+
+CREATE TABLE crowd_tags_job (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    tag_id VARCHAR(64) NOT NULL COMMENT '人群标签编号',
+    batch_id VARCHAR(64) NOT NULL COMMENT '标签任务批次编号',
+    tag_type INT NOT NULL COMMENT '标签统计类型',
+    tag_rule TEXT NOT NULL COMMENT '标签批次计算规则',
+    start_time DATETIME NOT NULL COMMENT '统计窗口起点',
+    end_time DATETIME NOT NULL COMMENT '统计窗口终点',
+    status TINYINT NOT NULL DEFAULT 0 COMMENT '0 初始，1 执行计划，2 重置，3 完成',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_crowd_tag_batch (tag_id, batch_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人群标签批次任务';
+
+CREATE TABLE crowd_tags_user (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    tag_id VARCHAR(64) NOT NULL COMMENT '人群标签编号',
+    user_id VARCHAR(64) NOT NULL COMMENT '用户编号',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_crowd_tag_user (tag_id, user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='人群标签成员';
+
+CREATE TABLE group_buy_team (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    team_id VARCHAR(64) NOT NULL COMMENT '拼团组队编号',
+    activity_id BIGINT NOT NULL COMMENT '拼团活动编号',
+    goods_id VARCHAR(64) NOT NULL COMMENT '中台内部商品号',
+    source VARCHAR(32) NOT NULL COMMENT '业务来源标识',
+    channel VARCHAR(32) NOT NULL COMMENT '业务渠道标识',
+    original_price DECIMAL(12,2) NOT NULL COMMENT '原价，单位为元',
+    deduction_price DECIMAL(12,2) NOT NULL COMMENT '优惠金额，单位为元',
+    pay_price DECIMAL(12,2) NOT NULL COMMENT '团员实付价，单位为元',
+    target_count INT NOT NULL COMMENT '成团目标人数',
+    complete_count INT NOT NULL DEFAULT 0 COMMENT '已完成支付的订单数',
+    lock_count INT NOT NULL DEFAULT 0 COMMENT '已锁定的名额数',
+    status TINYINT NOT NULL DEFAULT 0 COMMENT '0 拼单中，1 完成，2 失败，3 完成后有退单',
+    start_time DATETIME NOT NULL COMMENT '组队开始时间',
+    end_time DATETIME NOT NULL COMMENT '组队有效期截止时间',
+    notify_type VARCHAR(8) NOT NULL COMMENT 'HTTP 或 MQ',
+    notify_url VARCHAR(2048) NULL COMMENT '成团 HTTP 回调地址，未配置时为空',
+    notify_mq VARCHAR(255) NULL COMMENT '成团 MQ 回调路由键，未配置时为空',
+    refund_notify_mq VARCHAR(255) NULL COMMENT '退单 MQ 通知路由键，未配置时为空',
+    header_refund_notify_url VARCHAR(2048) NULL COMMENT '团长退单 HTTP 回调地址，未配置时为空',
+    header_refund_notify_mq VARCHAR(255) NULL COMMENT '团长退单 MQ 回调路由键，未配置时为空',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_group_buy_team_id (team_id),
+    KEY idx_team_activity_goods_route (activity_id, goods_id, source, channel),
+    KEY idx_team_expiry (status, end_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='拼团组队';
+
+CREATE TABLE group_buy_team_order (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    user_id VARCHAR(64) NOT NULL COMMENT '下单用户编号',
+    team_id VARCHAR(64) NOT NULL COMMENT '拼团组队编号',
+    order_id VARCHAR(64) NOT NULL COMMENT '拼团订单编号',
+    invite_user_id VARCHAR(64) NULL COMMENT '无邀请人时为空',
+    activity_id BIGINT NOT NULL COMMENT '拼团活动编号',
+    start_time DATETIME NOT NULL COMMENT '锁单时记录的有效期开始时间',
+    end_time DATETIME NOT NULL COMMENT '锁单时记录的有效期截止时间',
+    goods_id VARCHAR(64) NOT NULL COMMENT '中台内部商品号',
+    source VARCHAR(32) NOT NULL COMMENT '业务来源标识',
+    channel VARCHAR(32) NOT NULL COMMENT '业务渠道标识',
+    original_price DECIMAL(12,2) NOT NULL COMMENT '原价，单位为元',
+    deduction_price DECIMAL(12,2) NOT NULL COMMENT '优惠金额，单位为元',
+    pay_price DECIMAL(12,2) NOT NULL COMMENT '锁定的实付价，单位为元',
+    is_header TINYINT NOT NULL DEFAULT 0 COMMENT '0 团员，1 团长',
+    status TINYINT NOT NULL DEFAULT 0 COMMENT '0 创建，1 支付完成，2 退单，3 超时关闭',
+    out_trade_no VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '外部交易单号，区分大小写',
+    out_trade_no_pay_time DATETIME NULL COMMENT '支付确认时间，精确到秒',
+    out_refund_no VARCHAR(64) NULL COMMENT '商城退款单号，退款结果未回写时为空',
+    out_refund_no_complete_time DATETIME NULL COMMENT '商城退款完成时间，退款结果未回写时为空',
+    biz_id VARCHAR(160) NOT NULL COMMENT '活动、用户、组队与角色组成的业务标识',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_group_buy_order_id (order_id),
+    -- 商城订单号的唯一约束由交易归属迁移按商城建立。
+    KEY idx_order_user_trade (user_id, out_trade_no),
+    KEY idx_order_activity_user (activity_id, user_id, status),
+    KEY idx_order_activity_goods_route (activity_id, goods_id, source, channel, status),
+    KEY idx_order_team_status (team_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='拼团订单';
+
+CREATE TABLE notify_task (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    task_id VARCHAR(160) NOT NULL COMMENT '通知任务编号，兼容由组队号和订单号拼接的退款任务',
+    activity_id BIGINT NOT NULL COMMENT '拼团活动编号',
+    team_id VARCHAR(64) NOT NULL COMMENT '拼团组队编号',
+    task_type TINYINT NOT NULL COMMENT '1 至 5 为原拼团任务，6 至 8 为接入商城任务',
+    notify_type VARCHAR(8) NOT NULL COMMENT 'HTTP 或 MQ',
+    notify_url VARCHAR(2048) NULL COMMENT '任务的 HTTP 回调地址，未单独保存时为空',
+    notify_mq VARCHAR(255) NULL COMMENT '任务的 MQ 路由键，非 MQ 任务时为空',
+    notify_count INT NOT NULL DEFAULT 0 COMMENT '已执行通知次数',
+    notify_status TINYINT NOT NULL DEFAULT 0 COMMENT '0 待通知，1 成功，2 待重试，3 失败',
+    -- 商城通知重放比较原始字符串，保留 JSON 的键顺序和空白。
+    parameter_json MEDIUMTEXT NOT NULL COMMENT '序列化后的通知负载',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_notify_task_id (task_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='拼团及商城通知任务';
+
+CREATE TABLE invite (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    invite_user_id VARCHAR(64) NOT NULL COMMENT '邀请人用户编号',
+    team_id VARCHAR(64) NOT NULL COMMENT '拼团组队编号',
+    invite_id VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '邀请码，区分大小写',
+    invite_success_count INT NOT NULL DEFAULT 0 COMMENT '邀请码成功邀请人数',
+    start_time DATETIME NOT NULL COMMENT '邀请码生效时间',
+    end_time DATETIME NOT NULL COMMENT '邀请码有效期截止时间',
+    status TINYINT NOT NULL DEFAULT 0 COMMENT '0 可用，1 不可用',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_invite_id (invite_id),
+    KEY idx_invite_team_user_status (team_id, invite_user_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='拼团邀请码';
+
+-- groupbuy-core/db/migration/2026-11-18-tiered-group-buy.sql
+-- 先加列再部署应用。历史活动映射和组队均保持 NULL，可继续普通拼团。
+ALTER TABLE sc_sku_activity
+    ADD COLUMN tiers_json JSON NULL COMMENT '自选拼团档位，按商品、来源和渠道配置';
+
+-- 组队沿用 target_count、original_price 和 pay_price 保存开团时的人数、原价和团员价。
+ALTER TABLE group_buy_team
+    ADD COLUMN tier_id BIGINT NULL COMMENT '开团时选择的档位 ID，普通团为 NULL';
+
+-- groupbuy-core/db/migration/2026-11-18-2-activity-admin.sql
+-- 先执行 2026-11-18-tiered-group-buy.sql。添加唯一索引前按 README 核对历史数据。
+ALTER TABLE activity
+    ADD COLUMN opening_enabled TINYINT NULL COMMENT '运营活动是否允许开新团，旧活动为 NULL',
+    ADD UNIQUE KEY uk_ops_activity_id (activity_id);
+
+ALTER TABLE sc_sku_activity
+    ADD UNIQUE KEY uk_ops_goods_route (goods_id, source, channel);
+
+CREATE TABLE group_buy_activity_admin (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '草稿编号，发布后同时用作活动编号',
+    activity_id BIGINT NULL COMMENT '发布后的业务活动编号',
+    state VARCHAR(12) NOT NULL COMMENT 'DRAFT、PUBLISHED、OFFLINE',
+    draft_json JSON NOT NULL COMMENT '活动草稿及档位配置',
+    PRIMARY KEY (id)
+) ENGINE=InnoDB AUTO_INCREMENT=1000000000 COMMENT='活动草稿及发布管理';
+
+-- groupbuy-core/db/migration/2026-11-18-3-earned-skip-group.sql
+-- 先执行档位与运营管理迁移。已有活动未配置免拼价，历史组队均为普通或档位团。
+ALTER TABLE sc_sku_activity
+    ADD COLUMN skip_group_price DECIMAL(12,2) NULL COMMENT '免拼实付价，NULL 表示禁用';
+
+ALTER TABLE group_buy_team
+    ADD COLUMN skip_group TINYINT NOT NULL DEFAULT 0 COMMENT '是否为免拼组队';
+
+-- 机会按用户、来源和渠道累计，计数由订单事务原子更新。
+CREATE TABLE group_buy_skip_account (
+    user_id VARCHAR(64) NOT NULL COMMENT '用户编号',
+    source VARCHAR(32) NOT NULL COMMENT '业务来源标识',
+    channel VARCHAR(32) NOT NULL COMMENT '业务渠道标识',
+    earned_count BIGINT NOT NULL DEFAULT 0 COMMENT '累计获得的免拼机会次数',
+    held_count BIGINT NOT NULL DEFAULT 0 COMMENT '锁单暂占的免拼机会次数',
+    used_count BIGINT NOT NULL DEFAULT 0 COMMENT '已使用的免拼机会次数',
+    PRIMARY KEY (user_id, source, channel)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户免拼机会账户';
+
+-- 旧订单不导入。订单号键约束防止同一订单重复累计或占用。
+CREATE TABLE group_buy_skip_record (
+    order_id VARCHAR(64) NOT NULL COMMENT '拼团订单编号',
+    user_id VARCHAR(64) NOT NULL COMMENT '用户编号',
+    source VARCHAR(32) NOT NULL COMMENT '业务来源标识',
+    channel VARCHAR(32) NOT NULL COMMENT '业务渠道标识',
+    state VARCHAR(12) NOT NULL COMMENT 'EARNED、REVOKED、HELD、USED、RELEASED',
+    PRIMARY KEY (order_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='免拼机会订单账本';
+
+-- groupbuy-core/db/migration/2026-11-18-4-old-brings-new.sql
+-- 先执行档位、运营管理及免拼迁移。历史活动为空，继续按不限新老客的规则交易。
+ALTER TABLE sc_sku_activity
+    ADD COLUMN eligibility_shop_id VARCHAR(64) NULL COMMENT '老带新活动所属店铺，NULL 为不限新老客';
+
+-- 开团后固定资格所属店铺；历史组队及普通组队默认不限。
+ALTER TABLE group_buy_team
+    ADD COLUMN eligibility_shop_id VARCHAR(64) NULL COMMENT '开团时保存的老带新店铺';
+
+-- groupbuy-core/db/migration/2026-12-04-1-mall-access.sql
+-- 凭证仅存 SHA-256 十六进制摘要。商城 ID 由接入登记确定，使用精确字符比较。
+CREATE TABLE group_buy_mall (
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '接入商城标识，区分大小写',
+    name VARCHAR(100) NOT NULL COMMENT '接入商城名称',
+    enabled TINYINT(1) NOT NULL COMMENT '0 停用，1 启用',
+    callback_url VARCHAR(2048) NOT NULL COMMENT '商城接收交易通知的 HTTPS 地址',
+    credential_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '商城接入凭证的 SHA-256 十六进制摘要',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
+    PRIMARY KEY (mall_id),
+    UNIQUE KEY uk_group_buy_mall_credential_hash (credential_hash)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='接入商城及凭证配置';
+
+-- groupbuy-core/db/migration/2026-12-04-2-mall-activity-scope.sql
+-- 在现有活动管理及档位迁移完成后执行。历史商品与活动使用空归属继续服务原商城。
+-- 既有 goods_id 和商品路由唯一约束继续生效，开放商品使用中台内部商品号。
+ALTER TABLE sku
+    ADD COLUMN mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '接入商城标识',
+    ADD COLUMN merchant_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '商城内商家标识',
+    ADD COLUMN external_goods_id VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL COMMENT '商城侧商品标识',
+    ADD UNIQUE KEY uk_mall_merchant_goods (mall_id, merchant_id, external_goods_id),
+    ADD KEY idx_mall_merchant_sku_page (mall_id, merchant_id, id);
+
+ALTER TABLE group_buy_activity_admin
+    ADD COLUMN mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '接入商城标识',
+    ADD COLUMN merchant_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '商城内商家标识',
+    ADD KEY idx_mall_merchant_activity_page (mall_id, merchant_id, id);
+
+ALTER TABLE activity
+    ADD COLUMN mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '接入商城标识',
+    ADD COLUMN merchant_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '商城内商家标识';
+
+ALTER TABLE sc_sku_activity
+    ADD COLUMN mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '接入商城标识',
+    ADD COLUMN merchant_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '商城内商家标识';
+
+-- groupbuy-core/db/migration/2026-12-04-3-mall-trade-scope.sql
+-- 先执行商城接入和商品活动归属迁移。执行前用 SHOW CREATE TABLE 检查商品号列宽及索引。
+-- 两张交易表的 goods_id 必须可保存 32 字符的内部商品号，out_trade_no 必须可保存 64 字符。
+-- 订单原价、折扣及实付列保留原精度。
+-- team_id 和 order_id 必须保持全局唯一，供内部组队、库存和消息关联使用。
+-- 目标库若另有只按 out_trade_no 或 user_id + out_trade_no 的全局唯一索引，
+-- 按真实索引名称另行调整，检查两家商城使用相同订单号都可成功插入。
+
+ALTER TABLE group_buy_team
+    ADD COLUMN mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '归属商城，空表示历史数据',
+    ADD COLUMN merchant_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '商城内商家标识',
+    ADD KEY idx_team_mall_activity (mall_id, merchant_id, activity_id);
+
+ALTER TABLE group_buy_team_order
+    ADD COLUMN mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '归属商城，空表示历史数据',
+    ADD COLUMN merchant_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '商城内商家标识',
+    ADD COLUMN external_goods_id VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL COMMENT '外部商品号锁单快照',
+    ADD COLUMN requested_team_id VARCHAR(64) NULL COMMENT '锁单请求明确指定的组队',
+    ADD COLUMN requested_invite_id VARCHAR(64) NULL COMMENT '锁单请求指定的邀请码',
+    ADD COLUMN requested_tier_id BIGINT NULL COMMENT '锁单请求明确指定的档位',
+    ADD COLUMN reported_paid_amount DECIMAL(14,2) NULL COMMENT '最近一次异常上报的实付金额，单位为元',
+    ADD COLUMN reported_paid_at DATETIME(3) NULL COMMENT '最近一次异常上报的支付时间',
+    ADD COLUMN mall_order_scope VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin
+        GENERATED ALWAYS AS (NULLIF(mall_id, '')) STORED COMMENT '非空商城才约束订单号唯一',
+    ADD UNIQUE KEY uk_mall_trade_no (mall_order_scope, out_trade_no),
+    ADD KEY idx_mall_trade_lookup (mall_id, out_trade_no);
+
+-- groupbuy-core/db/migration/2026-12-04-4-mall-trade-notifications.sql
+-- 新商城通知使用独立事件号，旧通知的 mall_event_id 为空，继续按原任务类型补偿。
+-- 执行前核查 task_id 至少可容纳 MALL_REFUND: 加现有 order_id 的最大长度。
+ALTER TABLE notify_task
+    ADD COLUMN mall_event_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '商城回调事件号',
+    ADD COLUMN mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' COMMENT '回调归属商城',
+    ADD COLUMN merchant_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '' COMMENT '回调归属商家',
+    ADD COLUMN mall_out_trade_no VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL COMMENT '商城关单或退款的外部订单号',
+    ADD COLUMN refund_result_status VARCHAR(10) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '实际退款状态，空表示非退款',
+    ADD COLUMN refund_result_no VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL COMMENT '商城返回的退款单号',
+    ADD COLUMN refund_result_time DATETIME(3) NULL COMMENT '商城完成退款的时间',
+    ADD UNIQUE KEY uk_notify_task_mall_event (mall_event_id),
+    ADD KEY idx_notify_task_mall_page (mall_id, id),
+    ADD KEY idx_notify_task_mall_pending (notify_status, task_type, id),
+    ADD KEY idx_notify_task_mall_refund (mall_id, merchant_id, mall_out_trade_no);
+
+-- groupbuy-ops/db/migration/2026-12-04-1-ops-system.sql
+-- 建立运营管理表及系统权限，表中没有预设账号或密码。
+CREATE TABLE ops_user (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    username VARCHAR(64) NOT NULL COMMENT '运营账号登录名',
+    display_name VARCHAR(64) NOT NULL COMMENT '运营账号显示名称',
+    password_hash VARCHAR(100) NOT NULL COMMENT '运营账号密码的 BCrypt 摘要',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE COMMENT '账号是否启用',
+    auth_version BIGINT NOT NULL DEFAULT 0 COMMENT '账号状态、密码和角色变化时递增，用于撤销旧会话',
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '账号创建时间',
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '账号最后更新时间',
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ops_user_username UNIQUE (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='运营人员账号';
+
+CREATE TABLE ops_role (
+    code VARCHAR(32) NOT NULL COMMENT '角色编码',
+    label VARCHAR(32) NOT NULL COMMENT '角色显示名称',
+    PRIMARY KEY (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='运营角色';
+
+CREATE TABLE ops_permission (
+    code VARCHAR(100) NOT NULL COMMENT '权限编码',
+    parent_code VARCHAR(100) NULL COMMENT '父权限编码，根节点为空',
+    label VARCHAR(64) NOT NULL COMMENT '权限显示名称',
+    permission_kind VARCHAR(16) NOT NULL COMMENT 'DIRECTORY 目录，MENU 菜单，ACTION 操作',
+    sort_order INT NOT NULL COMMENT '同层权限的显示顺序',
+    PRIMARY KEY (code),
+    CONSTRAINT fk_ops_permission_parent FOREIGN KEY (parent_code) REFERENCES ops_permission (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='运营菜单及操作权限';
+
+CREATE TABLE ops_user_role (
+    user_id BIGINT NOT NULL COMMENT '运营账号主键',
+    role_code VARCHAR(32) NOT NULL COMMENT '分配给账号的角色编码',
+    PRIMARY KEY (user_id, role_code),
+    KEY idx_ops_user_role_role (role_code, user_id),
+    CONSTRAINT fk_ops_user_role_user FOREIGN KEY (user_id) REFERENCES ops_user (id),
+    CONSTRAINT fk_ops_user_role_role FOREIGN KEY (role_code) REFERENCES ops_role (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='运营账号角色关联';
+
+CREATE TABLE ops_role_permission (
+    role_code VARCHAR(32) NOT NULL COMMENT '获得授权的角色编码',
+    permission_code VARCHAR(100) NOT NULL COMMENT '授予角色的权限编码',
+    PRIMARY KEY (role_code, permission_code),
+    CONSTRAINT fk_ops_role_permission_role FOREIGN KEY (role_code) REFERENCES ops_role (code),
+    CONSTRAINT fk_ops_role_permission_permission FOREIGN KEY (permission_code) REFERENCES ops_permission (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='运营角色权限关联';
+
+CREATE TABLE ops_audit_log (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    actor_id BIGINT NOT NULL COMMENT '0 表示初始化或无法识别的登录身份',
+    action VARCHAR(64) NOT NULL COMMENT '审计操作类型',
+    target VARCHAR(128) NOT NULL COMMENT '操作对象标识',
+    outcome VARCHAR(32) NOT NULL COMMENT '操作处理结果',
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '审计事件记录时间',
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='运营操作审计日志';
+
+-- 超管角色行同时作为管理事务中的固定锁点，多实例共享同一行锁。
+INSERT INTO ops_role (code, label) VALUES
+    ('SUPER_ADMIN', '超级管理员'),
+    ('DEVELOPER', '开发者'),
+    ('OPERATOR', '运营');
+
+-- 超级管理员读取全量权限目录。其他角色随业务功能发布再初始化对应授权。
+INSERT INTO ops_permission (code, parent_code, label, permission_kind, sort_order) VALUES
+    ('system', NULL, '系统管理', 'DIRECTORY', 10),
+    ('system:user', 'system', '用户管理', 'MENU', 20),
+    ('system:user:list', 'system:user', '查询用户', 'ACTION', 21),
+    ('system:user:create', 'system:user', '创建用户', 'ACTION', 22),
+    ('system:user:enable', 'system:user', '启用或停用用户', 'ACTION', 23),
+    ('system:user:reset-password', 'system:user', '重置密码', 'ACTION', 24),
+    ('system:user:assign-role', 'system:user', '分配角色', 'ACTION', 25),
+    ('system:role', 'system', '角色管理', 'MENU', 30),
+    ('system:role:list', 'system:role', '查询角色', 'ACTION', 31),
+    ('system:audit', 'system', '审计日志', 'MENU', 40),
+    ('system:audit:list', 'system:audit', '查询审计日志', 'ACTION', 41);
+
+-- groupbuy-ops/db/migration/2026-12-04-2-ops-parameter-config.sql
+-- 先执行系统管理迁移。启用的超级管理员自动获得全量权限。
+INSERT INTO ops_permission (code, parent_code, label, permission_kind, sort_order) VALUES
+    ('config', NULL, '参数配置', 'DIRECTORY', 50),
+    ('config:mall', 'config', '商城接入配置', 'MENU', 60),
+    ('config:mall:list', 'config:mall', '查询商城接入配置', 'ACTION', 61),
+    ('config:mall:update', 'config:mall', '修改商城名称和回调地址', 'ACTION', 62),
+    ('config:mall:register', 'config:mall', '登记商城', 'ACTION', 63),
+    ('config:mall:enable', 'config:mall', '启停商城接入', 'ACTION', 64),
+    ('config:mall:rotate-credential', 'config:mall', '轮换商城凭证', 'ACTION', 65),
+    ('config:dcc', 'config', '全局 DCC', 'MENU', 70),
+    ('config:dcc:list', 'config:dcc', '查询全局 DCC', 'ACTION', 71),
+    ('config:dcc:update', 'config:dcc', '更新全局 DCC', 'ACTION', 72);
+
+-- 开发者和运营均可维护商城资料，DCC 向两类角色开放查询。
+INSERT INTO ops_role_permission (role_code, permission_code)
+SELECT r.code, p.code
+FROM ops_role r
+CROSS JOIN ops_permission p
+WHERE r.code IN ('DEVELOPER', 'OPERATOR')
+  AND p.code IN ('config', 'config:mall', 'config:mall:list', 'config:mall:update', 'config:dcc', 'config:dcc:list');

@@ -1,4 +1,4 @@
--- 在独立的运营服务数据库执行，表中没有预设账号或密码。
+-- 建立运营管理表及系统权限，表中没有预设账号或密码。
 CREATE TABLE ops_user (
     id BIGINT NOT NULL AUTO_INCREMENT,
     username VARCHAR(64) NOT NULL,
