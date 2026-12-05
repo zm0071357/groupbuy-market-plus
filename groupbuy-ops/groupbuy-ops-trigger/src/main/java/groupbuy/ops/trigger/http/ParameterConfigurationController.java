@@ -9,7 +9,7 @@ import groupbuy.ops.api.dto.ParameterConfigurationDTO.RegisterMall;
 import groupbuy.ops.api.dto.ParameterConfigurationDTO.SetMallEnabled;
 import groupbuy.ops.api.dto.ParameterConfigurationDTO.UpdateMallProfile;
 import groupbuy.ops.api.dto.ParameterConfigurationDTO.UpdateParameter;
-import groupbuy.ops.application.configuration.ParameterConfigurationService;
+import groupbuy.ops.domain.configuration.service.ParameterConfigurationService;
 import groupbuy.ops.domain.configuration.CoreConfigurationPort.Credential;
 import groupbuy.ops.domain.system.SessionIdentity;
 import org.springframework.http.CacheControl;
@@ -27,13 +27,13 @@ import org.springframework.web.bind.annotation.RestController;
 import javax.validation.Valid;
 import java.util.List;
 
-import static groupbuy.ops.application.configuration.ParameterConfigurationService.DCC_LIST;
-import static groupbuy.ops.application.configuration.ParameterConfigurationService.DCC_UPDATE;
-import static groupbuy.ops.application.configuration.ParameterConfigurationService.MALL_ENABLE;
-import static groupbuy.ops.application.configuration.ParameterConfigurationService.MALL_LIST;
-import static groupbuy.ops.application.configuration.ParameterConfigurationService.MALL_REGISTER;
-import static groupbuy.ops.application.configuration.ParameterConfigurationService.MALL_ROTATE_CREDENTIAL;
-import static groupbuy.ops.application.configuration.ParameterConfigurationService.MALL_UPDATE;
+import static groupbuy.ops.domain.configuration.service.ParameterConfigurationService.DCC_LIST;
+import static groupbuy.ops.domain.configuration.service.ParameterConfigurationService.DCC_UPDATE;
+import static groupbuy.ops.domain.configuration.service.ParameterConfigurationService.MALL_ENABLE;
+import static groupbuy.ops.domain.configuration.service.ParameterConfigurationService.MALL_LIST;
+import static groupbuy.ops.domain.configuration.service.ParameterConfigurationService.MALL_REGISTER;
+import static groupbuy.ops.domain.configuration.service.ParameterConfigurationService.MALL_ROTATE_CREDENTIAL;
+import static groupbuy.ops.domain.configuration.service.ParameterConfigurationService.MALL_UPDATE;
 
 /** 运营参数配置 HTTP 入口。 */
 @RestController

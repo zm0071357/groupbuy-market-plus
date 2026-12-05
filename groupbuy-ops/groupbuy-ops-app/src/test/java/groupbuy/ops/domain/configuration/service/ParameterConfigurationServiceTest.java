@@ -1,4 +1,4 @@
-package groupbuy.ops.application.configuration;
+package groupbuy.ops.domain.configuration.service;
 
 import groupbuy.ops.domain.configuration.CoreConfigurationPort;
 import groupbuy.ops.domain.configuration.CoreConfigurationPort.Credential;

@@ -1,4 +1,4 @@
-package groupbuy.ops.application;
+package groupbuy.ops.domain.system.service;
 
 import groupbuy.ops.domain.system.AuditEntry;
 import groupbuy.ops.domain.system.OpsUser;
@@ -11,7 +11,6 @@ import groupbuy.ops.domain.system.UserSummary;
 import groupbuy.ops.types.OpsError;
 import groupbuy.ops.types.OpsException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -60,9 +59,8 @@ public class SystemManagementService {
     }
 
     /** 读取会话对应账号的当前授权，停用或删除时要求重新认证。 */
-    @Transactional(readOnly = true)
     public SessionIdentity session(long userId) {
-        return identity(enabledUser(userId));
+        return repository.readInTransaction(() -> identity(enabledUser(userId)));
     }
 
     /** 记录账号主动退出，实际会话由入口层的 Sa-Token 结束。 */
@@ -71,96 +69,106 @@ public class SystemManagementService {
     }
 
     /** 以操作员 ID 为游标查询账号，每次最多返回 100 条。 */
-    @Transactional(readOnly = true)
     public List<UserSummary> listUsers(long afterId, int limit) {
-        validatePage(afterId, limit);
-        return repository.listUsers(afterId, limit).stream().map(this::summary).toList();
+        return repository.readInTransaction(() -> {
+            validatePage(afterId, limit);
+            return repository.listUsers(afterId, limit).stream().map(this::summary).toList();
+        });
     }
 
     /** 创建本地账号并分配预置角色，存储单向密码摘要。 */
-    @Transactional
     public UserSummary createUser(long actorId, String username, String displayName, String password, Set<RoleCode> roles) {
-        String name = requireUsername(username);
-        String label = requireDisplayName(displayName);
-        validatePassword(password);
-        Set<RoleCode> assignedRoles = validRoles(roles);
-        String hash = passwordHasher.encode(password);
+        return repository.writeInTransaction(() -> {
+            String name = requireUsername(username);
+            String label = requireDisplayName(displayName);
+            validatePassword(password);
+            Set<RoleCode> assignedRoles = validRoles(roles);
+            String hash = passwordHasher.encode(password);
 
-        repository.lockAdministration();
-        requirePermission(actorId, "system:user:create");
-        requirePermission(actorId, "system:user:assign-role");
-        if (repository.findUserByUsername(name).isPresent()) {
-            throw new OpsException(OpsError.CONFLICT, "登录名已存在");
-        }
-        long id = repository.insertUser(name, label, hash);
-        repository.replaceRoles(id, assignedRoles);
-        repository.appendAudit(actorId, "CREATE_USER", Long.toString(id), SUCCESS);
-        return summary(requireUser(id));
+            repository.lockAdministration();
+            requirePermission(actorId, "system:user:create");
+            requirePermission(actorId, "system:user:assign-role");
+            if (repository.findUserByUsername(name).isPresent()) {
+                throw new OpsException(OpsError.CONFLICT, "登录名已存在");
+            }
+            long id = repository.insertUser(name, label, hash);
+            repository.replaceRoles(id, assignedRoles);
+            repository.appendAudit(actorId, "CREATE_USER", Long.toString(id), SUCCESS);
+            return summary(requireUser(id));
+        });
     }
 
     /** 启用或停用账号，始终保留至少一个可登录的超级管理员。 */
-    @Transactional
     public void setEnabled(long actorId, long userId, boolean enabled) {
-        repository.lockAdministration();
-        requirePermission(actorId, "system:user:enable");
-        OpsUser target = requireUser(userId);
-        if (target.enabled() == enabled) {
-            return;
-        }
-        if (!enabled) {
-            preserveLastAdministrator(target);
-        }
-        repository.updateEnabled(userId, enabled);
-        repository.appendAudit(actorId, enabled ? "ENABLE_USER" : "DISABLE_USER", Long.toString(userId), SUCCESS);
+        repository.writeInTransaction(() -> {
+            repository.lockAdministration();
+            requirePermission(actorId, "system:user:enable");
+            OpsUser target = requireUser(userId);
+            if (target.enabled() == enabled) {
+                return null;
+            }
+            if (!enabled) {
+                preserveLastAdministrator(target);
+            }
+            repository.updateEnabled(userId, enabled);
+            repository.appendAudit(actorId, enabled ? "ENABLE_USER" : "DISABLE_USER", Long.toString(userId), SUCCESS);
+            return null;
+        });
     }
 
     /** 替换账号已有角色，撤回授权后使旧会话失效。 */
-    @Transactional
     public void assignRoles(long actorId, long userId, Set<RoleCode> roles) {
-        Set<RoleCode> assignedRoles = validRoles(roles);
-        repository.lockAdministration();
-        requirePermission(actorId, "system:user:assign-role");
-        OpsUser target = requireUser(userId);
-        if (target.roles().equals(assignedRoles)) {
-            return;
-        }
-        if (!assignedRoles.contains(RoleCode.SUPER_ADMIN)) {
-            preserveLastAdministrator(target);
-        }
-        repository.replaceRoles(userId, assignedRoles);
-        repository.appendAudit(actorId, "ASSIGN_ROLES", Long.toString(userId), SUCCESS);
+        repository.writeInTransaction(() -> {
+            Set<RoleCode> assignedRoles = validRoles(roles);
+            repository.lockAdministration();
+            requirePermission(actorId, "system:user:assign-role");
+            OpsUser target = requireUser(userId);
+            if (target.roles().equals(assignedRoles)) {
+                return null;
+            }
+            if (!assignedRoles.contains(RoleCode.SUPER_ADMIN)) {
+                preserveLastAdministrator(target);
+            }
+            repository.replaceRoles(userId, assignedRoles);
+            repository.appendAudit(actorId, "ASSIGN_ROLES", Long.toString(userId), SUCCESS);
+            return null;
+        });
     }
 
     /** 管理员重置账号密码并使既有会话失效。 */
-    @Transactional
     public void resetPassword(long actorId, long userId, String password) {
-        validatePassword(password);
-        String hash = passwordHasher.encode(password);
-        repository.lockAdministration();
-        requirePermission(actorId, "system:user:reset-password");
-        requireUser(userId);
-        repository.updatePassword(userId, hash);
-        repository.appendAudit(actorId, "RESET_PASSWORD", Long.toString(userId), SUCCESS);
+        repository.writeInTransaction(() -> {
+            validatePassword(password);
+            String hash = passwordHasher.encode(password);
+            repository.lockAdministration();
+            requirePermission(actorId, "system:user:reset-password");
+            requireUser(userId);
+            repository.updatePassword(userId, hash);
+            repository.appendAudit(actorId, "RESET_PASSWORD", Long.toString(userId), SUCCESS);
+            return null;
+        });
     }
 
     /** 首次初始化时使用部署侧显式提供的账号创建超级管理员。 */
-    @Transactional
     public void bootstrap(String username, String password) {
-        if ((username == null || username.isBlank()) && (password == null || password.isBlank())) {
-            return;
-        }
-        repository.lockAdministration();
-        if (repository.countEnabledSuperAdmins() > 0) {
-            return;
-        }
-        String name = requireUsername(username);
-        validatePassword(password);
-        if (repository.findUserByUsername(name).isPresent()) {
-            throw new OpsException(OpsError.CONFLICT, "初始化账号已存在，请核对账号状态");
-        }
-        long id = repository.insertUser(name, "超级管理员", passwordHasher.encode(password));
-        repository.replaceRoles(id, Set.of(RoleCode.SUPER_ADMIN));
-        repository.appendAudit(0L, "BOOTSTRAP_ADMIN", Long.toString(id), SUCCESS);
+        repository.writeInTransaction(() -> {
+            if ((username == null || username.isBlank()) && (password == null || password.isBlank())) {
+                return null;
+            }
+            repository.lockAdministration();
+            if (repository.countEnabledSuperAdmins() > 0) {
+                return null;
+            }
+            String name = requireUsername(username);
+            validatePassword(password);
+            if (repository.findUserByUsername(name).isPresent()) {
+                throw new OpsException(OpsError.CONFLICT, "初始化账号已存在，请核对账号状态");
+            }
+            long id = repository.insertUser(name, "超级管理员", passwordHasher.encode(password));
+            repository.replaceRoles(id, Set.of(RoleCode.SUPER_ADMIN));
+            repository.appendAudit(0L, "BOOTSTRAP_ADMIN", Long.toString(id), SUCCESS);
+            return null;
+        });
     }
 
     /** 查询系统预置角色。 */
@@ -169,16 +177,16 @@ public class SystemManagementService {
     }
 
     /** 查询角色管理入口可展示的权限目录。 */
-    @Transactional(readOnly = true)
     public List<PermissionGrant> listPermissions(long actorId) {
-        return requirePermission(actorId, "system:role:list");
+        return repository.readInTransaction(() -> requirePermission(actorId, "system:role:list"));
     }
 
     /** 以审计 ID 为游标查询登录及管理记录。 */
-    @Transactional(readOnly = true)
     public List<AuditEntry> listAudits(long afterId, int limit) {
-        validatePage(afterId, limit);
-        return repository.listAudits(afterId, limit);
+        return repository.readInTransaction(() -> {
+            validatePage(afterId, limit);
+            return repository.listAudits(afterId, limit);
+        });
     }
 
     private void preserveLastAdministrator(OpsUser target) {
