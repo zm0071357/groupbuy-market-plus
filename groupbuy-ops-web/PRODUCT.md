@@ -16,7 +16,7 @@ Vue 3、Vite、TypeScript、Tailwind CSS。交互基础组件使用 Reka UI，�
 
 ## Product Purpose
 
-为拼团中台提供内部运营入口。首期完成登录、用户列表、创建账号、角色分配、密码重置和账号启停。
+团一团是拼团业务的内部运营入口。首期完成登录、用户列表、创建账号、角色分配、密码重置和账号启停。
 
 ## Capabilities and Constraints
 
