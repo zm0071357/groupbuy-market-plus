@@ -2,6 +2,7 @@ package groupbuy.ops.infrastructure.configuration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import groupbuy.ops.domain.campaign.CampaignProductPort;
 import groupbuy.ops.domain.configuration.CoreConfigurationPort;
 import groupbuy.ops.types.OpsError;
 import groupbuy.ops.types.OpsException;
@@ -24,7 +25,7 @@ import java.util.Map;
 
 /** 以部署配置的服务端凭证调用拼团核心管理接口。 */
 @Component
-public class HttpCoreConfigurationAdapter implements CoreConfigurationPort {
+public class HttpCoreConfigurationAdapter implements CoreConfigurationPort, CampaignProductPort {
 
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private static final String MALLS_PATH = "admin/group-buy/malls";
@@ -110,6 +111,29 @@ public class HttpCoreConfigurationAdapter implements CoreConfigurationPort {
         return new Parameter(key, data.get("value").textValue());
     }
 
+    @Override
+    public void preview(long submissionId, Product product) {
+        exchange("POST", productEndpoint(submissionId).addPathSegment("preview").build(), product);
+    }
+
+    @Override
+    public long publish(long submissionId, Product product) {
+        JsonNode data = exchange("PUT", productEndpoint(submissionId).build(), product);
+        if (data == null || !data.path("activityId").canConvertToLong() || data.path("activityId").longValue() <= 0) {
+            throw upstreamFailure(true);
+        }
+        return data.path("activityId").longValue();
+    }
+
+    @Override
+    public void offline(long submissionId) {
+        exchange("POST", productEndpoint(submissionId).addPathSegment("offline").build(), null);
+    }
+
+    private HttpUrl.Builder productEndpoint(long submissionId) {
+        return endpoint("admin/group-buy/campaign-products").addPathSegment(Long.toString(submissionId));
+    }
+
     private Credential credential(JsonNode data, String mallId) {
         if (data == null || !mallId.equals(data.path("mallId").asText()) || !data.path("token").isTextual()
                 || data.get("token").textValue().isBlank()) {
@@ -138,8 +162,12 @@ public class HttpCoreConfigurationAdapter implements CoreConfigurationPort {
             if (envelope == null || !envelope.path("code").isTextual()) {
                 throw upstreamFailure(write);
             }
-            if (!"0000".equals(envelope.get("code").textValue())) {
-                throw mapCoreError(envelope.get("code").textValue(), write);
+            String code = envelope.get("code").textValue();
+            if ("E0043".equals(code) && url.encodedPath().contains("/admin/group-buy/campaign-products/")) {
+                throw new OpsException(OpsError.CONFLICT, "商城尚未开通或已停用");
+            }
+            if (!"0000".equals(code)) {
+                throw mapCoreError(code, write);
             }
             return envelope.get("data");
         } catch (IOException failure) {
@@ -223,6 +251,10 @@ public class HttpCoreConfigurationAdapter implements CoreConfigurationPort {
             case "0002" -> new OpsException(OpsError.INVALID_PARAMETER);
             case "0003" -> new OpsException(OpsError.CONFLICT, "商城标识已登记");
             case "0004" -> new OpsException(OpsError.NOT_FOUND);
+            case "E0036" -> new OpsException(OpsError.INVALID_PARAMETER, "请检查商品拼团价和成团人数");
+            case "E0040" -> new OpsException(OpsError.NOT_FOUND, "店铺商品不存在或尚未同步");
+            case "E0041" -> new OpsException(OpsError.CONFLICT, "商品报名已取消或活动已到期");
+            case "E0042" -> new OpsException(OpsError.CONFLICT, "商品当前已有活动或在途拼团");
             case "E0043" -> upstreamFailure(false);
             case "E0054" -> new OpsException(OpsError.MALL_IDENTIFIER_TAKEN);
             case "E0053" -> new OpsException(OpsError.CORE_WRITE_UNCERTAIN,

@@ -1,4 +1,4 @@
-import type { ApplicationStatus, CampaignStatus } from '../../api/ops'
+import type { ApplicationStatus, CampaignStatus, SubmissionStatus } from '../../api/ops'
 
 export const applicationLabels: Record<ApplicationStatus, string> = {
   PENDING_REVIEW: '待审核',
@@ -14,6 +14,15 @@ export const campaignLabels: Record<CampaignStatus, string> = {
   ENDED: '已结束',
 }
 
+export const submissionLabels: Record<SubmissionStatus, string> = {
+  PENDING: '待审核',
+  REJECTED: '已驳回',
+  APPROVED: '待生效',
+  ACTIVE: '已生效',
+  FAILED: '发布失败',
+  OFFLINE: '已下架',
+}
+
 const formatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
   hourCycle: 'h23',
@@ -22,6 +31,11 @@ const formatter = new Intl.DateTimeFormat('zh-CN', {
 export function formatWorkflowTime(value: string) {
   const date = new Date(value)
   return Number.isNaN(date.valueOf()) ? '—' : formatter.format(date)
+}
+
+export function formatPrice(value: string | number) {
+  const numeric = Number(value)
+  return Number.isFinite(numeric) ? `¥${numeric.toFixed(2)}` : '—'
 }
 
 export function statusFilter<T extends string>(value: unknown, labels: Record<T, string>): T | undefined {

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import groupbuy.ops.domain.campaign.CampaignProductPort;
 import groupbuy.ops.types.OpsError;
 import groupbuy.ops.types.OpsException;
 import org.junit.jupiter.api.AfterEach;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -28,7 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class HttpCoreConfigurationAdapterTest {
 
     private static final String FIXTURE_TOKEN = "local-fixture-credential-no-real-secret";
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules()
+            .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     private final BlockingQueue<Received> received = new LinkedBlockingQueue<>();
     private final AtomicReference<String> reply = new AtomicReference<>();
     private final AtomicInteger status = new AtomicInteger(200);
@@ -47,6 +51,35 @@ class HttpCoreConfigurationAdapterTest {
     @AfterEach
     void stopCore() {
         server.stop(0);
+    }
+
+    @Test
+    void publishesCampaignProductUsingTheSubmissionIdentifier() throws Exception {
+        reply.set("{\"code\":\"0000\",\"data\":{\"activityId\":22}}");
+
+        assertEquals(22L, adapter.publish(700, campaignProduct()));
+        var request = takeRequest();
+        assertEquals("PUT", request.method());
+        assertEquals("/admin/group-buy/campaign-products/700", request.path());
+        var body = request.body();
+        assertEquals("mall-1", body.path("mallId").asText());
+        assertEquals("shop-1", body.path("merchantId").asText());
+        assertEquals("2027-01-01T00:00:00Z", body.path("startTime").asText());
+        assertEquals(0, new BigDecimal("9.90").compareTo(body.path("memberPrice").decimalValue()));
+    }
+
+    @Test
+    void coreBusinessRejectionForDisabledMallIsNotRetriedAsAnOutage() throws Exception {
+        reply.set("{\"code\":\"E0043\",\"data\":null}");
+        assertEquals(OpsError.CONFLICT, assertThrows(OpsException.class, () ->
+                adapter.preview(700, campaignProduct())).getError());
+        assertEquals("/admin/group-buy/campaign-products/700/preview", takeRequest().path());
+    }
+
+    private CampaignProductPort.Product campaignProduct() {
+        return new CampaignProductPort.Product("mall-1", "shop-1", "sku-1", "测试大促",
+                Instant.parse("2027-01-01T00:00:00Z"), Instant.parse("2027-01-02T00:00:00Z"),
+                3, new BigDecimal("9.90"), 30);
     }
 
     @Test

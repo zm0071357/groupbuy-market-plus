@@ -3,6 +3,7 @@ package groupbuy.ops;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import groupbuy.ops.domain.campaign.CampaignProductPort;
 import groupbuy.ops.domain.configuration.CoreConfigurationPort;
 import groupbuy.ops.domain.system.SystemRepository;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 + "classpath:db/migration/2026-12-07-1-mall-onboarding.sql,"
                 + "classpath:db/migration/2026-12-07-2-platform-campaign.sql,"
                 + "classpath:db/migration/2026-12-07-3-ops-platform-permissions.sql",
+        "groupbuy.ops.campaign-job-enabled=false",
         "groupbuy.ops.merchant-service-token=campaign-test-service-only-token-at-least-32-bytes",
         "groupbuy.ops.bootstrap.username=test-admin",
         "groupbuy.ops.bootstrap.password=local-admin-test-password"
@@ -70,6 +72,9 @@ class OpsApplicationTest {
     @MockBean
     private CoreConfigurationPort core;
 
+    @MockBean
+    private CampaignProductPort campaignProduct;
+
     @Test
     void rejectsUnauthenticatedMerchantServiceRequests() throws Exception {
         mvc.perform(get("/internal/merchant/v1/campaigns"))
@@ -78,7 +83,7 @@ class OpsApplicationTest {
     }
 
     @Test
-    void publishedCampaignCannotBeEdited() throws Exception {
+    void approvedCampaignKeepsSubmissionScopedToTheSubmittingShop() throws Exception {
         String admin = login("test-admin", "local-admin-test-password");
         when(core.listMalls("", 100)).thenReturn(List.of(
                 new CoreConfigurationPort.Mall("mall-a", "商城 A", true, "https://a.example/callback"),
@@ -97,6 +102,20 @@ class OpsApplicationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PUBLISHED"));
         mvc.perform(put(BASE + "/campaigns/{id}", campaignId).header(HttpHeaders.AUTHORIZATION, admin)
                         .contentType(APPLICATION_JSON).content(body)).andExpect(status().isConflict());
+        String merchantAuth = "Bearer campaign-test-service-only-token-at-least-32-bytes";
+        String submitted = mvc.perform(post("/internal/merchant/v1/campaigns/{id}/submissions", campaignId)
+                        .header(HttpHeaders.AUTHORIZATION, merchantAuth).header("X-Merchant-Actor-Id", "seller-a")
+                        .header("X-Merchant-Mall-Id", "mall-a").header("X-Merchant-Shop-Id", "same-shop")
+                        .contentType(APPLICATION_JSON).content("{\"goodsId\":\"sku-1\",\"memberPrice\":9.90}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andReturn().getResponse().getContentAsString();
+        long submissionId = mapper.readTree(submitted).path("data").path("id").asLong();
+        mvc.perform(post(BASE + "/campaign-submissions/{id}/approve", submissionId).header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("APPROVED"));
+        mvc.perform(get("/internal/merchant/v1/campaign-submissions/{id}", submissionId)
+                        .header(HttpHeaders.AUTHORIZATION, merchantAuth).header("X-Merchant-Actor-Id", "seller-b")
+                        .header("X-Merchant-Mall-Id", "mall-b").header("X-Merchant-Shop-Id", "same-shop"))
+                .andExpect(status().isNotFound());
     }
 
     @Test

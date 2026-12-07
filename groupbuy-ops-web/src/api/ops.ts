@@ -31,6 +31,7 @@ export const WORKFLOW_PERMISSIONS = {
   openMall: 'onboarding:application:commission',
   campaigns: 'campaign:list',
   writeCampaigns: 'campaign:write',
+  reviewSubmissions: 'campaign:review',
 } as const
 
 export type ApplicationStatus = 'PENDING_REVIEW' | 'PENDING_OPEN' | 'REJECTED' | 'OPENED'
@@ -67,6 +68,21 @@ export interface CampaignDraft {
 export interface Campaign extends CampaignDraft {
   id: number
   status: CampaignStatus
+}
+
+export type SubmissionStatus = 'PENDING' | 'REJECTED' | 'APPROVED' | 'ACTIVE' | 'FAILED' | 'OFFLINE'
+
+export interface CampaignSubmission {
+  id: number
+  campaignId: number
+  mallId: string
+  merchantId: string
+  goodsId: string
+  memberPrice: string | number
+  status: SubmissionStatus
+  reason: string | null
+  activityId: string | number | null
+  submitterId: string
 }
 
 export interface MallProfile {
@@ -418,6 +434,23 @@ export const opsApi = {
 
   setCampaignStatus(id: number, action: 'publish' | 'end') {
     return request<Campaign>(workflowPath('/campaigns', id, action), { method: 'POST' })
+  },
+
+  listSubmissions(afterId: number, limit: number, status?: SubmissionStatus, campaignId?: number, signal?: AbortSignal) {
+    const filters: Record<string, string> = {}
+    if (status) filters.status = status
+    if (campaignId !== undefined) filters.campaignId = String(campaignId)
+    return workflowList<CampaignSubmission>('/campaign-submissions', afterId, limit, filters, signal)
+  },
+
+  getSubmission(id: number, signal?: AbortSignal) {
+    return request<CampaignSubmission>(workflowPath('/campaign-submissions', id), { signal })
+  },
+
+  reviewSubmission(id: number, action: 'approve' | 'reject', reason?: string) {
+    return request<CampaignSubmission>(workflowPath('/campaign-submissions', id, action), {
+      method: 'POST', body: action === 'reject' ? { reason } : undefined,
+    })
   },
 
   async listDcc(signal?: AbortSignal) {

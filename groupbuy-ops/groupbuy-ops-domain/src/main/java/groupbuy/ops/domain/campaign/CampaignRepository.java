@@ -1,5 +1,6 @@
 package groupbuy.ops.domain.campaign;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -10,5 +11,17 @@ public interface CampaignRepository {
     long create(Campaign.Draft draft);
     void update(long id, Campaign.Draft draft);
     void updateStatus(long id, Campaign.Status status);
+    CampaignSubmission submission(long id, boolean lock);
+    CampaignSubmission submission(long campaignId, String mallId, String merchantId, String goodsId);
+    List<CampaignSubmission> submissions(long afterId, int limit, Long campaignId, CampaignSubmission.Status status);
+    void lockProduct(CampaignSubmission submission);
+    boolean hasCompetingApproval(Campaign campaign, CampaignSubmission submission);
+    long createSubmission(long campaignId, String mallId, String merchantId, String goodsId, BigDecimal price,
+                          String submitter);
+    void resubmit(long id, BigDecimal price, String submitter);
+    void updateSubmission(long id, CampaignSubmission.Status status, String reason, Long activityId, Instant retryAfter);
+    boolean hasPublishedProducts(long campaignId);
     void expireCampaigns(Instant time);
+    boolean retryDeferred(long id, Instant time);
+    List<Long> due(Instant time, int limit);
 }
