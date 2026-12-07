@@ -4,7 +4,7 @@ import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { ChevronRight, LogOut, Menu, UserRound, X } from 'lucide-vue-next'
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, DialogTrigger } from 'reka-ui'
 import { useSessionStore } from '../stores/session'
-import { NAVIGATION_GROUPS } from '../system-navigation'
+import { NAVIGATION_GROUPS, canAccessNavigation } from '../system-navigation'
 import BrandMark from './BrandMark.vue'
 
 const session = useSessionStore()
@@ -16,7 +16,7 @@ const displayName = computed(() => session.user?.displayName || session.user?.us
 const initial = computed(() => Array.from(displayName.value)[0] || '员')
 const visibleGroups = computed(() => NAVIGATION_GROUPS.map(group => ({
   label: group.label,
-  items: group.items.filter(link => session.hasPermission(link.permission)),
+  items: group.items.filter(link => canAccessNavigation(link, session.hasPermission)),
 })).filter(group => group.items.length > 0))
 
 async function logout() {

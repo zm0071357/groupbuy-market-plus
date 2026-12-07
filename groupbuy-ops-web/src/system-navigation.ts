@@ -1,5 +1,5 @@
-import { KeyRound, ListTree, Shield, SlidersHorizontal, Store, Users } from 'lucide-vue-next'
-import { CONFIG_PERMISSIONS, USER_PERMISSIONS } from './api/ops'
+import { ClipboardList, KeyRound, ListTree, Shield, SlidersHorizontal, Store, Users } from 'lucide-vue-next'
+import { CONFIG_PERMISSIONS, USER_PERMISSIONS, WORKFLOW_PERMISSIONS } from './api/ops'
 
 export const SYSTEM_NAVIGATION = [
   {
@@ -20,11 +20,18 @@ export const SYSTEM_NAVIGATION = [
   },
 ] as const
 
-const CONFIG_NAVIGATION = [
+const ONBOARDING_NAVIGATION = [
   {
-    name: 'mall-config', path: 'config/malls', label: '商城接入配置', icon: Store,
+    name: 'applications', path: 'onboarding/applications', label: '入驻申请', icon: ClipboardList,
+    permission: WORKFLOW_PERMISSIONS.applications, menuCode: 'onboarding:application',
+  },
+  {
+    name: 'mall-config', path: 'config/malls', label: '已接入商城', icon: Store,
     permission: CONFIG_PERMISSIONS.mallList, menuCode: 'config:mall',
   },
+] as const
+
+const CONFIG_NAVIGATION = [
   {
     name: 'dcc-config', path: 'config/dcc', label: '全局 DCC', icon: SlidersHorizontal,
     permission: CONFIG_PERMISSIONS.dccList, menuCode: 'config:dcc',
@@ -32,11 +39,19 @@ const CONFIG_NAVIGATION = [
 ] as const
 
 export const NAVIGATION_GROUPS = [
-  { label: '系统管理', items: SYSTEM_NAVIGATION },
+  { label: '商城接入', items: ONBOARDING_NAVIGATION },
   { label: '参数配置', items: CONFIG_NAVIGATION },
+  { label: '系统管理', items: SYSTEM_NAVIGATION },
 ] as const
 
-export const ALL_NAVIGATION = [
-  ...SYSTEM_NAVIGATION.map(item => ({ ...item, section: '系统管理' })),
-  ...CONFIG_NAVIGATION.map(item => ({ ...item, section: '参数配置' })),
-]
+type NavigationItem = typeof NAVIGATION_GROUPS[number]['items'][number]
+
+export const ALL_NAVIGATION = NAVIGATION_GROUPS.flatMap(({ label, items }) =>
+  Array.from<NavigationItem>(items).map(item => ({ ...item, section: label })),
+)
+
+export function canAccessNavigation(
+  item: { permission: string; alternatePermission?: string }, hasPermission: (code: string) => boolean,
+) {
+  return hasPermission(item.permission) || (item.alternatePermission !== undefined && hasPermission(item.alternatePermission))
+}

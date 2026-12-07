@@ -44,7 +44,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.redis.host=127.0.0.1",
         "spring.sql.init.mode=always",
         "spring.sql.init.schema-locations=classpath:db/migration/2026-12-04-1-ops-system.sql,"
-                + "classpath:db/migration/2026-12-04-2-ops-parameter-config.sql",
+                + "classpath:db/migration/2026-12-04-2-ops-parameter-config.sql,"
+                + "classpath:db/migration/2026-12-07-1-mall-onboarding.sql,"
+                + "classpath:db/migration/2026-12-07-3-ops-platform-permissions.sql",
+        "groupbuy.ops.merchant-service-token=campaign-test-service-only-token-at-least-32-bytes",
         "groupbuy.ops.bootstrap.username=test-admin",
         "groupbuy.ops.bootstrap.password=local-admin-test-password"
 })
@@ -65,6 +68,13 @@ class OpsApplicationTest {
 
     @MockBean
     private CoreConfigurationPort core;
+
+    @Test
+    void rejectsUnauthenticatedMerchantServiceRequests() throws Exception {
+        mvc.perform(get("/internal/merchant/v1/onboarding/applications/1"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("E1002"));
+    }
 
     @Test
     void accountWriteAndAuditRollBackTogether() {

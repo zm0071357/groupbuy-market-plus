@@ -2,6 +2,7 @@ package groupbuy.market.plus.test.unit.mall;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.market.plus.domain.mall.adapter.repository.MallAccessRepository;
+import groupbuy.market.plus.domain.mall.model.entity.MallConnectionEntity;
 import groupbuy.market.plus.domain.mall.service.MallAccessService;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
 import groupbuy.market.plus.trigger.http.MallAccessAdminController;
@@ -71,6 +72,36 @@ public class MallAccessHttpUnitTest {
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                     .andExpect(jsonPath("$.data.mallId").value("mall-b"))
                     .andExpect(jsonPath("$.data.token").isString());
+        }
+    }
+
+    @Test
+    public void onboardingReplayReturnsAnExplicitNullTokenAndRequiresAdminCredential() throws Exception {
+        try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());
+            context.register(TestConfig.class);
+            context.refresh();
+
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            MallAccessRepository repository = context.getBean(MallAccessRepository.class);
+            String applicationId = "d1ce5d52-8225-4030-b2fd-a8201bc365a5";
+            String callback = "https://mall.example.com/notify";
+            when(repository.findByOnboardingId(applicationId))
+                    .thenReturn(new MallConnectionEntity("mall-a", "试点商城", true, callback));
+            String path = "/admin/group-buy/malls/onboarding/" + applicationId;
+            String payload = """
+                    {"mallId":"mall-a","name":"试点商城","callbackUrl":"https://mall.example.com/notify"}
+                    """;
+
+            mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + MALL_TOKEN)
+                            .contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
+                            .contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                    .andExpect(jsonPath("$.data.mallId").value("mall-a"))
+                    .andExpect(content().json("{\"data\":{\"token\":null}}"));
         }
     }
 

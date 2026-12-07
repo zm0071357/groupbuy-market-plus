@@ -47,6 +47,35 @@ public class MallAccessUnitTest {
     }
 
     @Test
+    public void replayOfAnOnboardingApplicationDoesNotReturnASecondCredential() {
+        String applicationId = "d1ce5d52-8225-4030-b2fd-a8201bc365a5";
+        String callback = "https://mall.example.com/group-buy";
+        when(repository.registerOnboarding(any(MallConnectionEntity.class), anyString(), eq(applicationId)))
+                .thenReturn(true);
+        assertNotNull(service.registerOnboarding(applicationId, "mall-a", "试点商城", callback).token());
+
+        when(repository.findByOnboardingId(applicationId))
+                .thenReturn(new MallConnectionEntity("mall-a", "试点商城", true, callback));
+        assertNull(service.registerOnboarding(applicationId, "mall-a", "试点商城", callback).token());
+        assertEquals(ResponseCodeEnum.INDEX_EXCEPTION.getCode(),
+                assertThrows(AppException.class, () ->
+                        service.registerOnboarding(applicationId, "mall-b", "试点商城", callback)).getCode());
+        verify(repository, times(1)).registerOnboarding(any(MallConnectionEntity.class), anyString(), eq(applicationId));
+    }
+
+    @Test
+    public void onboardingConflictDistinguishesOtherRegistrationsFromDisabledReplay() {
+        String applicationId = "d1ce5d52-8225-4030-b2fd-a8201bc365a5";
+        String callback = "https://mall.example.com/group-buy";
+        assertEquals(ResponseCodeEnum.E0054.getCode(), assertThrows(AppException.class,
+                () -> service.registerOnboarding(applicationId, "mall-a", "试点商城", callback)).getCode());
+        when(repository.findByOnboardingId(applicationId))
+                .thenReturn(new MallConnectionEntity("mall-a", "试点商城", false, callback));
+        assertEquals(ResponseCodeEnum.INDEX_EXCEPTION.getCode(), assertThrows(AppException.class,
+                () -> service.registerOnboarding(applicationId, "mall-a", "试点商城", callback)).getCode());
+    }
+
+    @Test
     public void invalidCredentialOrCallbackIsRejectedBeforeRepositoryAccess() {
         assertEquals(ResponseCodeEnum.E0043.getCode(),
                 assertThrows(AppException.class, () -> service.authenticate("admin-token")).getCode());

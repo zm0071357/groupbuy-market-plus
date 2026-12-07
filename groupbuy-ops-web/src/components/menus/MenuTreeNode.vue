@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ArrowUpRight, ChevronRight, Folder, PanelTop } from 'lucide-vue-next'
 import type { PermissionNode } from '../../api/ops'
-import { ALL_NAVIGATION } from '../../system-navigation'
+import { ALL_NAVIGATION, canAccessNavigation } from '../../system-navigation'
 import { useSessionStore } from '../../stores/session'
 
 const props = defineProps<{
@@ -50,7 +50,7 @@ const entry = computed(() => isDirectory.value
       <span class="menu-kind">{{ isDirectory ? '目录' : '菜单' }}</span>
       <div class="menu-entry">
         <RouterLink
-          v-if="entry && session.hasPermission(entry.permission)"
+          v-if="entry && canAccessNavigation(entry, session.hasPermission)"
           :to="{ name: entry.name }"
           class="menu-link"
           :aria-label="`打开${node.label}`"

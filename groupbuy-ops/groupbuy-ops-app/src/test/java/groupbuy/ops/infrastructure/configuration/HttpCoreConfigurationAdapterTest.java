@@ -64,6 +64,24 @@ class HttpCoreConfigurationAdapterTest {
     }
 
     @Test
+    void onboardingReplayUsesStableRegistrationPathAndReturnsNoCredential() throws Exception {
+        reply.set("""
+                {"code":"0000","data":{"mallId":"mall-1","token":null}}
+                """);
+        String registrationId = "d1ce5d52-8225-4030-b2fd-a8201bc365a5";
+
+        var result = adapter.registerMallApplication(registrationId, "mall-1", "试点商城",
+                "https://mall.example/notify");
+
+        assertEquals("mall-1", result.mallId());
+        assertNull(result.token());
+        var request = takeRequest();
+        assertEquals("PUT", request.method());
+        assertEquals("/admin/group-buy/malls/onboarding/d1ce5d52-8225-4030-b2fd-a8201bc365a5", request.path());
+        assertEquals("mall-1", request.body().get("mallId").asText());
+    }
+
+    @Test
     void ordinaryProfileWriteCannotSendEnabledField() throws Exception {
         reply.set("""
                 {"code":"0000"}

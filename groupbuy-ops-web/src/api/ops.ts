@@ -25,6 +25,29 @@ export const CONFIG_PERMISSIONS = {
   dccUpdate: 'config:dcc:update',
 } as const
 
+export const WORKFLOW_PERMISSIONS = {
+  applications: 'onboarding:application:list',
+  reviewApplications: 'onboarding:application:review',
+  openMall: 'onboarding:application:commission',
+} as const
+
+export type ApplicationStatus = 'PENDING_REVIEW' | 'PENDING_OPEN' | 'REJECTED' | 'OPENED'
+
+export interface MallApplication {
+  id: number
+  mallId: string
+  name: string
+  callbackUrl: string
+  contactName: string
+  contactInfo: string
+  status: ApplicationStatus
+  rejectionReason: string | null
+  commissionPassed: boolean | null
+  commissionNote: string | null
+  createdAt: string
+  updatedAt: string
+}
+
 export interface MallProfile {
   name: string
   callbackUrl: string
@@ -221,6 +244,20 @@ function checkCurrentUser(user: CurrentUser | null): CurrentUser {
   return user
 }
 
+function workflowPath(base: string, id: number, action?: string) {
+  if (!isSafeId(id)) throw new OpsApiError('记录标识无效', 400, 'E1001')
+  return action ? `${base}/${id}/${action}` : `${base}/${id}`
+}
+
+async function workflowList<T extends { id: number }>(
+  path: string, afterId: number, limit: number, filters: Record<string, string>, signal?: AbortSignal,
+): Promise<T[]> {
+  const query = new URLSearchParams({ afterId: String(afterId), limit: String(limit), ...filters })
+  const rows = await request<T[]>(`${path}?${query}`, { signal })
+  if (!Array.isArray(rows) || rows.some(row => !row || !isSafeId(row.id))) throw invalidResponse()
+  return rows
+}
+
 export const opsApi = {
   async login(username: string, password: string) {
     const result = await request<LoginResult | null>('/auth/login', {
@@ -316,6 +353,32 @@ export const opsApi = {
       method: 'POST',
     })
     return checkMallCredential(credential, mallId)
+  },
+
+  listApplications(afterId: number, limit: number, status?: ApplicationStatus, signal?: AbortSignal) {
+    return workflowList<MallApplication>('/onboarding/applications', afterId, limit, status ? { status } : {}, signal)
+  },
+
+  getApplication(id: number, signal?: AbortSignal) {
+    return request<MallApplication>(workflowPath('/onboarding/applications', id), { signal })
+  },
+
+  reviewApplication(id: number, action: 'approve' | 'reject', reason?: string) {
+    return request<MallApplication>(workflowPath('/onboarding/applications', id, action), {
+      method: 'POST', body: action === 'reject' ? { reason } : undefined,
+    })
+  },
+
+  commissionApplication(id: number, passed: boolean, note: string) {
+    return request<MallApplication>(workflowPath('/onboarding/applications', id, 'commission'), {
+      method: 'POST', body: { passed, note },
+    })
+  },
+
+  openApplication(id: number) {
+    return request<{ mallId: string; token: string | null }>(workflowPath('/onboarding/applications', id, 'open'), {
+      method: 'POST',
+    })
   },
 
   async listDcc(signal?: AbortSignal) {

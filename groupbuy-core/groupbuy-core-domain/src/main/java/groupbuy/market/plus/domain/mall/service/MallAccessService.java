@@ -24,6 +24,8 @@ public class MallAccessService {
 
     private static final Pattern MALL_ID = Pattern.compile("[a-z0-9][a-z0-9_-]{0,31}");
     private static final String TOKEN_PREFIX = "gbm_";
+    private static final Pattern ONBOARDING_ID =
+            Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     private static final Pattern TOKEN = Pattern.compile(TOKEN_PREFIX + "[A-Za-z0-9_-]{43}");
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -36,6 +38,36 @@ public class MallAccessService {
         String token = newCredential();
         repository.register(mall, hash(token));
         return new IssuedMallCredentialVO(mallId, token);
+    }
+
+    /** 按入驻申请登记并启用商城，结果重放时只确认商城归属和启用状态。 */
+    public IssuedMallCredentialVO registerOnboarding(String onboardingId, String mallId, String name,
+                                                    String callbackUrl) {
+        if (onboardingId == null || !ONBOARDING_ID.matcher(onboardingId).matches()) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        }
+        MallConnectionEntity mall = connection(mallId, name, true, callbackUrl);
+        MallConnectionEntity existing = repository.findByOnboardingId(onboardingId);
+        if (existing != null) {
+            return replayOnboarding(existing, mallId);
+        }
+
+        String token = newCredential();
+        if (repository.registerOnboarding(mall, hash(token), onboardingId)) {
+            return new IssuedMallCredentialVO(mallId, token);
+        }
+
+        // 登记冲突可能来自同一申请的并发写入，也可能是其他来源已登记同一商城。
+        MallConnectionEntity recorded = repository.findByOnboardingId(onboardingId);
+        if (recorded == null) throw failure(ResponseCodeEnum.E0054);
+        return replayOnboarding(recorded, mallId);
+    }
+
+    private IssuedMallCredentialVO replayOnboarding(MallConnectionEntity registered, String mallId) {
+        if (registered == null || !mallId.equals(registered.mallId()) || !registered.enabled()) {
+            throw failure(ResponseCodeEnum.INDEX_EXCEPTION);
+        }
+        return new IssuedMallCredentialVO(mallId, null);
     }
 
     /** 按商城标识分页列出接入配置。 */

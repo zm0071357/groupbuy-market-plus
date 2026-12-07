@@ -6,7 +6,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /** 内部运营服务的独立启动入口。 */
 @SpringBootApplication
-@MapperScan("groupbuy.ops.infrastructure.system.dao")
+@MapperScan({"groupbuy.ops.infrastructure.system.dao", "groupbuy.ops.infrastructure.onboarding"})
 public class OpsApplication {
 
     public static void main(String[] args) {

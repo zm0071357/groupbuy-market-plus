@@ -10,6 +10,12 @@ public interface MallAccessRepository {
     /** 登记商城并保存首个凭证摘要。 */
     void register(MallConnectionEntity mall, String credentialHash);
 
+    /** 按入驻申请登记，商城或申请唯一约束冲突时返回 false。 */
+    boolean registerOnboarding(MallConnectionEntity mall, String credentialHash, String onboardingId);
+
+    /** 根据入驻申请标识查找已登记商城。 */
+    MallConnectionEntity findByOnboardingId(String onboardingId);
+
     /** 按商城 ID 正序查询，游标为空字符串时从头开始。 */
     List<MallConnectionEntity> list(String afterMallId, int limit);
 

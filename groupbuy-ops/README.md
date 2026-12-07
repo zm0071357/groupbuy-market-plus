@@ -91,3 +91,13 @@ java -jar groupbuy-ops/groupbuy-ops-app/target/groupbuy-ops.jar
 开发者和运营拥有商城查询、商城资料修改和 DCC 查询权限。超管拥有全量权限。资料和启停采用独立写入，避免编辑资料时覆盖启停状态。登记和轮换响应只在签发时返回凭证明文。审计保存操作者、目标、动作及处理结果。
 
 `E1006` 表示核心服务不可用。收到 `E1007` 时，根据响应提示处理。写入结果未知时，先核对状态再决定是否重试。若提示 DCC 已保存但刷新通知发送失败，可核对后保存同一个值补发通知。DCC 保存成功表示配置已持久化且刷新通知已发出，各实例异步刷新。 [核心服务 DCC 说明](../groupbuy-core/README.md#全局动态参数)
+
+## 商城入驻
+
+已有数据库先执行核心的[商城入驻登记迁移](../groupbuy-core/db/migration/2026-12-07-1-mall-onboarding.sql)，再执行运营的[入驻申请迁移](db/migration/2026-12-07-1-mall-onboarding.sql)及当前版本的[运营权限迁移](db/migration/2026-12-07-3-ops-platform-permissions.sql)。先升级拼团核心，再启动运营服务。
+
+运营人员审核入驻申请并记录测试环境联调结果。正式开通前，部署人员按商城编号在核心服务设置 `GROUPBUY_MALL_WEBHOOK_SIGNING_KEYS`，并验证成团、退款回调的签名及退款结果上报。超管在联调通过后登记并开通商城。登记超时时，刷新后可重试同一申请，核心会返回已登记的结果。如果首次凭据响应丢失，通过原商城配置页面轮换并交付新凭据。商城标识已被其他接入占用时，申请返回驳回原因，申请人可换一个标识重新提交。
+
+- `/ops/api/v1/onboarding/applications` 提供入驻申请列表、详情，以及审核、联调记录和开通操作。
+
+未来商家后端可通过内网接口 `/internal/merchant/v1` 提交申请、补交和查询进度。设置至少 32 个字符的 `GROUPBUY_OPS_MERCHANT_SERVICE_TOKEN` 用于 Bearer 认证，并传入已确认的 `X-Merchant-Actor-Id`。

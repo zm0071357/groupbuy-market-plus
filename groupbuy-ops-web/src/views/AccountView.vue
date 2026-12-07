@@ -2,10 +2,10 @@
 import { computed } from 'vue'
 import { useSessionStore } from '../stores/session'
 import { ROLE_LABELS } from '../api/ops'
-import { ALL_NAVIGATION } from '../system-navigation'
+import { ALL_NAVIGATION, canAccessNavigation } from '../system-navigation'
 
 const session = useSessionStore()
-const canAccessWorkbench = computed(() => ALL_NAVIGATION.some(link => session.hasPermission(link.permission)))
+const canAccessWorkbench = computed(() => ALL_NAVIGATION.some(link => canAccessNavigation(link, session.hasPermission)))
 </script>
 
 <template>

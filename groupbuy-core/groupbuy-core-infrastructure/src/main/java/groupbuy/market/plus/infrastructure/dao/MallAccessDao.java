@@ -13,6 +13,13 @@ public interface MallAccessDao {
     /** 保存商城配置及凭证摘要。 */
     void register(@Param("mall") MallConnection mall, @Param("credentialHash") String credentialHash);
 
+    /** 保存由指定入驻申请首次登记的商城。 */
+    int registerOnboarding(@Param("mall") MallConnection mall, @Param("credentialHash") String credentialHash,
+                           @Param("onboardingId") String onboardingId);
+
+    /** 根据申请标识读取已登记商城，包含停用状态。 */
+    MallConnection findByOnboardingId(@Param("onboardingId") String onboardingId);
+
     /** 按商城主键分页读取配置。 */
     List<MallConnection> list(@Param("afterMallId") String afterMallId, @Param("limit") int limit);
 
