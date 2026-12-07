@@ -11,6 +11,12 @@
                extends="groupbuy.market.plus.infrastructure.dao.SkuDao.dataMap">
         <result column="external_goods_id" property="externalGoodsId"/>
     </resultMap>
+    <resultMap id="campaignProduct" type="groupbuy.market.plus.infrastructure.dao.po.CampaignProduct">
+        <result column="activity_id" property="activityId"/>
+        <result column="mall_id" property="mallId"/>
+        <result column="merchant_id" property="merchantId"/>
+        <result column="is_offline" property="offline"/>
+    </resultMap>
     <sql id="owner">
         mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId}
     </sql>
@@ -88,5 +94,48 @@
     <update id="stopManagedOpening">
         update activity set opening_enabled = 0, update_time = now()
         where <include refid="owner"/> and activity_id = #{activityId} and status = 1 and opening_enabled = 1
+    </update>
+    <select id="campaignMallEnabled" resultType="boolean">
+        select enabled from group_buy_mall where mall_id = #{mallId}
+        <if test="lock">for share</if>
+    </select>
+    <!-- 预览只检查相交活动及预计仍在途的组队，正式发布时再按当前状态锁定商品。 -->
+    <select id="hasCampaignConflict" resultType="boolean">
+        select exists (
+            select 1 from sku s
+            join sc_sku_activity m on m.goods_id = s.goods_id and m.source = s.source and m.channel = s.channel
+                and m.mall_id = s.mall_id and m.merchant_id = s.merchant_id
+            left join activity a on a.activity_id = m.activity_id and a.mall_id = m.mall_id and a.merchant_id = m.merchant_id
+            where s.mall_id = #{owner.mallId} and s.merchant_id = #{owner.merchantId}
+              and s.external_goods_id = #{draft.goodsId} and s.source = #{draft.source} and s.channel = #{draft.channel}
+              and ((a.status = 1 and a.opening_enabled = 1
+                  and a.start_time &lt; #{draft.endTime} and a.end_time > #{draft.startTime})
+                or exists (select 1 from group_buy_team t where t.mall_id = m.mall_id
+                    and t.merchant_id = m.merchant_id and t.activity_id = m.activity_id and t.goods_id = m.goods_id
+                    and t.source = m.source and t.channel = m.channel and t.status = 0
+                    and t.end_time >= greatest(now(), #{draft.startTime})))
+        )
+    </select>
+    <!-- 首次请求留存报名主键，后续发布、关闭和重试都在该主键上串行。 -->
+    <insert id="reserveCampaignProduct">
+        insert into group_buy_campaign_product (submission_id) values (#{submissionId})
+        on duplicate key update submission_id = submission_id
+    </insert>
+    <select id="findCampaignProductForUpdate" resultMap="campaignProduct">
+        select activity_id, mall_id, merchant_id, is_offline
+        from group_buy_campaign_product where submission_id = #{submissionId} for update
+    </select>
+    <update id="recordCampaignPublication">
+        update group_buy_campaign_product
+        set activity_id = #{activityId}, mall_id = #{owner.mallId}, merchant_id = #{owner.merchantId}
+        where submission_id = #{submissionId} and activity_id is null and is_offline = 0
+    </update>
+    <select id="isCampaignActivity" resultType="boolean">
+        select exists (select 1 from group_buy_campaign_product where activity_id = #{activityId})
+    </select>
+    <update id="cancelCampaignProduct">
+        update group_buy_campaign_product
+        set is_offline = 1
+        where submission_id = #{submissionId} and is_offline = 0
     </update>
 </mapper>

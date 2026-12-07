@@ -1,4 +1,4 @@
-import { ClipboardList, KeyRound, ListTree, Megaphone, Shield, SlidersHorizontal, Store, Users } from 'lucide-vue-next'
+import { ClipboardCheck, ClipboardList, KeyRound, ListTree, Megaphone, Shield, SlidersHorizontal, Store, Users } from 'lucide-vue-next'
 import { CONFIG_PERMISSIONS, USER_PERMISSIONS, WORKFLOW_PERMISSIONS } from './api/ops'
 
 export const SYSTEM_NAVIGATION = [
@@ -35,6 +35,10 @@ const CAMPAIGN_NAVIGATION = [
   {
     name: 'campaigns', path: 'operations/campaigns', label: '平台大促', icon: Megaphone,
     permission: WORKFLOW_PERMISSIONS.campaigns, menuCode: 'campaign:activity',
+  },
+  {
+    name: 'submissions', path: 'operations/campaign-submissions', label: '商品报名审核', icon: ClipboardCheck,
+    permission: WORKFLOW_PERMISSIONS.reviewSubmissions, menuCode: 'campaign:submission',
   },
 ] as const
 

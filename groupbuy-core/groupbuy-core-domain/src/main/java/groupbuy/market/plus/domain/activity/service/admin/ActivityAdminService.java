@@ -67,6 +67,36 @@ public class ActivityAdminService {
 
     /** 按归属内商品的原价校验草稿。 */
     public ActivityDraftVO preview(ActivityOwnerVO owner, ActivityDraftVO draft) {
+        validateDraftShape(draft);
+        ActivityAdminRepository.Product product = repository.product(owner, draft);
+        if (product == null) {
+            throw failure(ResponseCodeEnum.E0040);
+        }
+        return normalizeDraft(draft, product.originalPrice());
+    }
+
+    ActivityDraftVO normalizeCampaignDraft(ActivityDraftVO draft) {
+        validateDraftShape(draft);
+        // 幂等重试无需读取商品现价，首次发布时会用锁定的商品原价重新校验。
+        return normalizeDraft(draft, MAX_SYNC_PRODUCT_PRICE);
+    }
+
+    private ActivityDraftVO normalizeDraft(ActivityDraftVO draft, BigDecimal originalPrice) {
+        boolean skipGroupEnabled = Boolean.TRUE.equals(draft.skipGroupEnabled());
+        if (skipGroupEnabled && draft.eligibilityShopId() != null) {
+            throw failure(ResponseCodeEnum.E0050);
+        }
+        if (skipGroupEnabled && !GroupBuyPrice.isValidOffer(draft.skipGroupPrice(), originalPrice)
+                || !skipGroupEnabled && draft.skipGroupPrice() != null) {
+            throw failure(ResponseCodeEnum.E0044);
+        }
+        return new ActivityDraftVO(draft.name().strip(), draft.goodsId(), draft.source(), draft.channel(),
+                draft.startTime(), draft.endTime(), draft.validMinutes(), draft.userLimit(),
+                GroupBuyTierVO.validate(draft.tiers(), originalPrice), skipGroupEnabled,
+                skipGroupEnabled ? draft.skipGroupPrice().setScale(2) : null, draft.eligibilityShopId());
+    }
+
+    private void validateDraftShape(ActivityDraftVO draft) {
         if (draft == null || !text(draft.name(), 64) || !text(draft.goodsId(), 32)
                 || !text(draft.source(), 16) || !text(draft.channel(), 16)
                 || draft.eligibilityShopId() != null && (!text(draft.eligibilityShopId(), 64)
@@ -78,22 +108,6 @@ public class ActivityAdminService {
                 || draft.tiers().stream().anyMatch(tier -> tier != null && tier.targetCount() != null && tier.targetCount() > 10000)) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
-        ActivityAdminRepository.Product product = repository.product(owner, draft);
-        if (product == null) {
-            throw failure(ResponseCodeEnum.E0040);
-        }
-        boolean skipGroupEnabled = Boolean.TRUE.equals(draft.skipGroupEnabled());
-        if (skipGroupEnabled && draft.eligibilityShopId() != null) {
-            throw failure(ResponseCodeEnum.E0050);
-        }
-        if (skipGroupEnabled && !GroupBuyPrice.isValidOffer(draft.skipGroupPrice(), product.originalPrice())
-                || !skipGroupEnabled && draft.skipGroupPrice() != null) {
-            throw failure(ResponseCodeEnum.E0044);
-        }
-        return new ActivityDraftVO(draft.name().strip(), draft.goodsId(), draft.source(), draft.channel(),
-                draft.startTime(), draft.endTime(), draft.validMinutes(), draft.userLimit(),
-                GroupBuyTierVO.validate(draft.tiers(), product.originalPrice()), skipGroupEnabled,
-                skipGroupEnabled ? draft.skipGroupPrice().setScale(2) : null, draft.eligibilityShopId());
     }
 
     /** 保存新草稿。 */

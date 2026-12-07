@@ -92,18 +92,16 @@ java -jar groupbuy-ops/groupbuy-ops-app/target/groupbuy-ops.jar
 
 `E1006` 表示核心服务不可用。收到 `E1007` 时，根据响应提示处理。写入结果未知时，先核对状态再决定是否重试。若提示 DCC 已保存但刷新通知发送失败，可核对后保存同一个值补发通知。DCC 保存成功表示配置已持久化且刷新通知已发出，各实例异步刷新。 [核心服务 DCC 说明](../groupbuy-core/README.md#全局动态参数)
 
-## 商城入驻
+## 商城入驻与平台大促
 
-已有数据库先执行核心的[商城入驻登记迁移](../groupbuy-core/db/migration/2026-12-07-1-mall-onboarding.sql)，再执行运营的[入驻申请迁移](db/migration/2026-12-07-1-mall-onboarding.sql)及当前版本的[运营权限迁移](db/migration/2026-12-07-3-ops-platform-permissions.sql)。先升级拼团核心，再启动运营服务。
+已有数据库依次执行核心的 [商城入驻登记迁移](../groupbuy-core/db/migration/2026-12-07-1-mall-onboarding.sql) 和 [大促商品迁移](../groupbuy-core/db/migration/2026-12-07-1-campaign-products.sql)，再执行运营的 [入驻申请](db/migration/2026-12-07-1-mall-onboarding.sql)、[平台大促](db/migration/2026-12-07-2-platform-campaign.sql) 和 [运营权限](db/migration/2026-12-07-3-ops-platform-permissions.sql) 迁移。先升级拼团核心，再启动运营服务。首次部署使用共享库初始化脚本。
 
 运营人员审核入驻申请并记录测试环境联调结果。正式开通前，部署人员按商城编号在核心服务设置 `GROUPBUY_MALL_WEBHOOK_SIGNING_KEYS`，并验证成团、退款回调的签名及退款结果上报。超管在联调通过后登记并开通商城。登记超时时，刷新后可重试同一申请，核心会返回已登记的结果。如果首次凭据响应丢失，通过原商城配置页面轮换并交付新凭据。商城标识已被其他接入占用时，申请返回驳回原因，申请人可换一个标识重新提交。
 
 - `/ops/api/v1/onboarding/applications` 提供入驻申请列表、详情，以及审核、联调记录和开通操作。
-
-未来商家后端可通过内网接口 `/internal/merchant/v1` 提交申请、补交和查询进度。设置至少 32 个字符的 `GROUPBUY_OPS_MERCHANT_SERVICE_TOKEN` 用于 Bearer 认证，并传入已确认的 `X-Merchant-Actor-Id`。
-
-## 平台大促
-
-已有数据库执行[平台大促迁移](db/migration/2026-12-07-2-platform-campaign.sql)。
-
 - `/ops/api/v1/campaigns` 提供大促草稿、发布和结束操作。报名结束时间不得晚于活动开始时间。已发布的大促规则固定。
+- `/ops/api/v1/campaign-submissions` 提供商品报名查询和审核。商品通过审核后进入待生效，定时任务到活动时间调用核心发布。提前结束会立即关闭报名，有已审核商品时在待处理商品下架前显示「结束处理中」。已有组队继续按原流程结算和退款。
+
+未来商家后端通过 `/internal/merchant/v1` 调用申请提交、补交及进度查询，大促列表、商品提报及结果查询。部署环境通过 `GROUPBUY_OPS_MERCHANT_SERVICE_TOKEN` 设置至少 32 个字符的独立服务凭证，用 Bearer 认证。接口保持内网可达；商家后端先确认登录人的身份及商城和店铺授权，再传 `X-Merchant-Actor-Id`、`X-Merchant-Mall-Id`、`X-Merchant-Shop-Id`。申请接入仅传申请人标识。未配置服务凭证时请求会被拒绝。
+
+大促任务默认每 10 秒扫描一次，每轮最多处理 50 条，优先下架结束中的商品，可通过 `GROUPBUY_OPS_CAMPAIGN_JOB_INTERVAL_MS` 配置间隔，或用 `GROUPBUY_OPS_CAMPAIGN_JOB_ENABLED=false` 暂停任务。暂停期间保留待生效或待下架记录，恢复后继续处理。维护时先停任务再回滚服务版本，保留迁移表和未完成记录。

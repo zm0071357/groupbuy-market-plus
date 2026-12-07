@@ -273,6 +273,18 @@ WHERE table_schema = DATABASE()
 
 新商城写入数据后，如需回退，先停止开放入口并保留数据库备份，优先切到仍具备归属过滤的兼容版本。切回迁移前的应用时，须先在备份中按归属隔离开放商城的数据，同时保留历史商城最新的订单与任务记录。
 
+### 平台大促商品发布
+
+以下接口供运营服务持核心运营凭证调用。路径中的 `submissionId` 是运营平台的正整数商品报名编号。预览和发布使用相同请求体，字段为 `mallId`、`merchantId`、`goodsId`、`name`、`startTime`、`endTime`、`targetCount`、`memberPrice`、`validMinutes`。时间带时区，价格以元计，单团有效期以分钟计，每位用户最多参团一次。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/admin/group-buy/campaign-products/{submissionId}/preview` | 校验商城状态、商品归属、拼团价格和活动冲突，不占用商品映射 |
+| PUT | `/admin/group-buy/campaign-products/{submissionId}` | 在活动有效期内首次发布，成功返回 `data.activityId`。同一报名、归属和配置可安全重试 |
+| POST | `/admin/group-buy/campaign-products/{submissionId}/offline` | 停止该报名的新开团，已有组队继续处理。重复关闭成功，未发布的报名也会禁止后续发布 |
+
+`E0036` 表示价格或成团人数不合法，`E0040` 表示归属内没有对应商品，`E0042` 表示商品映射或在途组队存在冲突，`E0041` 表示无法按当前状态发布或更新，`E0043` 表示商城未启用或管理凭证校验未通过。调用超时后按原报名编号和原配置重试。大促商品由运营服务关闭。升级核心服务前执行[大促商品发布记录迁移](db/migration/2026-12-07-1-campaign-products.sql)。
+
 ### 商品页试算 `/index/calc`
 
 商城交易请求统一在服务端发送 `Authorization: Bearer <商城凭证>`。商城校验商家和用户身份，向中台传入 `merchantId`。中台由凭证识别商城，使用登记商品的来源和渠道。

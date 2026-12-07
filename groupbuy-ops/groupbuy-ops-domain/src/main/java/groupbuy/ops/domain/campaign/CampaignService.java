@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 public class CampaignService {
     public static final String LIST = "campaign:list";
     public static final String WRITE = "campaign:write";
+    public static final String REVIEW = "campaign:review";
 
     private static final Pattern MALL_ID = Pattern.compile("[a-z0-9][a-z0-9_-]{0,31}");
     private final CampaignRepository repository;
@@ -60,11 +61,11 @@ public class CampaignService {
         return require(id, false);
     }
 
-    /** 发布规则或结束已发布活动。 */
+    /** 发布规则，或结束已发布活动并由任务停止其商品开团。 */
     @Transactional
     public Campaign changeStatus(long actor, long id, Campaign.Status next) {
         Campaign current = require(id, true);
-        if (current.status() == next) {
+        if (current.status() == next || next == Campaign.Status.ENDED && current.status() == Campaign.Status.ENDING) {
             return current;
         }
         if (next == Campaign.Status.PUBLISHED) {
@@ -75,9 +76,11 @@ public class CampaignService {
         } else if (next != Campaign.Status.ENDED || current.status() != Campaign.Status.PUBLISHED) {
             throw new OpsException(OpsError.CONFLICT);
         }
-        repository.updateStatus(id, next);
+        Campaign.Status stored = next == Campaign.Status.ENDED && repository.hasPublishedProducts(id)
+                ? Campaign.Status.ENDING : next;
+        repository.updateStatus(id, stored);
         record(actor, next == Campaign.Status.PUBLISHED ? "PUBLISH_CAMPAIGN" : "END_CAMPAIGN", id);
-        return new Campaign(id, current.draft(), next);
+        return new Campaign(id, current.draft(), stored);
     }
 
     Campaign require(long id, boolean lock) {

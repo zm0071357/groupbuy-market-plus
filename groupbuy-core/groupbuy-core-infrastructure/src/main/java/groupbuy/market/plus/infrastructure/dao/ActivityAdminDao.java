@@ -1,6 +1,8 @@
 package groupbuy.market.plus.infrastructure.dao;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.infrastructure.dao.po.CampaignProduct;
 import groupbuy.market.plus.infrastructure.dao.po.ManagedActivity;
 import groupbuy.market.plus.infrastructure.dao.po.SCSkuActivity;
 import groupbuy.market.plus.infrastructure.dao.po.Sku;
@@ -48,6 +50,28 @@ public interface ActivityAdminDao {
 
     /** 更新所归属商家的同一商品属性。 */
     int updateScopedProduct(@Param("owner") ActivityOwnerVO owner, @Param("sku") Sku sku);
+
+    /** 校验商城已启用，发布事务读取时同时锁定商城状态。 */
+    Boolean campaignMallEnabled(@Param("mallId") String mallId, @Param("lock") boolean lock);
+
+    /** 校验同归属商品的活动时段冲突和在途团队。 */
+    boolean hasCampaignConflict(@Param("owner") ActivityOwnerVO owner, @Param("draft") ActivityDraftVO draft);
+
+    /** 确保报名存在，以主键串行处理重复发布与下架。 */
+    void reserveCampaignProduct(@Param("submissionId") long submissionId);
+
+    /** 在发布或下架事务中读取已锁定的报名结果。 */
+    CampaignProduct findCampaignProductForUpdate(@Param("submissionId") long submissionId);
+
+    /** 把首次发布的活动编号和归属写回报名。 */
+    int recordCampaignPublication(@Param("submissionId") long submissionId, @Param("owner") ActivityOwnerVO owner,
+                                  @Param("activityId") long activityId);
+
+    /** 判断活动是否由大促报名创建。 */
+    boolean isCampaignActivity(@Param("activityId") long activityId);
+
+    /** 标记报名已关闭，阻止后续发布。 */
+    int cancelCampaignProduct(@Param("submissionId") long submissionId);
 
     /** 关闭指定归属的活动开团。 */
     int stopManagedOpening(@Param("owner") ActivityOwnerVO owner, @Param("activityId") long activityId);

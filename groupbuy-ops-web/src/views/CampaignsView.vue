@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { Plus, RefreshCw } from 'lucide-vue-next'
 import { opsApi, WORKFLOW_PERMISSIONS, type Campaign, type CampaignDraft, type MallConfig } from '../api/ops'
 import { useSessionStore } from '../stores/session'
@@ -12,6 +13,7 @@ import '../components/workflows/workflows.css'
 
 const session = useSessionStore()
 const canWrite = computed(() => session.hasPermission(WORKFLOW_PERMISSIONS.writeCampaigns))
+const canReview = computed(() => session.hasPermission(WORKFLOW_PERMISSIONS.reviewSubmissions))
 const { rows, cursors, loading, hasNext, error, load, previous, next } = useWorkflowList(opsApi.listCampaigns)
 const detail = ref<Campaign | null>(null)
 const detailLoading = ref(false)
@@ -287,6 +289,9 @@ onUnmounted(() => { detailRequest?.abort(); mallRequest?.abort() })
             <Button variant="secondary" @click="startDraft(detail)">编辑草稿</Button>
           </template>
           <Button v-else-if="canWrite && detail.status === 'PUBLISHED'" variant="secondary" @click="confirm('end')">结束大促</Button>
+          <RouterLink v-if="canReview && detail.status !== 'DRAFT'" class="workflow-list-link" :to="{ name: 'submissions', query: { campaignId: detail.id } }">
+            查看商品报名
+          </RouterLink>
         </div>
       </template>
     </section>

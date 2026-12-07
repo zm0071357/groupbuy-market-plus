@@ -11,6 +11,7 @@ import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
 import groupbuy.market.plus.infrastructure.dao.ActivityAdminDao;
 import groupbuy.market.plus.infrastructure.dao.ActivityDao;
 import groupbuy.market.plus.infrastructure.dao.po.Activity;
+import groupbuy.market.plus.infrastructure.dao.po.CampaignProduct;
 import groupbuy.market.plus.infrastructure.dao.po.ManagedActivity;
 import groupbuy.market.plus.infrastructure.dao.po.SCSkuActivity;
 import groupbuy.market.plus.infrastructure.dao.po.Sku;
@@ -89,6 +90,57 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository {
         if (current.state() == ManagedActivityEntity.State.PUBLISHED) {
             return current.activityId();
         }
+        return publishDraft(owner, row, current, expectedDraft);
+    }
+
+    @Override
+    public boolean campaignMallEnabled(ActivityOwnerVO owner) {
+        return Boolean.TRUE.equals(adminDao.campaignMallEnabled(owner.getMallId(), false));
+    }
+
+    @Override
+    public boolean hasCampaignConflict(ActivityOwnerVO owner, ActivityDraftVO draft) {
+        return adminDao.hasCampaignConflict(owner, draft);
+    }
+
+    @Override
+    @Transactional
+    public long publishCampaignProduct(long submissionId, ActivityOwnerVO owner, ActivityDraftVO draft) {
+        adminDao.reserveCampaignProduct(submissionId);
+        CampaignProduct publication = adminDao.findCampaignProductForUpdate(submissionId);
+        if (publication.isOffline()) {
+            throw failure(ResponseCodeEnum.E0041);
+        }
+        if (publication.getActivityId() != null) {
+            if (!owner.getMallId().equals(publication.getMallId()) || !owner.getMerchantId().equals(publication.getMerchantId())) {
+                throw failure(ResponseCodeEnum.E0041);
+            }
+            ManagedActivityEntity existing = find(owner, publication.getActivityId());
+            if (existing == null || existing.state() != ManagedActivityEntity.State.PUBLISHED || !draft.equals(existing.draft())) {
+                throw failure(ResponseCodeEnum.E0041);
+            }
+            return publication.getActivityId();
+        }
+
+        Instant now = Instant.now();
+        if (draft.startTime().isAfter(now) || !draft.endTime().isAfter(now)) {
+            throw failure(ResponseCodeEnum.E0041);
+        }
+        if (!Boolean.TRUE.equals(adminDao.campaignMallEnabled(owner.getMallId(), true))) {
+            throw failure(ResponseCodeEnum.E0043);
+        }
+        long id = create(owner, draft);
+        ManagedActivity row = adminDao.find(owner, id, true);
+        long activityId = publishDraft(owner, row, toEntity(row), draft);
+        if (adminDao.recordCampaignPublication(submissionId, owner, activityId) != 1) {
+            throw failure(ResponseCodeEnum.E0041);
+        }
+        return activityId;
+    }
+
+    private long publishDraft(ActivityOwnerVO owner, ManagedActivity row, ManagedActivityEntity current,
+                              ActivityDraftVO expectedDraft) {
+        long id = row.getId();
         if (current.state() != ManagedActivityEntity.State.DRAFT || !expectedDraft.equals(current.draft())
                 || !expectedDraft.endTime().isAfter(Instant.now())) {
             throw failure(ResponseCodeEnum.E0041);
@@ -136,11 +188,39 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository {
 
     @Override
     @Transactional
+    public void offlineCampaignProduct(long submissionId) {
+        // 即使活动尚未生成也保留关闭记录，阻止晚到的发布请求。
+        adminDao.reserveCampaignProduct(submissionId);
+        CampaignProduct publication = adminDao.findCampaignProductForUpdate(submissionId);
+        if (publication.isOffline()) {
+            return;
+        }
+        if (publication.getActivityId() != null) {
+            ActivityOwnerVO owner = ActivityOwnerVO.merchant(publication.getMallId(), publication.getMerchantId());
+            ManagedActivity row = adminDao.find(owner, publication.getActivityId(), true);
+            if (row == null || !offlineDraft(owner, row)) {
+                throw failure(ResponseCodeEnum.E0041);
+            }
+        }
+        if (adminDao.cancelCampaignProduct(submissionId) != 1) {
+            throw failure(ResponseCodeEnum.E0041);
+        }
+    }
+
+    @Override
+    @Transactional
     public boolean offline(ActivityOwnerVO owner, long id) {
         ManagedActivity row = adminDao.find(owner, id, true);
         if (row == null) {
             throw failure(ResponseCodeEnum.E0039);
         }
+        if (row.getActivityId() != null && adminDao.isCampaignActivity(row.getActivityId())) {
+            throw failure(ResponseCodeEnum.E0041);
+        }
+        return offlineDraft(owner, row);
+    }
+
+    private boolean offlineDraft(ActivityOwnerVO owner, ManagedActivity row) {
         if (ManagedActivityEntity.State.OFFLINE.name().equals(row.getState())) {
             return true;
         }

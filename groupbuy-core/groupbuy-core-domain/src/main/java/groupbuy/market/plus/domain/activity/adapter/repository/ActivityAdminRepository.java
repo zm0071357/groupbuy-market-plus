@@ -37,6 +37,18 @@ public interface ActivityAdminRepository {
     /** 发布当前草稿，若被修改或商品占用则拒绝。 */
     long publish(ActivityOwnerVO owner, long id, ActivityDraftVO expectedDraft);
 
+    /** 判断大促报名归属的商城是否处于启用状态。 */
+    boolean campaignMallEnabled(ActivityOwnerVO owner);
+
+    /** 检查当前商品映射是否与报名时间重叠，或是否仍有在途拼团。 */
+    boolean hasCampaignConflict(ActivityOwnerVO owner, ActivityDraftVO draft);
+
+    /** 将一条报名幂等地转成已发布的活动。 */
+    long publishCampaignProduct(long submissionId, ActivityOwnerVO owner, ActivityDraftVO draft);
+
+    /** 停止对应活动的新开团，尚未发布时记录取消。 */
+    void offlineCampaignProduct(long submissionId);
+
     /** 停止新开团，保留已有组队所用的活动记录。 */
     boolean offline(ActivityOwnerVO owner, long id);
 }
