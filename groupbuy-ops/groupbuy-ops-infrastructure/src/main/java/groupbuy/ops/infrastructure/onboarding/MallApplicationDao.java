@@ -57,6 +57,10 @@ public interface MallApplicationDao {
     List<MallApplication> list(@Param("status") Status status, @Param("afterId") long afterId,
                                @Param("limit") int limit);
 
+    /** 按状态统计申请。 */
+    @Select("SELECT COUNT(*) FROM ops_mall_application WHERE status = #{status}")
+    long count(@Param("status") Status status);
+
     /** 持久化新的入驻申请。 */
     @Insert("""
             INSERT INTO ops_mall_application

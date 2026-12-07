@@ -22,4 +22,7 @@ public interface MallApplicationRepository {
 
     /** 按状态和游标正序查询申请。 */
     List<MallApplication> list(Status status, long afterId, int limit);
+
+    /** 返回指定状态的申请数量。 */
+    long count(Status status);
 }

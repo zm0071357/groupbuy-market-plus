@@ -11,6 +11,7 @@ import PermissionsView from './views/PermissionsView.vue'
 import MenusView from './views/MenusView.vue'
 import MallConfigView from './views/MallConfigView.vue'
 import DccConfigView from './views/DccConfigView.vue'
+import DashboardView from './views/DashboardView.vue'
 import ApplicationsView from './views/ApplicationsView.vue'
 import CampaignsView from './views/CampaignsView.vue'
 import CampaignSubmissionsView from './views/CampaignSubmissionsView.vue'
@@ -19,7 +20,7 @@ import { ALL_NAVIGATION, canAccessNavigation } from './system-navigation'
 const workbenchViews = {
   users: UsersView, roles: RolesView, permissions: PermissionsView, menus: MenusView,
   'mall-config': MallConfigView, 'dcc-config': DccConfigView,
-  applications: ApplicationsView, campaigns: CampaignsView, submissions: CampaignSubmissionsView,
+  dashboard: DashboardView, applications: ApplicationsView, campaigns: CampaignsView, submissions: CampaignSubmissionsView,
 }
 
 export function createOpsRouter(pinia: Pinia) {

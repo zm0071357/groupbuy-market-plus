@@ -38,6 +38,7 @@ class MallApplicationRepositoryTest {
                         () -> repository.insert(application("applicant-a")));
                 assertInstanceOf(SQLIntegrityConstraintViolationException.class, duplicate.getCause());
                 assertTrue(repository.insert(application("applicant-b")));
+                assertEquals(2, repository.count(Status.PENDING_REVIEW));
 
                 MallApplication first = repository.find("mall-a", "applicant-a").orElseThrow();
                 MallApplication second = repository.find("mall-a", "applicant-b").orElseThrow();

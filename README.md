@@ -67,3 +67,5 @@ npm --prefix groupbuy-ops-web run dev
 运营服务通过核心服务的管理 API 读取和修改参数。开发者和运营可查看商城与全局 DCC，并修改商城名称和 HTTPS 回调地址。超级管理员可以登记、启停商城、轮换凭证及修改 DCC。
 
 为运营服务设置 `GROUPBUY_CORE_BASE_URL`（本地默认核心服务地址为 `http://127.0.0.1:8091`）和 `GROUPBUY_CORE_ADMIN_TOKEN`。后者应与核心服务的 `GROUPBUY_ADMIN_TOKEN` 一致。已有共享库若尚未应用参数配置权限迁移，在系统管理迁移之后执行[参数配置权限迁移](groupbuy-ops/db/migration/2026-12-04-2-ops-parameter-config.sql)。启用 DCC 写入前，先升级所有核心服务实例。旧入口 `POST /dcc/config/update` 也需携带核心管理凭证。 [接口和权限说明](groupbuy-ops/README.md#参数配置)
+
+现有运营工作台还可处理商城入驻申请、创建平台大促、审核商品报名并查看待办。[详细接入和大促说明](groupbuy-ops/README.md#商城入驻与平台大促)

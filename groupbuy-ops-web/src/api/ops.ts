@@ -85,6 +85,12 @@ export interface CampaignSubmission {
   submitterId: string
 }
 
+export interface DashboardCounts {
+  pendingApplications: number | null
+  pendingOpening: number | null
+  pendingSubmissions: number | null
+}
+
 export interface MallProfile {
   name: string
   callbackUrl: string
@@ -390,6 +396,10 @@ export const opsApi = {
       method: 'POST',
     })
     return checkMallCredential(credential, mallId)
+  },
+
+  getDashboard(signal?: AbortSignal) {
+    return request<DashboardCounts>('/dashboard', { signal })
   },
 
   listApplications(afterId: number, limit: number, status?: ApplicationStatus, signal?: AbortSignal) {

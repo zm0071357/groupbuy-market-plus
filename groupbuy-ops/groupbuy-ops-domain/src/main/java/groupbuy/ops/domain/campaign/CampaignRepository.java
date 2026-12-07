@@ -24,4 +24,5 @@ public interface CampaignRepository {
     void expireCampaigns(Instant time);
     boolean retryDeferred(long id, Instant time);
     List<Long> due(Instant time, int limit);
+    long count(CampaignSubmission.Status status);
 }
