@@ -85,7 +85,7 @@ public class OpsExceptionAdvice {
             case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case CONFLICT -> HttpStatus.CONFLICT;
+            case CONFLICT, MALL_IDENTIFIER_TAKEN -> HttpStatus.CONFLICT;
             case CORE_UNAVAILABLE -> HttpStatus.BAD_GATEWAY;
             case CORE_WRITE_UNCERTAIN -> HttpStatus.GATEWAY_TIMEOUT;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;

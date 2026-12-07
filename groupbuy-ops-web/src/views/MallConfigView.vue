@@ -123,7 +123,7 @@ watch(canList, (allowed) => {
   <section class="mall-view" aria-labelledby="mall-heading">
     <header class="mall-heading">
       <div>
-        <h1 id="mall-heading" ref="pageTitle" tabindex="-1">商城接入配置</h1>
+        <h1 id="mall-heading" ref="pageTitle" tabindex="-1">已接入商城</h1>
         <p>查看商城接入状态，维护商城资料和 HTTPS 回调地址。</p>
       </div>
       <div v-if="canList" class="heading-actions">

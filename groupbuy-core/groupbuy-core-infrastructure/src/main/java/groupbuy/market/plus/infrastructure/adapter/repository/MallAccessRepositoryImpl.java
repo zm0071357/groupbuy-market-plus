@@ -29,6 +29,23 @@ public class MallAccessRepositoryImpl implements MallAccessRepository {
         }
     }
 
+    /** 独立登记入驻申请，供服务层判断是同一申请重放还是商城标识冲突。 */
+    @Override
+    public boolean registerOnboarding(MallConnectionEntity mall, String credentialHash, String onboardingId) {
+        try {
+            return dao.registerOnboarding(toPO(mall), credentialHash, onboardingId) == 1;
+        } catch (DuplicateKeyException exception) {
+            return false;
+        }
+    }
+
+    /** 根据入驻申请标识查找核心已持久化的商城。 */
+    @Override
+    public MallConnectionEntity findByOnboardingId(String onboardingId) {
+        MallConnection row = dao.findByOnboardingId(onboardingId);
+        return row == null ? null : new MallConnectionEntity(row.mallId(), row.name(), row.enabled(), row.callbackUrl());
+    }
+
     /** 查询一页接入配置。 */
     @Override
     public List<MallConnectionEntity> list(String afterMallId, int limit) {

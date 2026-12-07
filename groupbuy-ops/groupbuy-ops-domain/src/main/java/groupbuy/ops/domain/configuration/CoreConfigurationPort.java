@@ -11,6 +11,9 @@ public interface CoreConfigurationPort {
     /** 登记新商城并取得本次签发的凭证。 */
     Credential registerMall(String mallId, String name, String callbackUrl);
 
+    /** 按入驻申请标识幂等登记，重放时凭证明文为空。 */
+    Credential registerMallApplication(String registrationId, String mallId, String name, String callbackUrl);
+
     /** 单独更新商城资料，保留当前启停状态。 */
     void updateMallProfile(String mallId, String name, String callbackUrl);
 

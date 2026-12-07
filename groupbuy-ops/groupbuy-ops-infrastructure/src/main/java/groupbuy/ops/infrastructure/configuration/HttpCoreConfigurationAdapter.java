@@ -68,6 +68,16 @@ public class HttpCoreConfigurationAdapter implements CoreConfigurationPort {
     }
 
     @Override
+    public Credential registerMallApplication(String registrationId, String mallId, String name, String callbackUrl) {
+        HttpUrl url = endpoint(MALLS_PATH).addPathSegment("onboarding").addPathSegment(registrationId).build();
+        JsonNode data = exchange("PUT", url, Map.of("mallId", mallId, "name", name, "callbackUrl", callbackUrl));
+        if (data != null && mallId.equals(data.path("mallId").asText()) && data.path("token").isNull()) {
+            return new Credential(mallId, null);
+        }
+        return credential(data, mallId);
+    }
+
+    @Override
     public void updateMallProfile(String mallId, String name, String callbackUrl) {
         HttpUrl url = endpoint(MALLS_PATH).addPathSegment(mallId).addPathSegment("profile").build();
         exchange("PUT", url, Map.of("name", name, "callbackUrl", callbackUrl));
@@ -214,6 +224,7 @@ public class HttpCoreConfigurationAdapter implements CoreConfigurationPort {
             case "0003" -> new OpsException(OpsError.CONFLICT, "商城标识已登记");
             case "0004" -> new OpsException(OpsError.NOT_FOUND);
             case "E0043" -> upstreamFailure(false);
+            case "E0054" -> new OpsException(OpsError.MALL_IDENTIFIER_TAKEN);
             case "E0053" -> new OpsException(OpsError.CORE_WRITE_UNCERTAIN,
                     "参数已保存，刷新通知发送失败。可核对当前值后重试同一参数。");
             default -> upstreamFailure(write);

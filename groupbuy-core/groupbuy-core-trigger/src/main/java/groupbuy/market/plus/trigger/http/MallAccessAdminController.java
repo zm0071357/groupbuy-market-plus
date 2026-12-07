@@ -43,6 +43,13 @@ public class MallAccessAdminController {
         return credential(service.register(request.mallId(), request.name(), request.callbackUrl()));
     }
 
+    /** 正式开通指定入驻申请，重复请求只返回商城标识。 */
+    @PutMapping("/onboarding/{onboardingId}")
+    public ResponseEntity<Response<MallAccessDTO.Credential>> registerOnboarding(
+            @PathVariable String onboardingId, @RequestBody MallAccessDTO.Register request) {
+        return credential(service.registerOnboarding(onboardingId, request.mallId(), request.name(), request.callbackUrl()));
+    }
+
     /** 修改商城名称、启用状态与回调地址。 */
     @PutMapping("/{mallId}")
     public Response<Void> update(@PathVariable String mallId, @RequestBody MallAccessDTO.Update request) {

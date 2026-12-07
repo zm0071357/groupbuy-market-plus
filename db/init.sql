@@ -444,3 +444,57 @@ FROM ops_role r
 CROSS JOIN ops_permission p
 WHERE r.code IN ('DEVELOPER', 'OPERATOR')
   AND p.code IN ('config', 'config:mall', 'config:mall:list', 'config:mall:update', 'config:dcc', 'config:dcc:list');
+
+-- groupbuy-core/db/migration/2026-12-07-1-mall-onboarding.sql
+-- 入驻申请标识随商城登记持久化。已有商城继续允许空值，避免把同商城标识误认作同一申请。
+ALTER TABLE group_buy_mall
+    ADD COLUMN onboarding_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '运营入驻申请登记标识',
+    ADD UNIQUE KEY uk_group_buy_mall_onboarding (onboarding_id);
+
+-- groupbuy-ops/db/migration/2026-12-07-1-mall-onboarding.sql
+-- 商城申请与实际接入配置独立。申请人可补交同一申请，核心登记标识在补交时保持稳定。
+CREATE TABLE ops_mall_application (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    registration_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    applicant_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    callback_url VARCHAR(2048) NOT NULL,
+    contact_name VARCHAR(100) NOT NULL,
+    contact_info VARCHAR(200) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    rejection_reason VARCHAR(500),
+    commission_passed BOOLEAN NOT NULL DEFAULT FALSE,
+    commission_note VARCHAR(500),
+    created_at DATETIME(3) NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_ops_mall_application_registration (registration_id),
+    UNIQUE KEY uk_ops_mall_application_applicant (mall_id, applicant_id),
+    KEY idx_ops_mall_application_status_page (status, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- groupbuy-ops/db/migration/2026-12-07-3-ops-platform-permissions.sql
+INSERT INTO ops_permission (code, parent_code, label, permission_kind, sort_order) VALUES
+    ('workbench', NULL, '工作台', 'DIRECTORY', 75),
+    ('workbench:dashboard', 'workbench', '运营概览', 'MENU', 76),
+    ('onboarding', NULL, '商城接入', 'DIRECTORY', 80),
+    ('onboarding:application', 'onboarding', '入驻申请', 'MENU', 81),
+    ('onboarding:application:list', 'onboarding:application', '查看入驻申请', 'ACTION', 82),
+    ('onboarding:application:review', 'onboarding:application', '审核入驻申请', 'ACTION', 83),
+    ('onboarding:application:commission', 'onboarding:application', '开通商城', 'ACTION', 84),
+    ('campaign', NULL, '活动运营', 'DIRECTORY', 90),
+    ('campaign:activity', 'campaign', '平台大促', 'MENU', 91),
+    ('campaign:list', 'campaign:activity', '查看平台大促', 'ACTION', 92),
+    ('campaign:write', 'campaign:activity', '配置与发布平台大促', 'ACTION', 93),
+    ('campaign:submission', 'campaign', '商品报名审核', 'MENU', 94),
+    ('campaign:review', 'campaign:submission', '审核报名商品', 'ACTION', 95);
+
+UPDATE ops_permission SET parent_code = 'onboarding', label = '已接入商城' WHERE code = 'config:mall';
+
+INSERT INTO ops_role_permission (role_code, permission_code)
+SELECT 'OPERATOR', code FROM ops_permission WHERE code IN
+    ('workbench', 'workbench:dashboard', 'onboarding', 'onboarding:application', 'onboarding:application:list', 'onboarding:application:review',
+     'campaign', 'campaign:activity', 'campaign:list', 'campaign:write', 'campaign:submission', 'campaign:review');
+
+INSERT INTO ops_role_permission (role_code, permission_code) VALUES ('DEVELOPER', 'onboarding');

@@ -11,11 +11,13 @@ import PermissionsView from './views/PermissionsView.vue'
 import MenusView from './views/MenusView.vue'
 import MallConfigView from './views/MallConfigView.vue'
 import DccConfigView from './views/DccConfigView.vue'
-import { ALL_NAVIGATION } from './system-navigation'
+import ApplicationsView from './views/ApplicationsView.vue'
+import { ALL_NAVIGATION, canAccessNavigation } from './system-navigation'
 
 const workbenchViews = {
   users: UsersView, roles: RolesView, permissions: PermissionsView, menus: MenusView,
   'mall-config': MallConfigView, 'dcc-config': DccConfigView,
+  applications: ApplicationsView,
 }
 
 export function createOpsRouter(pinia: Pinia) {
@@ -32,11 +34,11 @@ export function createOpsRouter(pinia: Pinia) {
         children: [
           { path: '', name: 'home', component: AccountView },
           { path: 'account', name: 'account', component: AccountView, meta: { title: '我的账号' } },
-          ...ALL_NAVIGATION.map(({ name, path, label, permission, section }) => ({
-            name,
-            path,
-            component: workbenchViews[name],
-            meta: { title: label, section, permission },
+          ...ALL_NAVIGATION.map(item => ({
+            name: item.name,
+            path: item.path,
+            component: workbenchViews[item.name],
+            meta: { title: item.label, section: item.section },
           })),
         ],
       },
@@ -58,10 +60,11 @@ export function createOpsRouter(pinia: Pinia) {
     if (!session.user) return to.meta.authenticated ? { name: 'login' } : true
 
     if (to.name === 'home' || to.name === 'login') {
-      return { name: ALL_NAVIGATION.find(item => session.hasPermission(item.permission))?.name ?? 'account' }
+      return { name: ALL_NAVIGATION.find(item => canAccessNavigation(item, session.hasPermission))?.name ?? 'account' }
     }
 
-    if (typeof to.meta.permission === 'string' && !session.hasPermission(to.meta.permission)) {
+    const target = ALL_NAVIGATION.find(item => item.name === to.name)
+    if (target && !canAccessNavigation(target, session.hasPermission)) {
       return { name: 'account' }
     }
 
