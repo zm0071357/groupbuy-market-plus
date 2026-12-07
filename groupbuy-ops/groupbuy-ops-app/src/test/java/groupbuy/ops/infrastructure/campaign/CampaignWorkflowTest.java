@@ -67,6 +67,7 @@ class CampaignWorkflowTest {
         var submitted = write(() -> submissions.submit(campaignId, "mall-a", "same", "actor-a", "sku", new BigDecimal("9.90")));
         var replay = write(() -> submissions.submit(campaignId, "mall-a", "same", "actor-a", "sku", new BigDecimal("9.9")));
         assertEquals(submitted.id(), replay.id());
+        assertEquals(1, submissions.pendingCount());
         assertEquals(OpsError.NOT_FOUND, assertThrows(OpsException.class,
                 () -> submissions.detail(submitted.id(), "mall-b", "same")).getError());
     }

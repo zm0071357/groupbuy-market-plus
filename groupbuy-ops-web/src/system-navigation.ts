@@ -1,4 +1,4 @@
-import { ClipboardCheck, ClipboardList, KeyRound, ListTree, Megaphone, Shield, SlidersHorizontal, Store, Users } from 'lucide-vue-next'
+import { ClipboardCheck, ClipboardList, KeyRound, LayoutDashboard, ListTree, Megaphone, Shield, SlidersHorizontal, Store, Users } from 'lucide-vue-next'
 import { CONFIG_PERMISSIONS, USER_PERMISSIONS, WORKFLOW_PERMISSIONS } from './api/ops'
 
 export const SYSTEM_NAVIGATION = [
@@ -17,6 +17,13 @@ export const SYSTEM_NAVIGATION = [
   {
     name: 'menus', path: 'system/menus', label: '菜单管理', icon: ListTree,
     permission: USER_PERMISSIONS.listRoles, menuCode: null,
+  },
+] as const
+
+const WORKBENCH_NAVIGATION = [
+  {
+    name: 'dashboard', path: 'workbench/overview', label: '运营概览', icon: LayoutDashboard,
+    permission: WORKFLOW_PERMISSIONS.applications, alternatePermission: WORKFLOW_PERMISSIONS.reviewSubmissions, menuCode: 'workbench:dashboard',
   },
 ] as const
 
@@ -50,6 +57,7 @@ const CONFIG_NAVIGATION = [
 ] as const
 
 export const NAVIGATION_GROUPS = [
+  { label: '工作台', items: WORKBENCH_NAVIGATION },
   { label: '商城接入', items: ONBOARDING_NAVIGATION },
   { label: '活动运营', items: CAMPAIGN_NAVIGATION },
   { label: '参数配置', items: CONFIG_NAVIGATION },

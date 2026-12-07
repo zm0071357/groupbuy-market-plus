@@ -153,6 +153,11 @@ public class CampaignSubmissionService {
         }
     }
 
+    /** 待审核报名总数。 */
+    public long pendingCount() {
+        return repository.count(PENDING);
+    }
+
     private static CampaignProductPort.Product toProduct(Campaign campaign, CampaignSubmission submission) {
         Campaign.Draft d = campaign.draft();
         return new CampaignProductPort.Product(submission.mallId(), submission.merchantId(), submission.goodsId(),

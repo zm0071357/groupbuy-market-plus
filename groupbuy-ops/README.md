@@ -101,6 +101,7 @@ java -jar groupbuy-ops/groupbuy-ops-app/target/groupbuy-ops.jar
 - `/ops/api/v1/onboarding/applications` 提供入驻申请列表、详情，以及审核、联调记录和开通操作。
 - `/ops/api/v1/campaigns` 提供大促草稿、发布和结束操作。报名结束时间不得晚于活动开始时间。已发布的大促规则固定。
 - `/ops/api/v1/campaign-submissions` 提供商品报名查询和审核。商品通过审核后进入待生效，定时任务到活动时间调用核心发布。提前结束会立即关闭报名，有已审核商品时在待处理商品下架前显示「结束处理中」。已有组队继续按原流程结算和退款。
+- `/ops/api/v1/dashboard` 返回当前运营账号有权限查看的待办计数。
 
 未来商家后端通过 `/internal/merchant/v1` 调用申请提交、补交及进度查询，大促列表、商品提报及结果查询。部署环境通过 `GROUPBUY_OPS_MERCHANT_SERVICE_TOKEN` 设置至少 32 个字符的独立服务凭证，用 Bearer 认证。接口保持内网可达；商家后端先确认登录人的身份及商城和店铺授权，再传 `X-Merchant-Actor-Id`、`X-Merchant-Mall-Id`、`X-Merchant-Shop-Id`。申请接入仅传申请人标识。未配置服务凭证时请求会被拒绝。
 

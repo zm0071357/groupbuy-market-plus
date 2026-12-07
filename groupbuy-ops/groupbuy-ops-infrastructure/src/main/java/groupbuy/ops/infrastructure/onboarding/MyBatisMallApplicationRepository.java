@@ -47,4 +47,9 @@ public class MyBatisMallApplicationRepository implements MallApplicationReposito
     public List<MallApplication> list(Status status, long afterId, int limit) {
         return dao.list(status, afterId, limit);
     }
+
+    @Override
+    public long count(Status status) {
+        return dao.count(status);
+    }
 }

@@ -110,6 +110,8 @@ class OpsApplicationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andReturn().getResponse().getContentAsString();
         long submissionId = mapper.readTree(submitted).path("data").path("id").asLong();
+        mvc.perform(get(BASE + "/dashboard").header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.pendingSubmissions").value(1));
         mvc.perform(post(BASE + "/campaign-submissions/{id}/approve", submissionId).header(HttpHeaders.AUTHORIZATION, admin))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("APPROVED"));
         mvc.perform(get("/internal/merchant/v1/campaign-submissions/{id}", submissionId)

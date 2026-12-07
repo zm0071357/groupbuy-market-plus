@@ -85,6 +85,11 @@ public class MallApplicationService {
         return load(id, false);
     }
 
+    /** 统计指定待办状态，调用方负责校验运营权限。 */
+    public long count(Status status) {
+        return repository.count(status);
+    }
+
     /** 审核通过后进入待开通，商城需完成联调。 */
     public MallApplication approve(long actorId, long id) {
         return change(actorId, id, Status.PENDING_REVIEW, "APPROVE_MALL_APPLICATION",

@@ -206,6 +206,12 @@ public class JdbcCampaignRepository implements CampaignRepository {
                 """, Map.of("time", Timestamp.from(time), "limit", limit), Long.class);
     }
 
+    @Override
+    public long count(CampaignSubmission.Status status) {
+        return Objects.requireNonNull(jdbc.queryForObject("select count(*) from ops_campaign_submission where status=:status",
+                Map.of("status", status.name()), Long.class));
+    }
+
     private void replaceMalls(long id, List<String> malls) {
         jdbc.update("delete from ops_campaign_mall where campaign_id=:id", Map.of("id", id));
         jdbc.batchUpdate("insert into ops_campaign_mall(campaign_id,mall_id) values (:id,:mallId)",
