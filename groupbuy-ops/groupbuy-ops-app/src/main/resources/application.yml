@@ -39,6 +39,8 @@ sa-token:
 groupbuy:
   ops:
     merchant-service-token: ${GROUPBUY_OPS_MERCHANT_SERVICE_TOKEN:}
+    campaign-job-enabled: ${GROUPBUY_OPS_CAMPAIGN_JOB_ENABLED:true}
+    campaign-job-interval-ms: ${GROUPBUY_OPS_CAMPAIGN_JOB_INTERVAL_MS:10000}
     core:
       base-url: ${GROUPBUY_CORE_BASE_URL:}
       admin-token: ${GROUPBUY_CORE_ADMIN_TOKEN:}

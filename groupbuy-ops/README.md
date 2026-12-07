@@ -101,3 +101,9 @@ java -jar groupbuy-ops/groupbuy-ops-app/target/groupbuy-ops.jar
 - `/ops/api/v1/onboarding/applications` 提供入驻申请列表、详情，以及审核、联调记录和开通操作。
 
 未来商家后端可通过内网接口 `/internal/merchant/v1` 提交申请、补交和查询进度。设置至少 32 个字符的 `GROUPBUY_OPS_MERCHANT_SERVICE_TOKEN` 用于 Bearer 认证，并传入已确认的 `X-Merchant-Actor-Id`。
+
+## 平台大促
+
+已有数据库执行[平台大促迁移](db/migration/2026-12-07-2-platform-campaign.sql)。
+
+- `/ops/api/v1/campaigns` 提供大促草稿、发布和结束操作。报名结束时间不得晚于活动开始时间。已发布的大促规则固定。

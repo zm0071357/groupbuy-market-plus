@@ -1,10 +1,17 @@
-import type { ApplicationStatus } from '../../api/ops'
+import type { ApplicationStatus, CampaignStatus } from '../../api/ops'
 
 export const applicationLabels: Record<ApplicationStatus, string> = {
   PENDING_REVIEW: '待审核',
   PENDING_OPEN: '待开通',
   REJECTED: '已驳回',
   OPENED: '已开通',
+}
+
+export const campaignLabels: Record<CampaignStatus, string> = {
+  DRAFT: '草稿',
+  PUBLISHED: '已发布',
+  ENDING: '结束处理中',
+  ENDED: '已结束',
 }
 
 const formatter = new Intl.DateTimeFormat('zh-CN', {

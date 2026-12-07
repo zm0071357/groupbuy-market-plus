@@ -29,6 +29,8 @@ export const WORKFLOW_PERMISSIONS = {
   applications: 'onboarding:application:list',
   reviewApplications: 'onboarding:application:review',
   openMall: 'onboarding:application:commission',
+  campaigns: 'campaign:list',
+  writeCampaigns: 'campaign:write',
 } as const
 
 export type ApplicationStatus = 'PENDING_REVIEW' | 'PENDING_OPEN' | 'REJECTED' | 'OPENED'
@@ -46,6 +48,25 @@ export interface MallApplication {
   commissionNote: string | null
   createdAt: string
   updatedAt: string
+}
+
+export type CampaignStatus = 'DRAFT' | 'PUBLISHED' | 'ENDING' | 'ENDED'
+
+export interface CampaignDraft {
+  name: string
+  mallIds: string[]
+  registrationStart: string
+  registrationEnd: string
+  startTime: string
+  endTime: string
+  targetCount: number
+  validMinutes: number
+  rules: string
+}
+
+export interface Campaign extends CampaignDraft {
+  id: number
+  status: CampaignStatus
 }
 
 export interface MallProfile {
@@ -379,6 +400,24 @@ export const opsApi = {
     return request<{ mallId: string; token: string | null }>(workflowPath('/onboarding/applications', id, 'open'), {
       method: 'POST',
     })
+  },
+
+  listCampaigns(afterId: number, limit: number, signal?: AbortSignal) {
+    return workflowList<Campaign>('/campaigns', afterId, limit, {}, signal)
+  },
+
+  getCampaign(id: number, signal?: AbortSignal) {
+    return request<Campaign>(workflowPath('/campaigns', id), { signal })
+  },
+
+  saveCampaign(draft: CampaignDraft, id?: number) {
+    return request<Campaign>(id === undefined ? '/campaigns' : workflowPath('/campaigns', id), {
+      method: id === undefined ? 'POST' : 'PUT', body: draft,
+    })
+  },
+
+  setCampaignStatus(id: number, action: 'publish' | 'end') {
+    return request<Campaign>(workflowPath('/campaigns', id, action), { method: 'POST' })
   },
 
   async listDcc(signal?: AbortSignal) {

@@ -12,12 +12,13 @@ import MenusView from './views/MenusView.vue'
 import MallConfigView from './views/MallConfigView.vue'
 import DccConfigView from './views/DccConfigView.vue'
 import ApplicationsView from './views/ApplicationsView.vue'
+import CampaignsView from './views/CampaignsView.vue'
 import { ALL_NAVIGATION, canAccessNavigation } from './system-navigation'
 
 const workbenchViews = {
   users: UsersView, roles: RolesView, permissions: PermissionsView, menus: MenusView,
   'mall-config': MallConfigView, 'dcc-config': DccConfigView,
-  applications: ApplicationsView,
+  applications: ApplicationsView, campaigns: CampaignsView,
 }
 
 export function createOpsRouter(pinia: Pinia) {
