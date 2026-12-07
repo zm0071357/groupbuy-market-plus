@@ -46,6 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.sql.init.schema-locations=classpath:db/migration/2026-12-04-1-ops-system.sql,"
                 + "classpath:db/migration/2026-12-04-2-ops-parameter-config.sql,"
                 + "classpath:db/migration/2026-12-07-1-mall-onboarding.sql,"
+                + "classpath:db/migration/2026-12-07-2-platform-campaign.sql,"
                 + "classpath:db/migration/2026-12-07-3-ops-platform-permissions.sql",
         "groupbuy.ops.merchant-service-token=campaign-test-service-only-token-at-least-32-bytes",
         "groupbuy.ops.bootstrap.username=test-admin",
@@ -71,9 +72,31 @@ class OpsApplicationTest {
 
     @Test
     void rejectsUnauthenticatedMerchantServiceRequests() throws Exception {
-        mvc.perform(get("/internal/merchant/v1/onboarding/applications/1"))
+        mvc.perform(get("/internal/merchant/v1/campaigns"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("E1002"));
+    }
+
+    @Test
+    void publishedCampaignCannotBeEdited() throws Exception {
+        String admin = login("test-admin", "local-admin-test-password");
+        when(core.listMalls("", 100)).thenReturn(List.of(
+                new CoreConfigurationPort.Mall("mall-a", "商城 A", true, "https://a.example/callback"),
+                new CoreConfigurationPort.Mall("mall-b", "商城 B", true, "https://b.example/callback")));
+        java.time.Instant now = java.time.Instant.now();
+        String body = mapper.writeValueAsString(Map.of("name", "双十一拼团节", "mallIds", List.of("mall-a", "mall-b"),
+                "registrationStart", now.minusSeconds(60).toString(), "registrationEnd", now.plusSeconds(120).toString(),
+                "startTime", now.plusSeconds(180).toString(), "endTime", now.plusSeconds(3600).toString(),
+                "targetCount", 3, "validMinutes", 30, "rules", "每人限参一次"));
+        String created = mvc.perform(post(BASE + "/campaigns").header(HttpHeaders.AUTHORIZATION, admin)
+                        .contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("DRAFT"))
+                .andReturn().getResponse().getContentAsString();
+        long campaignId = mapper.readTree(created).path("data").path("id").asLong();
+        mvc.perform(post(BASE + "/campaigns/{id}/publish", campaignId).header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PUBLISHED"));
+        mvc.perform(put(BASE + "/campaigns/{id}", campaignId).header(HttpHeaders.AUTHORIZATION, admin)
+                        .contentType(APPLICATION_JSON).content(body)).andExpect(status().isConflict());
     }
 
     @Test

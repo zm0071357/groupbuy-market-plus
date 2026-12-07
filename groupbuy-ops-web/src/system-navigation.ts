@@ -1,4 +1,4 @@
-import { ClipboardList, KeyRound, ListTree, Shield, SlidersHorizontal, Store, Users } from 'lucide-vue-next'
+import { ClipboardList, KeyRound, ListTree, Megaphone, Shield, SlidersHorizontal, Store, Users } from 'lucide-vue-next'
 import { CONFIG_PERMISSIONS, USER_PERMISSIONS, WORKFLOW_PERMISSIONS } from './api/ops'
 
 export const SYSTEM_NAVIGATION = [
@@ -31,6 +31,13 @@ const ONBOARDING_NAVIGATION = [
   },
 ] as const
 
+const CAMPAIGN_NAVIGATION = [
+  {
+    name: 'campaigns', path: 'operations/campaigns', label: '平台大促', icon: Megaphone,
+    permission: WORKFLOW_PERMISSIONS.campaigns, menuCode: 'campaign:activity',
+  },
+] as const
+
 const CONFIG_NAVIGATION = [
   {
     name: 'dcc-config', path: 'config/dcc', label: '全局 DCC', icon: SlidersHorizontal,
@@ -40,6 +47,7 @@ const CONFIG_NAVIGATION = [
 
 export const NAVIGATION_GROUPS = [
   { label: '商城接入', items: ONBOARDING_NAVIGATION },
+  { label: '活动运营', items: CAMPAIGN_NAVIGATION },
   { label: '参数配置', items: CONFIG_NAVIGATION },
   { label: '系统管理', items: SYSTEM_NAVIGATION },
 ] as const
