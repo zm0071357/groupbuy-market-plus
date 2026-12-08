@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.IOpsSystemDao">
+
+    <resultMap id="opsUser" type="groupbuy.ops.infrastructure.dao.po.OpsUserPO">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="username" javaType="string"/>
+            <arg column="display_name" javaType="string"/>
+            <arg column="password_hash" javaType="string"/>
+            <arg column="enabled" javaType="_boolean"/>
+            <arg column="auth_version" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="opsUserRole" type="groupbuy.ops.infrastructure.dao.po.OpsUserRolePO">
+        <constructor>
+            <idArg column="user_id" javaType="_long"/>
+            <idArg column="role_code" javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="opsPermission" type="groupbuy.ops.infrastructure.dao.po.OpsPermissionPO">
+        <constructor>
+            <idArg column="code" javaType="string"/>
+            <arg column="parent_code" javaType="string"/>
+            <arg column="label" javaType="string"/>
+            <arg column="permission_kind" javaType="string"/>
+            <arg column="sort_order" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="opsAudit" type="groupbuy.ops.infrastructure.dao.po.OpsAuditPO">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="actor_id" javaType="_long"/>
+            <arg column="action" javaType="string"/>
+            <arg column="target" javaType="string"/>
+            <arg column="outcome" javaType="string"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="userColumns">
+        id, username, display_name, password_hash, enabled, auth_version
+    </sql>
+
+    <sql id="permissionColumns">
+        p.code, p.parent_code, p.label, p.permission_kind, p.sort_order
+    </sql>
+
+    <!-- 事务中锁定同一管理角色行，使多实例的管理写入串行化。 -->
+    <select id="lockAdministration" resultType="string">
+        SELECT code FROM ops_role WHERE code = #{roleCode} FOR UPDATE
+    </select>
+
+    <select id="countEnabledUsersByRole" resultType="long">
+        SELECT COUNT(*)
+        FROM ops_user_role r
+        JOIN ops_user u ON u.id = r.user_id
+        WHERE r.role_code = #{roleCode} AND u.enabled = TRUE
+    </select>
+
+    <select id="findUser" resultMap="opsUser">
+        SELECT <include refid="userColumns"/> FROM ops_user WHERE id = #{userId}
+    </select>
+
+    <select id="findUserByUsername" resultMap="opsUser">
+        SELECT <include refid="userColumns"/> FROM ops_user WHERE username = #{username}
+    </select>
+
+    <select id="listUsers" resultMap="opsUser">
+        SELECT <include refid="userColumns"/>
+        FROM ops_user
+        WHERE id &gt; #{afterId}
+        ORDER BY id
+        LIMIT #{limit}
+    </select>
+
+    <select id="findRoles" resultMap="opsUserRole">
+        SELECT user_id, role_code FROM ops_user_role
+        <choose>
+            <when test="userIds != null and !userIds.isEmpty()">
+                WHERE user_id IN
+                <foreach collection="userIds" item="id" open="(" separator="," close=")">
+                    #{id}
+                </foreach>
+            </when>
+            <otherwise>WHERE 1 = 0</otherwise>
+        </choose>
+        ORDER BY user_id, role_code
+    </select>
+
+    <insert id="insertUser" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO ops_user (username, display_name, password_hash)
+        VALUES (#{username}, #{displayName}, #{passwordHash})
+    </insert>
+
+    <!-- 账号状态和版本必须在同一条更新语句中提交。 -->
+    <update id="updateEnabled">
+        UPDATE ops_user
+        SET enabled = #{enabled}, auth_version = #{authVersion}, updated_at = CURRENT_TIMESTAMP(3)
+        WHERE id = #{userId} AND auth_version = #{expectedAuthVersion}
+    </update>
+
+    <!-- 密码摘要和版本必须在同一条更新语句中提交。 -->
+    <update id="updatePassword">
+        UPDATE ops_user
+        SET password_hash = #{passwordHash}, auth_version = #{authVersion}, updated_at = CURRENT_TIMESTAMP(3)
+        WHERE id = #{userId} AND auth_version = #{expectedAuthVersion}
+    </update>
+
+    <delete id="deleteRoles">
+        DELETE FROM ops_user_role WHERE user_id = #{userId}
+    </delete>
+
+    <insert id="insertRoles">
+        INSERT INTO ops_user_role (user_id, role_code) VALUES
+        <foreach collection="roleCodes" item="roleCode" separator=",">
+            (#{userId}, #{roleCode})
+        </foreach>
+    </insert>
+
+    <!-- 角色关系变更记录更新时间，保持当前会话版本。 -->
+    <update id="touchRoleChange">
+        UPDATE ops_user SET updated_at = CURRENT_TIMESTAMP(3)
+        WHERE id = #{userId}
+    </update>
+
+    <select id="permissionCatalog" resultMap="opsPermission">
+        SELECT <include refid="permissionColumns"/>
+        FROM ops_permission p
+        ORDER BY p.sort_order, p.code
+    </select>
+
+    <select id="permissionsForRoles" resultMap="opsPermission">
+        SELECT <include refid="permissionColumns"/>
+        FROM ops_permission p
+        <choose>
+            <when test="roleCodes != null and !roleCodes.isEmpty()">
+                WHERE EXISTS (
+                    SELECT 1 FROM ops_role_permission rp
+                    WHERE rp.permission_code = p.code AND rp.role_code IN
+                    <foreach collection="roleCodes" item="roleCode" open="(" separator="," close=")">
+                        #{roleCode}
+                    </foreach>
+                )
+            </when>
+            <otherwise>WHERE 1 = 0</otherwise>
+        </choose>
+        ORDER BY p.sort_order, p.code
+    </select>
+
+    <insert id="appendAudit">
+        INSERT INTO ops_audit_log (actor_id, action, target, outcome)
+        VALUES (#{actorId}, #{action}, #{target}, #{outcome})
+    </insert>
+
+    <select id="listAudits" resultMap="opsAudit">
+        SELECT id, actor_id, action, target, outcome, created_at
+        FROM ops_audit_log
+        WHERE id &gt; #{afterId}
+        ORDER BY id
+        LIMIT #{limit}
+    </select>
+</mapper>

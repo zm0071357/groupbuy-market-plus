@@ -9,7 +9,15 @@
 
     <artifactId>groupbuy-ops-infrastructure</artifactId>
 
+    <properties>
+        <satoken.version>1.46.0</satoken.version>
+    </properties>
+
     <dependencies>
+        <dependency>
+            <groupId>jakarta.annotation</groupId>
+            <artifactId>jakarta.annotation-api</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.mybatis.spring.boot</groupId>
             <artifactId>mybatis-spring-boot-starter</artifactId>
@@ -20,15 +28,61 @@
             <artifactId>lombok</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-spring-boot3-starter</artifactId>
+            <version>${satoken.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-redis-template</artifactId>
+            <version>${satoken.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- 系统模块 -->
         <dependency>
             <groupId>top.xiaoming-programming</groupId>
             <artifactId>groupbuy-ops-domain</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
         <finalName>groupbuy-ops-infrastructure</finalName>
+        <testResources>
+            <testResource>
+                <directory>${project.basedir}/../db</directory>
+                <targetPath>db</targetPath>
+            </testResource>
+            <testResource>
+                <directory>${project.basedir}/../groupbuy-ops-app/src/main/resources</directory>
+                <includes>
+                    <include>mybatis/mapper/ops_system_mapper.xml</include>
+                </includes>
+            </testResource>
+        </testResources>
     </build>
 
 </project>

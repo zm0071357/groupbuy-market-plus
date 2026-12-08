@@ -1,8 +1,48 @@
 server:
   port: ${GROUPBUY_OPS_PORT:8092}
+  error:
+    include-message: never
+    include-stacktrace: never
 
 spring:
   application:
     name: groupbuy-ops
-  autoconfigure:
-    exclude: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+  datasource:
+    url: ${GROUPBUY_OPS_DB_URL}
+    username: ${GROUPBUY_OPS_DB_USERNAME}
+    password: ${GROUPBUY_OPS_DB_PASSWORD}
+  data:
+    redis:
+      host: ${GROUPBUY_OPS_REDIS_HOST:localhost}
+      port: ${GROUPBUY_OPS_REDIS_PORT:6379}
+      database: ${GROUPBUY_OPS_REDIS_DATABASE:0}
+      username: ${GROUPBUY_OPS_REDIS_USERNAME:}
+      password: ${GROUPBUY_OPS_REDIS_PASSWORD:}
+      ssl:
+        enabled: ${GROUPBUY_OPS_REDIS_SSL:false}
+      timeout: 3s
+  sql:
+    init:
+      mode: never
+
+mybatis:
+  mapper-locations: classpath*:mybatis/mapper/*.xml
+
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: 28800
+  active-timeout: 1800
+  is-read-header: true
+  is-read-cookie: false
+  is-read-body: false
+  is-write-header: false
+  is-concurrent: true
+  is-share: false
+  is-log: false
+
+groupbuy:
+  ops:
+    bootstrap:
+      username: ${GROUPBUY_OPS_BOOTSTRAP_USERNAME:}
+      password: ${GROUPBUY_OPS_BOOTSTRAP_PASSWORD:}

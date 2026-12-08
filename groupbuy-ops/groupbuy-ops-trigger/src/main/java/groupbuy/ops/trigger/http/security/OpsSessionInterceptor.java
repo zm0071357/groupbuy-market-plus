@@ -1,0 +1,44 @@
+package groupbuy.ops.trigger.http.security;
+
+import groupbuy.ops.cases.system.IOpsSystemCase;
+import groupbuy.ops.domain.system.model.valobj.SessionIdentity;
+import groupbuy.ops.types.OpsError;
+import groupbuy.ops.types.OpsException;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerInterceptor;
+
+/** 参数绑定前委托系统用例校验会话，入口后续读取同一个请求内的操作员身份。 */
+@Component
+public final class OpsSessionInterceptor implements HandlerInterceptor {
+    private static final String IDENTITY_ATTRIBUTE = OpsSessionInterceptor.class.getName() + ".identity";
+
+    @Resource
+    private IOpsSystemCase system;
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        if (handler instanceof HandlerMethod) {
+            String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+            SessionIdentity identity = system.current(BearerAuthorization.token(authorization));
+            request.setAttribute(IDENTITY_ATTRIBUTE, identity);
+        }
+        return true;
+    }
+
+    /** 读取本次请求在参数绑定前校验通过的操作员身份。 */
+    public static SessionIdentity requireIdentity() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes != null
+                && attributes.getAttribute(IDENTITY_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST) instanceof SessionIdentity identity) {
+            return identity;
+        }
+        throw new OpsException(OpsError.UNAUTHENTICATED);
+    }
+}

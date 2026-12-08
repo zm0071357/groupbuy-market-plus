@@ -1,0 +1,199 @@
+package groupbuy.ops;
+
+import cn.dev33.satoken.dao.SaTokenDao;
+import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** 从已有运营前端的 HTTP 契约验证系统管理及会话行为。 */
+@AutoConfigureMockMvc
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:ops-system;MODE=MySQL;DB_CLOSE_DELAY=-1",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.sql.init.mode=always",
+        "spring.sql.init.schema-locations=classpath:db/migration/2026-12-04-1-ops-system.sql,"
+                + "classpath:db/migration/2026-12-04-2-ops-parameter-config.sql,"
+                + "classpath:db/migration/2026-12-07-3-ops-platform-permissions.sql",
+        "groupbuy.ops.bootstrap.username=system-test-admin",
+        "groupbuy.ops.bootstrap.password=admin-test-only-pass"
+})
+@Import(SystemHttpIntegrationTest.InMemorySessions.class)
+class SystemHttpIntegrationTest {
+
+    private static final String BASE = "/ops/api/v1";
+    private static final String STAFF_PASSWORD = "staff-test-only-pass";
+
+    @Autowired private MockMvc mvc;
+    @Autowired private ObjectMapper mapper;
+    @Autowired private JdbcTemplate jdbc;
+
+    @Test
+    void systemLoginReturnsFrontendContractAndOnlyAvailablePermissions() throws Exception {
+        String session = admin();
+        JsonNode user = body(mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"))
+                .andExpect(jsonPath("$.data.username").value("system-test-admin"))
+                .andExpect(jsonPath("$.data.roles[0]").value("SUPER_ADMIN"))
+                .andExpect(jsonPath("$.data.menus").isArray())
+                .andReturn().getResponse().getContentAsByteArray()).path("data");
+        assertThat(user.path("permissionCodes")).isNotEmpty();
+        user.path("permissionCodes").forEach(code -> assertThat(code.asText()).startsWith("system"));
+        mvc.perform(get(BASE + "/system/roles").header(HttpHeaders.AUTHORIZATION, session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(3));
+        mvc.perform(get(BASE + "/system/permissions").header(HttpHeaders.AUTHORIZATION, session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isArray());
+        mvc.perform(post(BASE + "/auth/logout").header(HttpHeaders.AUTHORIZATION, session))
+                .andExpect(status().isOk());
+        unauthorized(session);
+    }
+
+    @Test
+    void roleChangeAppliesOnNextRequestWithoutReplacingSession() throws Exception {
+        String admin = admin();
+        long id = create(admin, "role-test-user", "OPERATOR");
+        String session = login("role-test-user", STAFF_PASSWORD);
+        mvc.perform(get(BASE + "/system/users").header(HttpHeaders.AUTHORIZATION, session))
+                .andExpect(status().isForbidden());
+        change(admin, id, "roles", "{\"roles\":[\"SUPER_ADMIN\"]}");
+        mvc.perform(get(BASE + "/system/users").header(HttpHeaders.AUTHORIZATION, session))
+                .andExpect(status().isOk());
+        change(admin, id, "roles", "{\"roles\":[\"OPERATOR\"]}");
+        mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.roles[0]").value("OPERATOR"));
+        mvc.perform(get(BASE + "/system/users").header(HttpHeaders.AUTHORIZATION, session))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void disableAndResetInvalidateUnusedOldSessions() throws Exception {
+        String admin = admin();
+        long id = create(admin, "session-test-user", "OPERATOR");
+        String first = login("session-test-user", STAFF_PASSWORD);
+        String second = login("session-test-user", STAFF_PASSWORD);
+        assertThat(first).isNotEqualTo(second);
+        change(admin, id, "enabled", "{\"enabled\":false}");
+        unauthorized(first);
+        change(admin, id, "enabled", "{\"enabled\":true}");
+        unauthorized(second);
+        first = login("session-test-user", STAFF_PASSWORD);
+        second = login("session-test-user", STAFF_PASSWORD);
+        change(admin, id, "password", "{\"password\":\"staff-reset-test-pass\"}");
+        unauthorized(first);
+        unauthorized(second);
+        login("session-test-user", "staff-reset-test-pass");
+    }
+
+    @Test
+    void protectedRequestRejectsStaleSessionBeforeValidatingItsBody() throws Exception {
+        String admin = admin();
+        long id = create(admin, "validation-order-user", "OPERATOR");
+        String disabled = login("validation-order-user", STAFF_PASSWORD);
+        change(admin, id, "enabled", "{\"enabled\":false}");
+        mvc.perform(put(BASE + "/system/users/{id}/enabled", id).header(HttpHeaders.AUTHORIZATION, disabled)
+                        .contentType(APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E1002"));
+        change(admin, id, "enabled", "{\"enabled\":true}");
+        String reset = login("validation-order-user", STAFF_PASSWORD);
+        change(admin, id, "password", "{\"password\":\"reset-validation-pass\"}");
+        mvc.perform(put(BASE + "/system/users/{id}/roles", id).header(HttpHeaders.AUTHORIZATION, reset)
+                        .contentType(APPLICATION_JSON).content("{invalid"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E1002"));
+        mvc.perform(put(BASE + "/system/users/{id}/enabled", id).header(HttpHeaders.AUTHORIZATION, admin)
+                        .contentType(APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E1001"));
+    }
+
+    @Test
+    void systemAdministratorCanReadHistoricalAuditEntriesThroughMapper() throws Exception {
+        String session = admin();
+        mvc.perform(get(BASE + "/system/audit-logs").header(HttpHeaders.AUTHORIZATION, session))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].action").value("BOOTSTRAP_ADMIN"))
+                .andExpect(jsonPath("$.data[0].createdAt").isString());
+    }
+
+    @Test
+    void failedAuditRollsBackPasswordAndSessionVersionTogether() throws Exception {
+        String admin = admin();
+        long id = create(admin, "transaction-test-user", "OPERATOR");
+        String staff = login("transaction-test-user", STAFF_PASSWORD);
+        // 只在本测试的 H2 库注入审计写入失败，验证 Case 事务覆盖整条写入。
+        jdbc.execute("ALTER TABLE ops_audit_log ADD CONSTRAINT reject_test_reset CHECK (action <> 'RESET_PASSWORD')");
+        try {
+            mvc.perform(put(BASE + "/system/users/{id}/password", id).header(HttpHeaders.AUTHORIZATION, admin)
+                            .contentType(APPLICATION_JSON).content("{\"password\":\"rejected-test-pass\"}"))
+                    .andExpect(status().isInternalServerError());
+        } finally {
+            jdbc.execute("ALTER TABLE ops_audit_log DROP CONSTRAINT reject_test_reset");
+        }
+        mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, staff))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.username").value("transaction-test-user"));
+        login("transaction-test-user", STAFF_PASSWORD);
+    }
+
+    private String admin() throws Exception {
+        return login("system-test-admin", "admin-test-only-pass");
+    }
+
+    private String login(String username, String password) throws Exception {
+        byte[] response = mvc.perform(post(BASE + "/auth/login").contentType(APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of("username", username, "password", password))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.token").isNotEmpty())
+                .andReturn().getResponse().getContentAsByteArray();
+        return "Bearer " + body(response).at("/data/token").asText();
+    }
+
+    private long create(String admin, String username, String role) throws Exception {
+        byte[] response = mvc.perform(post(BASE + "/system/users").header(HttpHeaders.AUTHORIZATION, admin)
+                        .contentType(APPLICATION_JSON).content(mapper.writeValueAsBytes(Map.of(
+                                "username", username, "displayName", username, "password", STAFF_PASSWORD,
+                                "roles", new String[]{role}))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        return body(response).at("/data/id").asLong();
+    }
+
+    private void change(String admin, long userId, String field, String payload) throws Exception {
+        mvc.perform(put(BASE + "/system/users/{id}/{field}", userId, field)
+                        .header(HttpHeaders.AUTHORIZATION, admin).contentType(APPLICATION_JSON).content(payload))
+                .andExpect(status().isOk());
+    }
+
+    private void unauthorized(String session) throws Exception {
+        mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, session))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E1002"));
+    }
+
+    private JsonNode body(byte[] response) throws Exception {
+        return mapper.readTree(response);
+    }
+    @TestConfiguration
+    static class InMemorySessions {
+        @Bean
+        @Primary
+        SaTokenDao testSessionStore() {
+            return new SaTokenDaoDefaultImpl();
+        }
+    }
+
+}
