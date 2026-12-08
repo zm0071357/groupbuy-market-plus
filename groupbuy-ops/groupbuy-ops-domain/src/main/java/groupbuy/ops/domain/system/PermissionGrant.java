@@ -1,5 +1,0 @@
-package groupbuy.ops.domain.system;
-
-/** 一个可授权的目录、菜单或操作。顶级节点的 parentCode 为空。 */
-public record PermissionGrant(String code, String parentCode, String label, PermissionKind kind, int sortOrder) {
-}
