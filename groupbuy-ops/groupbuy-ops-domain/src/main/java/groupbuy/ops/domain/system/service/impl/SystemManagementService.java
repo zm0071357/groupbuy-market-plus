@@ -1,0 +1,280 @@
+package groupbuy.ops.domain.system.service.impl;
+
+import groupbuy.ops.domain.system.service.ISystemManagementService;
+
+import groupbuy.ops.domain.system.model.valobj.AuditEntry;
+import groupbuy.ops.domain.system.model.entity.OpsUserEntity;
+import groupbuy.ops.domain.system.model.valobj.PermissionGrant;
+import groupbuy.ops.domain.system.model.valobj.RoleCode;
+import groupbuy.ops.domain.system.model.valobj.SessionIdentity;
+import groupbuy.ops.domain.system.model.valobj.UserSummary;
+import groupbuy.ops.domain.system.adapter.port.PasswordHasher;
+import groupbuy.ops.domain.system.adapter.repository.ISystemRepository;
+import groupbuy.ops.types.OpsError;
+import groupbuy.ops.types.OpsException;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.Resource;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/** 运营账号领域规则，使用统一的管理锁保护最后一个超级管理员。 */
+@Service
+public class SystemManagementService implements ISystemManagementService {
+    private static final Pattern USERNAME = Pattern.compile("[a-z0-9][a-z0-9._-]{2,63}");
+    private static final int MAX_LIMIT = 100;
+    private static final String SUCCESS = "SUCCESS";
+
+    @Resource
+    private ISystemRepository repository;
+
+    @Resource
+    private PasswordHasher passwordHasher;
+
+    private String unknownUserHash;
+
+    /** 注入完成后准备未知账号的认证摘要。 */
+    @PostConstruct
+    void initializeUnknownUserHash() {
+        unknownUserHash = passwordHasher.encode(UUID.randomUUID().toString());
+    }
+
+    /** 校验本地账号，记录失败的认证并返回权限和会话版本。 */
+    @Override
+    public SessionIdentity login(String username, String password) {
+        String normalized = normalizedUsername(username);
+        if (!USERNAME.matcher(normalized).matches() || !isStorablePassword(password)) {
+            repository.appendAudit(0L, "LOGIN", "unknown", "FAILED");
+            throw authenticationFailed();
+        }
+        OpsUserEntity user = repository.findUserByUsername(normalized).orElse(null);
+        // 未知账号仍执行一次摘要比较，缩小可观测的认证时差。
+        boolean matches = passwordHasher.matches(password, user == null ? unknownUserHash : user.passwordHash());
+        if (user == null || !user.enabled() || !matches) {
+            repository.appendAudit(user == null ? 0L : user.id(), "LOGIN", normalized, "FAILED");
+            throw authenticationFailed();
+        }
+        return identity(user);
+    }
+
+    /** 会话签发成功后记录登录审计。 */
+    @Override
+    public void recordLoginSuccess(SessionIdentity identity) {
+        repository.appendAudit(identity.id(), "LOGIN", identity.username(), SUCCESS);
+    }
+
+    /** 验证账号和会话版本后，查询该用户当前的角色和权限。 */
+    @Override
+    public SessionIdentity session(long userId, long authVersion) {
+        OpsUserEntity user = requireSessionUser(userId, authVersion);
+        return identity(user);
+    }
+
+    /** 记录操作员主动退出。 */
+    @Override
+    public void logout(long actorId) {
+        repository.appendAudit(actorId, "LOGOUT", Long.toString(actorId), SUCCESS);
+    }
+
+    /** 以操作员 ID 为游标查询账号，每次最多返回 100 条。 */
+    @Override
+    public List<UserSummary> listUsers(long afterId, int limit) {
+        validatePage(afterId, limit);
+        return repository.listUsers(afterId, limit).stream().map(this::summary).toList();
+    }
+
+    /** 创建本地账号并分配预置角色，存储单向密码摘要。 */
+    @Override
+    public UserSummary createUser(SessionIdentity actor, String username, String displayName, String password, Set<RoleCode> roles) {
+        String name = requireUsername(username);
+        String label = requireDisplayName(displayName);
+        validatePassword(password);
+        Set<RoleCode> assignedRoles = validRoles(roles);
+        String hash = passwordHasher.encode(password);
+
+        repository.lockAdministration();
+        requirePermission(actor, "system:user:create", "system:user:assign-role");
+        if (repository.findUserByUsername(name).isPresent()) {
+            throw new OpsException(OpsError.CONFLICT, "登录名已存在");
+        }
+        long id = repository.insertUser(name, label, hash);
+        repository.replaceRoles(id, assignedRoles);
+        repository.appendAudit(actor.id(), "CREATE_USER", Long.toString(id), SUCCESS);
+        return summary(requireUser(id));
+    }
+
+    /** 启用或停用账号，始终保留至少一个可登录的超级管理员。 */
+    @Override
+    public void setEnabled(SessionIdentity actor, long userId, boolean enabled) {
+        repository.lockAdministration();
+        requirePermission(actor, "system:user:enable");
+        OpsUserEntity target = requireUser(userId);
+        OpsUserEntity updated = target.withEnabled(enabled);
+        if (updated == target) {
+            return;
+        }
+        if (!enabled) {
+            preserveLastAdministrator(target);
+        }
+        repository.updateEnabled(updated, target.authVersion());
+        repository.appendAudit(actor.id(), enabled ? "ENABLE_USER" : "DISABLE_USER", Long.toString(userId), SUCCESS);
+    }
+
+    /** 替换已有角色，后续请求按新授权判断。 */
+    @Override
+    public void assignRoles(SessionIdentity actor, long userId, Set<RoleCode> roles) {
+        Set<RoleCode> assignedRoles = validRoles(roles);
+        repository.lockAdministration();
+        requirePermission(actor, "system:user:assign-role");
+        OpsUserEntity target = requireUser(userId);
+        if (target.roles().equals(assignedRoles)) {
+            return;
+        }
+        if (!assignedRoles.contains(RoleCode.SUPER_ADMIN)) {
+            preserveLastAdministrator(target);
+        }
+        repository.replaceRoles(userId, assignedRoles);
+        repository.appendAudit(actor.id(), "ASSIGN_ROLES", Long.toString(userId), SUCCESS);
+    }
+
+    /** 管理员重置账号密码并使既有会话失效。 */
+    @Override
+    public void resetPassword(SessionIdentity actor, long userId, String password) {
+        validatePassword(password);
+        String hash = passwordHasher.encode(password);
+        repository.lockAdministration();
+        requirePermission(actor, "system:user:reset-password");
+        OpsUserEntity target = requireUser(userId);
+        repository.updatePassword(target.withPasswordHash(hash), target.authVersion());
+        repository.appendAudit(actor.id(), "RESET_PASSWORD", Long.toString(userId), SUCCESS);
+    }
+
+    /** 首次初始化时使用部署侧显式提供的账号创建超级管理员。 */
+    @Override
+    public void bootstrap(String username, String password) {
+        if ((username == null || username.isBlank()) && (password == null || password.isBlank())) {
+            return;
+        }
+        repository.lockAdministration();
+        if (repository.countEnabledSuperAdmins() > 0) {
+            return;
+        }
+        String name = requireUsername(username);
+        validatePassword(password);
+        if (repository.findUserByUsername(name).isPresent()) {
+            throw new OpsException(OpsError.CONFLICT, "初始化账号已存在，请核对账号状态");
+        }
+        long id = repository.insertUser(name, "超级管理员", passwordHasher.encode(password));
+        repository.replaceRoles(id, Set.of(RoleCode.SUPER_ADMIN));
+        repository.appendAudit(0L, "BOOTSTRAP_ADMIN", Long.toString(id), SUCCESS);
+    }
+
+    /** 查询系统预置角色。 */
+    @Override
+    public List<RoleCode> listRoles() {
+        return List.of(RoleCode.values());
+    }
+
+    /** 查询角色管理入口可展示的权限目录。 */
+    @Override
+    public List<PermissionGrant> listPermissions(SessionIdentity actor) {
+        return requirePermission(actor, "system:role:list").permissions();
+    }
+
+    /** 以审计 ID 为游标查询登录及管理记录。 */
+    @Override
+    public List<AuditEntry> listAudits(long afterId, int limit) {
+        validatePage(afterId, limit);
+        return repository.listAudits(afterId, limit);
+    }
+
+    private void preserveLastAdministrator(OpsUserEntity target) {
+        if (target.enabled() && target.roles().contains(RoleCode.SUPER_ADMIN)
+                && repository.countEnabledSuperAdmins() <= 1) {
+            throw new OpsException(OpsError.CONFLICT, "至少保留一个启用的超级管理员");
+        }
+    }
+
+    private SessionIdentity requirePermission(SessionIdentity actor, String... codes) {
+        SessionIdentity current = identity(requireSessionUser(actor.id(), actor.authVersion()));
+        for (String code : codes) {
+            current.requirePermission(code);
+        }
+        return current;
+    }
+
+    private OpsUserEntity requireSessionUser(long userId, long authVersion) {
+        return repository.findUser(userId).filter(user -> user.acceptsSession(authVersion))
+                .orElseThrow(this::authenticationFailed);
+    }
+
+    private OpsUserEntity requireUser(long userId) {
+        return repository.findUser(userId).orElseThrow(() -> new OpsException(OpsError.NOT_FOUND));
+    }
+
+    private SessionIdentity identity(OpsUserEntity user) {
+        // 超管拥有全量权限。仓储只负责返回权限目录和普通角色的显式绑定。
+        List<PermissionGrant> permissions = user.roles().contains(RoleCode.SUPER_ADMIN)
+                ? repository.permissionCatalog() : repository.permissionsForRoles(user.roles());
+        return new SessionIdentity(user.id(), user.username(), user.displayName(), user.authVersion(),
+                user.roles(), permissions);
+    }
+
+    private UserSummary summary(OpsUserEntity user) {
+        return new UserSummary(user.id(), user.username(), user.displayName(), user.enabled(), user.roles());
+    }
+
+    private String normalizedUsername(String username) {
+        return username == null ? "" : username.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private String requireUsername(String username) {
+        String name = normalizedUsername(username);
+        if (!USERNAME.matcher(name).matches()) {
+            throw new OpsException(OpsError.INVALID_PARAMETER, "登录名须为 3 至 64 位小写字母、数字、点、短横线或下划线");
+        }
+        return name;
+    }
+
+    private String requireDisplayName(String displayName) {
+        if (displayName == null || displayName.isBlank() || displayName.strip().length() > 64
+                || displayName.codePoints().anyMatch(Character::isISOControl)) {
+            throw new OpsException(OpsError.INVALID_PARAMETER, "显示名称须为 1 至 64 个字符");
+        }
+        return displayName.strip();
+    }
+
+    private boolean isStorablePassword(String password) {
+        return password != null && password.length() <= 72
+                && password.getBytes(StandardCharsets.UTF_8).length <= 72
+                && !password.isBlank() && password.codePoints().noneMatch(Character::isISOControl);
+    }
+
+    private void validatePassword(String password) {
+        if (!isStorablePassword(password) || password.codePointCount(0, password.length()) < 6) {
+            throw new OpsException(OpsError.INVALID_PARAMETER, "密码至少 6 个字符，UTF-8 编码不超过 72 字节");
+        }
+    }
+
+    private Set<RoleCode> validRoles(Set<RoleCode> roles) {
+        if (roles == null || roles.isEmpty() || roles.stream().anyMatch(java.util.Objects::isNull)) {
+            throw new OpsException(OpsError.INVALID_PARAMETER, "请至少选择一个角色");
+        }
+        return Set.copyOf(roles);
+    }
+
+    private void validatePage(long afterId, int limit) {
+        if (afterId < 0 || limit < 1 || limit > MAX_LIMIT) {
+            throw new OpsException(OpsError.INVALID_PARAMETER);
+        }
+    }
+
+    private OpsException authenticationFailed() {
+        return new OpsException(OpsError.UNAUTHENTICATED);
+    }
+}
