@@ -1,53 +1,8 @@
 server:
   port: ${GROUPBUY_OPS_PORT:8092}
-  error:
-    include-message: never
-    include-stacktrace: never
 
 spring:
   application:
     name: groupbuy-ops
-  datasource:
-    url: ${GROUPBUY_OPS_DB_URL}
-    username: ${GROUPBUY_OPS_DB_USERNAME}
-    password: ${GROUPBUY_OPS_DB_PASSWORD}
-  redis:
-    host: ${GROUPBUY_OPS_REDIS_HOST}
-    port: ${GROUPBUY_OPS_REDIS_PORT:6379}
-    database: ${GROUPBUY_OPS_REDIS_DATABASE:0}
-    username: ${GROUPBUY_OPS_REDIS_USERNAME:}
-    password: ${GROUPBUY_OPS_REDIS_PASSWORD:}
-    ssl: ${GROUPBUY_OPS_REDIS_SSL:false}
-    timeout: 3s
-  sql:
-    init:
-      mode: never
-
-sa-token:
-  token-name: Authorization
-  token-prefix: Bearer
-  timeout: 28800
-  active-timeout: 1800
-  is-read-header: true
-  is-read-cookie: false
-  is-read-body: false
-  is-write-header: false
-  is-concurrent: true
-  is-share: false
-  is-log: false
-
-groupbuy:
-  ops:
-    merchant-service-token: ${GROUPBUY_OPS_MERCHANT_SERVICE_TOKEN:}
-    campaign-job-enabled: ${GROUPBUY_OPS_CAMPAIGN_JOB_ENABLED:true}
-    campaign-job-interval-ms: ${GROUPBUY_OPS_CAMPAIGN_JOB_INTERVAL_MS:10000}
-    core:
-      base-url: ${GROUPBUY_CORE_BASE_URL:}
-      admin-token: ${GROUPBUY_CORE_ADMIN_TOKEN:}
-    bootstrap:
-      username: ${GROUPBUY_OPS_BOOTSTRAP_USERNAME:}
-      password: ${GROUPBUY_OPS_BOOTSTRAP_PASSWORD:}
-
-logging:
-  level:
-    groupbuy.ops.infrastructure.system.dao: WARN
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
