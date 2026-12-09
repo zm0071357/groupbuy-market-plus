@@ -1,12 +1,14 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
-import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import groupbuy.ops.domain.account.adapter.port.IMerchantSessionPort;
-import groupbuy.ops.infrastructure.redis.MerchantSessionStore;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
+import org.redisson.api.RBucket;
+import org.redisson.api.RedissonClient;
+import org.redisson.client.codec.StringCodec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -21,11 +23,13 @@ import java.util.regex.Pattern;
 @Component
 public class RedisMerchantSessionPort implements IMerchantSessionPort {
 
+    private static final String KEY_PREFIX = "merchant:session:";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     @Resource
-    private MerchantSessionStore store;
+    private RedissonClient merchantRedis;
+
     @Value("${groupbuy.merchant.session.validity-hours:8}")
     private int validityHours;
 
@@ -41,7 +45,7 @@ public class RedisMerchantSessionPort implements IMerchantSessionPort {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        if (!store.save(token, accountId, Duration.ofHours(validityHours))) {
+        if (!entry(token).setIfAbsent(Long.toString(accountId), Duration.ofHours(validityHours))) {
             throw new MerchantException(MerchantErrorCodeEnum.AUTH_UNAVAILABLE);
         }
         return token;
@@ -52,14 +56,18 @@ public class RedisMerchantSessionPort implements IMerchantSessionPort {
         if (token == null || !TOKEN.matcher(token).matches()) {
             return OptionalLong.empty();
         }
-        String stored = store.find(token);
+        String stored = entry(token).get();
         return stored == null ? OptionalLong.empty() : OptionalLong.of(Long.parseLong(stored));
     }
 
     @Override
     public void revoke(String token) {
         if (token != null && TOKEN.matcher(token).matches()) {
-            store.delete(token);
+            entry(token).delete();
         }
+    }
+
+    private RBucket<String> entry(String token) {
+        return merchantRedis.getBucket(KEY_PREFIX + MerchantRedisKeys.digest(token), StringCodec.INSTANCE);
     }
 }
