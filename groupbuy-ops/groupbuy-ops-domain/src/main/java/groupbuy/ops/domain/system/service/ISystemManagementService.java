@@ -28,8 +28,8 @@ public interface ISystemManagementService {
     /** 记录操作员主动退出。 */
     void logout(long actorId);
 
-    /** 以操作员 ID 为游标查询账号，每次最多返回 100 条。 */
-    List<UserSummaryVO> listUsers(long afterId, int limit);
+    /** 有权的操作员以 ID 为游标查询账号，每次最多返回 100 条。 */
+    List<UserSummaryVO> listUsers(SessionIdentityVO actor, long afterId, int limit);
 
     /** 创建本地账号并分配预置角色，存储单向密码摘要。 */
     UserSummaryVO createUser(SessionIdentityVO actor, String username, String displayName, String password, Set<RoleCodeEnum> roles);
@@ -46,12 +46,12 @@ public interface ISystemManagementService {
     /** 使用部署侧提供的账号初始化超级管理员；已有启用超管或未配置时返回空。 */
     Optional<UserSummaryVO> bootstrap(String username, String password);
 
-    /** 查询系统预置角色。 */
-    List<RoleCodeEnum> listRoles();
+    /** 有权的操作员查询系统预置角色。 */
+    List<RoleCodeEnum> listRoles(SessionIdentityVO actor);
 
     /** 查询角色管理入口可展示的权限目录。 */
     List<PermissionGrantVO> listPermissions(SessionIdentityVO actor);
 
-    /** 以审计 ID 为游标查询登录及管理记录。 */
-    List<AuditEntryVO> listAudits(long afterId, int limit);
+    /** 有权的操作员以审计 ID 为游标查询登录及管理记录。 */
+    List<AuditEntryVO> listAudits(SessionIdentityVO actor, long afterId, int limit);
 }

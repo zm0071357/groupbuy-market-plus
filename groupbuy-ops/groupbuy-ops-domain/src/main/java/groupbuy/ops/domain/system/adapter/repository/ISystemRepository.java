@@ -8,12 +8,13 @@ import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /** 运营账号、角色授权和审计的持久化契约。 */
 public interface ISystemRepository {
 
-    /** 串行化账号管理写入，锁必须保持至事务提交。 */
-    void lockAdministration();
+    /** 在持有运营管理锁的同一事务中执行业务规则和相关写入，提交或回滚后释放锁。 */
+    <T> T withAdministrationLock(Supplier<T> operation);
 
     /** 统计所有启用的超级管理员。 */
     long countEnabledSuperAdmins();
@@ -29,6 +30,9 @@ public interface ISystemRepository {
 
     /** 创建启用的账号，返回数据库生成的 ID。 */
     long insertUser(String username, String displayName, String passwordHash);
+
+    /** 在开放平台登记运营账号的登录名，登录名已被占用时返回 false。 */
+    boolean reserveLoginName(long userId, String username);
 
     /** 修改账号启用状态并使旧授权版本失效。 */
     void updateEnabled(OpsUserEntity updated, long expectedAuthVersion);

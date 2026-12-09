@@ -8,7 +8,7 @@ import groupbuy.ops.domain.onboarding.adapter.repository.ISubmissionKeyRepositor
 import groupbuy.ops.domain.onboarding.model.valobj.ApplicationDetailsVO;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
-import groupbuy.ops.cases.mall.MallOnboardingCaseService;
+import groupbuy.ops.cases.IMallOnboardingCaseService;
 import groupbuy.ops.domain.mall.model.entity.MallApplicationEntity;
 import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetailsVO;
 import groupbuy.ops.types.OpsException;
@@ -29,14 +29,11 @@ public class MerchantOnboardingCaseService implements IMerchantOnboardingCaseSer
     @Resource
     private ISubmissionKeyRepository keys;
     @Resource
-    private MallOnboardingCaseService onboarding;
+    private IMallOnboardingCaseService onboarding;
 
     @Override
     public long requireApplicant(MerchantIdentityVO identity) {
-        if (!identity.role().canApplyForMallOnboarding()) {
-            throw new MerchantException(MerchantErrorCodeEnum.FORBIDDEN);
-        }
-        return identity.accountId();
+        return identity.requireMallApplicantId();
     }
 
     /** 校验领域资料后持久化幂等键，使用同一键提交或重放申请。 */

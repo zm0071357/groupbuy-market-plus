@@ -7,41 +7,34 @@ import groupbuy.ops.domain.mall.adapter.repository.IMallApplicationRepository;
 import groupbuy.ops.domain.mall.model.entity.MallApplicationEntity;
 import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetailsVO;
 import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatusEnum;
-import groupbuy.ops.domain.system.adapter.repository.ISystemRepository;
-import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
+import groupbuy.ops.domain.mall.model.valobj.MallOnboardingPermissionEnum;
 import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.common.SanitizedException;
 import jakarta.annotation.Resource;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
-import java.util.Objects;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /** 编排申请人的入驻操作及运营审核、联调和开通。 */
+@Slf4j
 @Service
 public class MallOnboardingCaseService implements IMallOnboardingCaseService {
-    public static final String DIRECTORY = "onboarding";
-    public static final String MENU = "onboarding:application";
-    public static final String LIST = MENU + ":list";
-    public static final String REVIEW = MENU + ":review";
-    public static final String OPEN = MENU + ":commission";
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(MallOnboardingCaseService.class);
     private static final Pattern SUBMISSION_KEY = Pattern.compile("[A-Za-z0-9._-]{1,64}");
     private static final String OPEN_ACTION = "OPEN_MALL_APPLICATION";
 
-    @Resource private IMallApplicationRepository applications;
-    @Resource private ISystemRepository system;
-    @Resource private ICoreMallRegistrationPort core;
-    @Resource private TransactionTemplate transactions;
+    @Resource
+    private IMallApplicationRepository applications;
+
+    @Resource
+    private ICoreMallRegistrationPort core;
 
     /** 首次提交无需商城编号，重试按可信申请人及幂等键定位。 */
+    @Override
     public MallApplicationEntity submit(String applicant, String key, MallApplicationDetailsVO details) {
         if (key == null || !SUBMISSION_KEY.matcher(key).matches()) {
             throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "缺少有效的提交幂等键");
@@ -61,94 +54,99 @@ public class MallOnboardingCaseService implements IMallOnboardingCaseService {
     }
 
     /** 按编号分页返回当前申请人的申请。 */
+    @Override
     public List<MallApplicationEntity> applicantList(String applicant, long afterId, int limit) {
         return list(applicant, null, afterId, limit);
     }
 
     /** 仅查询当前申请人名下的指定申请。 */
+    @Override
     public MallApplicationEntity applicantDetail(String applicant, long id) {
-        return load(id, applicant, false);
+        return load(id, applicant);
     }
 
     /** 补交已驳回的申请，沿用原申请编号。 */
-    @Transactional
+    @Override
     public MallApplicationEntity resubmit(String applicant, long id, long version, MallApplicationDetailsVO details) {
-        MallApplicationEntity application = load(id, applicant, true);
-        application.resubmit(version, details);
-        applications.update(application, version);
-        return application;
+        return withLockedApplication(id, applicant, application -> {
+            application.resubmit(version, details);
+            applications.update(application, version);
+            return application;
+        });
     }
 
     /** 为本人待开通申请更新回调地址。 */
-    @Transactional
+    @Override
     public MallApplicationEntity updateCallback(String applicant, long id, long version, String callbackUrl) {
-        MallApplicationEntity application = load(id, applicant, true);
-        if (application.updateCallback(version, callbackUrl)) {
-            applications.update(application, version);
-        }
-        return application;
+        return withLockedApplication(id, applicant, application -> {
+            if (application.updateCallback(version, callbackUrl)) {
+                applications.update(application, version);
+            }
+            return application;
+        });
     }
 
     /** 运营按状态和申请编号分页查看。 */
+    @Override
     public List<MallApplicationEntity> opsList(SessionIdentityVO actor, String status, long afterId, int limit) {
-        actor.requirePermission(LIST);
+        MallOnboardingPermissionEnum.LIST.require(actor);
         return list(null, MallApplicationStatusEnum.filter(status), afterId, limit);
     }
 
     /** 查询运营人员有权查看的指定申请。 */
+    @Override
     public MallApplicationEntity opsDetail(SessionIdentityVO actor, long id) {
-        actor.requirePermission(LIST);
-        return load(id, null, false);
+        MallOnboardingPermissionEnum.LIST.require(actor);
+        return load(id, null);
     }
 
     /** 审核通过及分配编号与审核历史一起提交。 */
-    @Transactional
+    @Override
     public MallApplicationEntity approve(SessionIdentityVO actor, long id, long version) {
-        actor.requirePermission(REVIEW);
-        MallApplicationEntity application = load(id, null, true);
-        application.approve(version);
-        recordReview(actor, application, version, "APPROVE_MALL_APPLICATION");
-        return application;
+        MallOnboardingPermissionEnum.REVIEW.require(actor);
+        return withLockedApplication(id, null, application -> {
+            application.approve(version);
+            applications.saveReview(application, version, actor.id(), "APPROVE_MALL_APPLICATION");
+            return application;
+        });
     }
 
     /** 驳回申请并保存此次审核原因。 */
-    @Transactional
+    @Override
     public MallApplicationEntity reject(SessionIdentityVO actor, long id, long version, String reason) {
-        actor.requirePermission(REVIEW);
-        MallApplicationEntity application = load(id, null, true);
-        application.reject(version, reason);
-        recordReview(actor, application, version, "REJECT_MALL_APPLICATION");
-        return application;
+        MallOnboardingPermissionEnum.REVIEW.require(actor);
+        return withLockedApplication(id, null, application -> {
+            application.reject(version, reason);
+            applications.saveReview(application, version, actor.id(), "REJECT_MALL_APPLICATION");
+            return application;
+        });
     }
 
     /** 保存当前地址的联调结果及运营审计。 */
-    @Transactional
+    @Override
     public MallApplicationEntity commission(SessionIdentityVO actor, long id, long version, boolean passed, String note) {
-        actor.requirePermission(REVIEW);
-        MallApplicationEntity application = load(id, null, true);
-        application.commission(version, passed, note);
-        applications.update(application, version);
-        system.appendAudit(actor.id(), "COMMISSION_MALL_APPLICATION", Long.toString(id), "SUCCESS");
-        return application;
+        MallOnboardingPermissionEnum.REVIEW.require(actor);
+        return withLockedApplication(id, null, application -> {
+            application.commission(version, passed, note);
+            applications.update(application, version);
+            applications.appendAudit(id, actor.id(), "COMMISSION_MALL_APPLICATION", "SUCCESS");
+            return application;
+        });
     }
 
     /** 超管先冻结开通资料，核心确认后使用另一个本地事务写回。 */
+    @Override
     public MallRegistrationCredentialVO open(SessionIdentityVO actor, long id, long version) {
-        actor.requirePermission(OPEN);
-        if (!actor.roles().contains(RoleCodeEnum.SUPER_ADMIN)) {
-            throw new OpsException(OpsErrorCodeEnum.FORBIDDEN);
-        }
-        String target = Long.toString(id);
-        MallApplicationEntity frozen = Objects.requireNonNull(transactions.execute(transaction -> {
-            MallApplicationEntity application = load(id, null, true);
+        MallOnboardingPermissionEnum.OPEN.require(actor);
+        MallApplicationEntity frozen = withLockedApplication(id, null, application -> {
             if (application.getStatus() != MallApplicationStatusEnum.OPENED) {
                 if (application.freezeOpening(version)) {
                     applications.update(application, version);
                 }
-                system.appendAudit(actor.id(), OPEN_ACTION, target, "STARTED");
+                applications.appendAudit(id, actor.id(), OPEN_ACTION, "STARTED");
             }
             return application;
-        }));
+        });
         if (frozen.getStatus() == MallApplicationStatusEnum.OPENED) {
             return new MallRegistrationCredentialVO(frozen.getMallId(), null);
         }
@@ -158,13 +156,13 @@ public class MallOnboardingCaseService implements IMallOnboardingCaseService {
             if (issued == null || !frozen.getMallId().equals(issued.mallId())) {
                 throw new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN);
             }
-            transactions.executeWithoutResult(transaction -> {
-                MallApplicationEntity current = load(id, null, true);
+            withLockedApplication(id, null, current -> {
                 if (current.getStatus() != MallApplicationStatusEnum.OPENED) {
                     current.confirmOpening(frozen.getVersion());
                     applications.update(current, frozen.getVersion());
                 }
-                system.appendAudit(actor.id(), OPEN_ACTION, target, "SUCCESS");
+                applications.appendAudit(id, actor.id(), OPEN_ACTION, "SUCCESS");
+                return null;
             });
             return issued;
         } catch (RuntimeException failure) {
@@ -172,34 +170,37 @@ public class MallOnboardingCaseService implements IMallOnboardingCaseService {
                     && (business.getError() == OpsErrorCodeEnum.MALL_IDENTIFIER_TAKEN
                         || business.getError() == OpsErrorCodeEnum.CORE_UNAVAILABLE)
                     ? business : new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN, "开通结果待确认，请刷新后按原申请重试");
-            recordOpenFailure(actor.id(), target, result, failure);
+            recordOpenFailure(actor.id(), id, result, failure);
             throw result;
         }
     }
 
-    private void recordReview(SessionIdentityVO actor, MallApplicationEntity application, long version, String action) {
-        applications.update(application, version);
-        applications.appendReview(application, actor.id());
-        system.appendAudit(actor.id(), action, Long.toString(application.getId()), "SUCCESS");
-    }
-
-    private void recordOpenFailure(long actorId, String target, OpsException result, RuntimeException failure) {
+    private void recordOpenFailure(long actorId, long id, OpsException result, RuntimeException failure) {
         String outcome = result.getError() == OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN ? "UNKNOWN" : "FAILED";
         if (result != failure) {
-            LOGGER.warn("商城开通结果待确认，申请编号={}，异常类型={}", target, failure.getClass().getName());
+            log.warn("商城开通结果待确认，申请编号={}", id, SanitizedException.forLogging(failure));
         }
         try {
-            system.appendAudit(actorId, OPEN_ACTION, target, outcome);
+            applications.appendAudit(id, actorId, OPEN_ACTION, outcome);
         } catch (RuntimeException auditFailure) {
-            LOGGER.error("商城开通审计写入失败，申请编号={}，异常类型={}", target, auditFailure.getClass().getName());
+            log.error("商城开通审计写入失败，申请编号={}", id, SanitizedException.forLogging(auditFailure));
         }
     }
 
-    private MallApplicationEntity load(long id, String applicant, boolean lock) {
+    private <T> T withLockedApplication(long id, String applicant, Function<MallApplicationEntity, T> operation) {
+        requireApplicationId(id);
+        return applications.withLockedApplication(id, applicant, operation);
+    }
+
+    private MallApplicationEntity load(long id, String applicant) {
+        requireApplicationId(id);
+        return applications.find(id, applicant, false).orElseThrow(() -> new OpsException(OpsErrorCodeEnum.NOT_FOUND));
+    }
+
+    private void requireApplicationId(long id) {
         if (id <= 0) {
             throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER);
         }
-        return applications.find(id, applicant, lock).orElseThrow(() -> new OpsException(OpsErrorCodeEnum.NOT_FOUND));
     }
 
     private List<MallApplicationEntity> list(String applicant, MallApplicationStatusEnum state, long afterId, int limit) {

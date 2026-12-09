@@ -287,6 +287,27 @@ class MallOnboardingHttpIntegrationTest {
     }
 
     @Test
+    void failedApprovalAuditRollsBackApplicationAndReviewHistory() throws Exception {
+        long id = data(submit("applicant-review-rollback", "review-rollback", APPLICATION)).path("id").asLong();
+        String admin = admin();
+        JsonNode original = detail(admin, id);
+        jdbc.execute("ALTER TABLE ops_audit_log ADD CONSTRAINT reject_test_approve CHECK "
+                + "(action <> 'APPROVE_MALL_APPLICATION' OR target <> '" + id + "')");
+        try {
+            operation(admin, id, "approve", version(original)).andExpect(status().isInternalServerError());
+        } finally {
+            jdbc.execute("ALTER TABLE ops_audit_log DROP CONSTRAINT reject_test_approve");
+        }
+
+        JsonNode pending = detail(admin, id);
+        assertThat(pending.path("status").asText()).isEqualTo("PENDING_REVIEW");
+        assertThat(pending.path("version").asLong()).isEqualTo(original.path("version").asLong());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ops_mall_application_review WHERE application_id = ?",
+                Integer.class, id)).isZero();
+        operation(admin, id, "approve", version(original)).andExpect(status().isOk());
+    }
+
+    @Test
     void successfulCoreWriteCanBeReplayedAfterLocalTransactionFails() throws Exception {
         long id = data(submit("applicant-local-fail", "local-fail", APPLICATION)).path("id").asLong();
         String admin = admin();

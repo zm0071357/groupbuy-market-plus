@@ -184,7 +184,7 @@ class SystemHttpIntegrationTest {
         String admin = admin();
         long id = create(admin, "transaction-test-user", "OPERATOR");
         String staff = login("transaction-test-user", STAFF_PASSWORD);
-        // 只在本测试的 H2 库注入审计写入失败，验证 Case 事务覆盖整条写入。
+        // 只在本测试的 H2 库注入审计写入失败，验证仓储事务覆盖整条写入。
         jdbc.execute("ALTER TABLE ops_audit_log ADD CONSTRAINT reject_test_reset CHECK (action <> 'RESET_PASSWORD')");
         try {
             mvc.perform(put(BASE + "/system/users/{id}/password", id).header(HttpHeaders.AUTHORIZATION, admin)

@@ -30,6 +30,9 @@ public class SystemManagementService implements ISystemManagementService {
     private static final Pattern USERNAME = Pattern.compile("[a-z0-9][a-z0-9._-]{2,63}");
     private static final int MAX_LIMIT = 100;
     private static final String SUCCESS = "SUCCESS";
+    private static final String CREATE_USER = "system:user:create";
+    private static final String ASSIGN_ROLE = "system:user:assign-role";
+    private static final String RESET_PASSWORD = "system:user:reset-password";
 
     @Resource
     private ISystemRepository repository;
@@ -91,7 +94,8 @@ public class SystemManagementService implements ISystemManagementService {
 
     /** 以操作员 ID 为游标查询账号，每次最多返回 100 条。 */
     @Override
-    public List<UserSummaryVO> listUsers(long afterId, int limit) {
+    public List<UserSummaryVO> listUsers(SessionIdentityVO actor, long afterId, int limit) {
+        requirePermission(actor, "system:user:list");
         validatePage(afterId, limit);
         return repository.listUsers(afterId, limit).stream().map(this::summary).toList();
     }
@@ -99,67 +103,78 @@ public class SystemManagementService implements ISystemManagementService {
     /** 创建本地账号并分配预置角色，存储单向密码摘要。 */
     @Override
     public UserSummaryVO createUser(SessionIdentityVO actor, String username, String displayName, String password, Set<RoleCodeEnum> roles) {
+        requirePermissions(actor, CREATE_USER, ASSIGN_ROLE);
         String name = requireUsername(username);
         String label = requireDisplayName(displayName);
         validatePassword(password);
         Set<RoleCodeEnum> assignedRoles = validRoles(roles);
         String hash = passwordHasher.encode(password);
 
-        repository.lockAdministration();
-        requirePermission(actor, "system:user:create", "system:user:assign-role");
-        if (repository.findUserByUsername(name).isPresent()) {
-            throw new OpsException(OpsErrorCodeEnum.CONFLICT, "登录名已存在");
-        }
-        long id = repository.insertUser(name, label, hash);
-        repository.replaceRoles(id, assignedRoles);
-        repository.appendAudit(actor.id(), "CREATE_USER", Long.toString(id), SUCCESS);
-        return summary(requireUser(id));
+        return repository.withAdministrationLock(() -> {
+            requirePermission(actor, CREATE_USER, ASSIGN_ROLE);
+            if (repository.findUserByUsername(name).isPresent()) {
+                throw new OpsException(OpsErrorCodeEnum.CONFLICT, "登录名已存在");
+            }
+            long id = repository.insertUser(name, label, hash);
+            repository.replaceRoles(id, assignedRoles);
+            reserveLoginName(id, name);
+            repository.appendAudit(actor.id(), "CREATE_USER", Long.toString(id), SUCCESS);
+            return summary(requireUser(id));
+        });
     }
 
     /** 启用或停用账号，始终保留至少一个可登录的超级管理员。 */
     @Override
     public void setEnabled(SessionIdentityVO actor, long userId, boolean enabled) {
-        repository.lockAdministration();
-        requirePermission(actor, "system:user:enable");
-        OpsUserEntity target = requireUser(userId);
-        OpsUserEntity updated = target.withEnabled(enabled);
-        if (updated == target) {
-            return;
-        }
-        if (!enabled) {
-            preserveLastAdministrator(target);
-        }
-        repository.updateEnabled(updated, target.authVersion());
-        repository.appendAudit(actor.id(), enabled ? "ENABLE_USER" : "DISABLE_USER", Long.toString(userId), SUCCESS);
+        repository.withAdministrationLock(() -> {
+            requirePermission(actor, "system:user:enable");
+            OpsUserEntity target = requireUser(userId);
+            OpsUserEntity updated = target.withEnabled(enabled);
+            if (updated == target) {
+                return null;
+            }
+            if (!enabled) {
+                preserveLastAdministrator(target);
+            }
+            repository.updateEnabled(updated, target.authVersion());
+            repository.appendAudit(actor.id(), enabled ? "ENABLE_USER" : "DISABLE_USER", Long.toString(userId), SUCCESS);
+            return null;
+        });
     }
 
     /** 替换已有角色，后续请求按新授权判断。 */
     @Override
     public void assignRoles(SessionIdentityVO actor, long userId, Set<RoleCodeEnum> roles) {
+        actor.requirePermission(ASSIGN_ROLE);
         Set<RoleCodeEnum> assignedRoles = validRoles(roles);
-        repository.lockAdministration();
-        requirePermission(actor, "system:user:assign-role");
-        OpsUserEntity target = requireUser(userId);
-        if (target.roles().equals(assignedRoles)) {
-            return;
-        }
-        if (!assignedRoles.contains(RoleCodeEnum.SUPER_ADMIN)) {
-            preserveLastAdministrator(target);
-        }
-        repository.replaceRoles(userId, assignedRoles);
-        repository.appendAudit(actor.id(), "ASSIGN_ROLES", Long.toString(userId), SUCCESS);
+        repository.withAdministrationLock(() -> {
+            requirePermission(actor, ASSIGN_ROLE);
+            OpsUserEntity target = requireUser(userId);
+            if (target.roles().equals(assignedRoles)) {
+                return null;
+            }
+            if (!assignedRoles.contains(RoleCodeEnum.SUPER_ADMIN)) {
+                preserveLastAdministrator(target);
+            }
+            repository.replaceRoles(userId, assignedRoles);
+            repository.appendAudit(actor.id(), "ASSIGN_ROLES", Long.toString(userId), SUCCESS);
+            return null;
+        });
     }
 
     /** 管理员重置账号密码并使既有会话失效。 */
     @Override
     public void resetPassword(SessionIdentityVO actor, long userId, String password) {
+        actor.requirePermission(RESET_PASSWORD);
         validatePassword(password);
         String hash = passwordHasher.encode(password);
-        repository.lockAdministration();
-        requirePermission(actor, "system:user:reset-password");
-        OpsUserEntity target = requireUser(userId);
-        repository.updatePassword(target.withPasswordHash(hash), target.authVersion());
-        repository.appendAudit(actor.id(), "RESET_PASSWORD", Long.toString(userId), SUCCESS);
+        repository.withAdministrationLock(() -> {
+            requirePermission(actor, RESET_PASSWORD);
+            OpsUserEntity target = requireUser(userId);
+            repository.updatePassword(target.withPasswordHash(hash), target.authVersion());
+            repository.appendAudit(actor.id(), "RESET_PASSWORD", Long.toString(userId), SUCCESS);
+            return null;
+        });
     }
 
     /** 首次初始化时使用部署侧显式提供的账号创建超级管理员。 */
@@ -168,26 +183,29 @@ public class SystemManagementService implements ISystemManagementService {
         if ((username == null || username.isBlank()) && (password == null || password.isBlank())) {
             return Optional.empty();
         }
-        repository.lockAdministration();
-        if (repository.countEnabledSuperAdmins() > 0) {
-            return Optional.empty();
-        }
-        String name = requireUsername(username);
-        validatePassword(password);
-        if (repository.findUserByUsername(name).isPresent()) {
-            throw new OpsException(OpsErrorCodeEnum.CONFLICT, "初始化账号已存在，请核对账号状态");
-        }
-        String displayName = "超级管理员";
-        Set<RoleCodeEnum> roles = Set.of(RoleCodeEnum.SUPER_ADMIN);
-        long id = repository.insertUser(name, displayName, passwordHasher.encode(password));
-        repository.replaceRoles(id, roles);
-        repository.appendAudit(0L, "BOOTSTRAP_ADMIN", Long.toString(id), SUCCESS);
-        return Optional.of(new UserSummaryVO(id, name, displayName, true, roles));
+        return repository.withAdministrationLock(() -> {
+            if (repository.countEnabledSuperAdmins() > 0) {
+                return Optional.empty();
+            }
+            String name = requireUsername(username);
+            validatePassword(password);
+            if (repository.findUserByUsername(name).isPresent()) {
+                throw new OpsException(OpsErrorCodeEnum.CONFLICT, "初始化账号已存在，请核对账号状态");
+            }
+            String displayName = "超级管理员";
+            Set<RoleCodeEnum> roles = Set.of(RoleCodeEnum.SUPER_ADMIN);
+            long id = repository.insertUser(name, displayName, passwordHasher.encode(password));
+            repository.replaceRoles(id, roles);
+            reserveLoginName(id, name);
+            repository.appendAudit(0L, "BOOTSTRAP_ADMIN", Long.toString(id), SUCCESS);
+            return Optional.of(new UserSummaryVO(id, name, displayName, true, roles));
+        });
     }
 
     /** 查询系统预置角色。 */
     @Override
-    public List<RoleCodeEnum> listRoles() {
+    public List<RoleCodeEnum> listRoles(SessionIdentityVO actor) {
+        requirePermission(actor, "system:role:list");
         return List.of(RoleCodeEnum.values());
     }
 
@@ -199,7 +217,8 @@ public class SystemManagementService implements ISystemManagementService {
 
     /** 以审计 ID 为游标查询登录及管理记录。 */
     @Override
-    public List<AuditEntryVO> listAudits(long afterId, int limit) {
+    public List<AuditEntryVO> listAudits(SessionIdentityVO actor, long afterId, int limit) {
+        requirePermission(actor, "system:audit:list");
         validatePage(afterId, limit);
         return repository.listAudits(afterId, limit);
     }
@@ -213,10 +232,21 @@ public class SystemManagementService implements ISystemManagementService {
 
     private SessionIdentityVO requirePermission(SessionIdentityVO actor, String... codes) {
         SessionIdentityVO current = identity(requireSessionUser(actor.id(), actor.authVersion()));
-        for (String code : codes) {
-            current.requirePermission(code);
-        }
+        requirePermissions(current, codes);
         return current;
+    }
+
+    private void requirePermissions(SessionIdentityVO actor, String... codes) {
+        for (String code : codes) {
+            actor.requirePermission(code);
+        }
+    }
+
+    private void reserveLoginName(long userId, String username) {
+        // 统一登录名冲突时，运营账号和角色随本次管理事务回滚。
+        if (!repository.reserveLoginName(userId, username)) {
+            throw new OpsException(OpsErrorCodeEnum.CONFLICT, "登录名已存在");
+        }
     }
 
     private OpsUserEntity requireSessionUser(long userId, long authVersion) {

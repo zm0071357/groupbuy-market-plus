@@ -1,5 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
+import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
 import groupbuy.ops.domain.system.model.valobj.AuditEntryVO;
 import groupbuy.ops.domain.system.model.entity.OpsUserEntity;
 import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
@@ -7,12 +8,15 @@ import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
 import groupbuy.ops.domain.system.model.valobj.PermissionKindEnum;
 import groupbuy.ops.domain.system.adapter.repository.ISystemRepository;
 import groupbuy.ops.infrastructure.dao.IOpsSystemDao;
+import groupbuy.ops.infrastructure.dao.IPlatformLoginDao;
 import groupbuy.ops.infrastructure.dao.po.OpsPermissionPO;
 import groupbuy.ops.infrastructure.dao.po.OpsNewUserPO;
 import groupbuy.ops.infrastructure.dao.po.OpsUserPO;
 import groupbuy.ops.infrastructure.dao.po.OpsUserRolePO;
 import jakarta.annotation.Resource;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.EnumSet;
@@ -21,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /** 使用运营数据库实现系统管理的持久化。 */
 @Repository
@@ -29,12 +34,17 @@ public class SystemRepository implements ISystemRepository {
     @Resource
     private IOpsSystemDao dao;
 
+    @Resource
+    private IPlatformLoginDao platformLoginDao;
+
+    /** 在读取账号权限和执行写入前锁定固定的角色行，事务结束时一并释放。 */
     @Override
-    public void lockAdministration() {
-        requireTransaction();
+    @Transactional(rollbackFor = Exception.class)
+    public <T> T withAdministrationLock(Supplier<T> operation) {
         if (dao.lockAdministration(RoleCodeEnum.SUPER_ADMIN.name()) == null) {
             throw new IllegalStateException("缺少超级管理员角色，请检查运营库迁移");
         }
+        return operation.get();
     }
 
     @Override
@@ -73,14 +83,27 @@ public class SystemRepository implements ISystemRepository {
         return row.getId();
     }
 
+    /** 登记运营账号的统一登录标识，唯一键冲突时由领域决策是否拒绝本次提交。 */
+    @Override
+    public boolean reserveLoginName(long userId, String username) {
+        requireTransaction();
+        try {
+            return platformLoginDao.reserveUsername(AccountTypeEnum.OPERATOR.name(), userId, username) == 1;
+        } catch (DuplicateKeyException collision) {
+            return false;
+        }
+    }
+
     @Override
     public void updateEnabled(OpsUserEntity updated, long expectedAuthVersion) {
+        requireTransaction();
         requireOne(dao.updateEnabled(updated.id(), updated.enabled(), updated.authVersion(), expectedAuthVersion),
                 "更新账号状态");
     }
 
     @Override
     public void updatePassword(OpsUserEntity updated, long expectedAuthVersion) {
+        requireTransaction();
         requireOne(dao.updatePassword(updated.id(), updated.passwordHash(), updated.authVersion(), expectedAuthVersion),
                 "更新密码");
     }
@@ -138,8 +161,15 @@ public class SystemRepository implements ISystemRepository {
     }
 
     private OpsUserEntity toUser(OpsUserPO row, Set<RoleCodeEnum> roles) {
-        return new OpsUserEntity(row.id(), row.username(), row.displayName(), row.passwordHash(), row.enabled(),
-                row.authVersion(), Set.copyOf(roles));
+        return OpsUserEntity.builder()
+                .id(row.id())
+                .username(row.username())
+                .displayName(row.displayName())
+                .passwordHash(row.passwordHash())
+                .enabled(row.enabled())
+                .authVersion(row.authVersion())
+                .roles(roles)
+                .build();
     }
 
     private Map<Long, Set<RoleCodeEnum>> findRoles(List<Long> userIds) {
