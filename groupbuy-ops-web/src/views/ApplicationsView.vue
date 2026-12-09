@@ -2,7 +2,7 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RefreshCw } from 'lucide-vue-next'
-import { opsApi, WORKFLOW_PERMISSIONS, type ApplicationStatus, type MallApplication } from '../api/ops'
+import { OpsApiError, opsApi, WORKFLOW_PERMISSIONS, type ApplicationStatus, type MallApplication } from '../api/ops'
 import { useSessionStore } from '../stores/session'
 import ConfigDialog from '../components/config/ConfigDialog.vue'
 import Button from '../components/ui/Button.vue'
@@ -13,7 +13,7 @@ import '../components/workflows/workflows.css'
 
 type Action = 'approve' | 'reject' | 'commission' | 'open'
 const actions: Record<Action, { title: string; description: string }> = {
-  approve: { title: '审核通过', description: '申请将进入待开通，完成联调后可正式开通商城。' },
+  approve: { title: '审核通过', description: '平台将分配商城编号。完成联调后，超级管理员可开通商城。' },
   reject: { title: '驳回申请', description: '驳回原因将反馈给申请人。' },
   commission: { title: '记录联调结果', description: '记录商品同步、试算和交易回调的联调结果。' },
   open: { title: '开通商城', description: '开通后，商城可以使用正式接入能力。首次开通凭证仅在本次显示。' },
@@ -23,11 +23,13 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const canReview = computed(() => session.hasPermission(WORKFLOW_PERMISSIONS.reviewApplications))
-const canOpen = computed(() => session.hasPermission(WORKFLOW_PERMISSIONS.openMall))
+const canOpen = computed(() => session.user?.roles.includes('SUPER_ADMIN')
+  && session.hasPermission(WORKFLOW_PERMISSIONS.openMall))
 const status = computed(() => statusFilter<ApplicationStatus>(route.query.status, applicationLabels))
 const { rows, cursors, loading, hasNext, error, load, previous, next } = useWorkflowList(
   (cursor, limit, signal) => opsApi.listApplications(cursor, limit, status.value, signal),
 )
+const detailId = ref<number | null>(null)
 const detail = ref<MallApplication | null>(null)
 const detailTitle = ref<HTMLHeadingElement | null>(null)
 const detailLoading = ref(false)
@@ -50,6 +52,8 @@ function setStatus(event: Event) {
 }
 
 async function showDetail(id: number, event?: MouseEvent) {
+  if (detailId.value !== id) actionError.value = ''
+  detailId.value = id
   if (event) detailTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   detailRequest?.abort()
   const current = new AbortController()
@@ -60,6 +64,10 @@ async function showDetail(id: number, event?: MouseEvent) {
   try {
     const result = await opsApi.getApplication(id, current.signal)
     if (current.signal.aborted) return
+    if (!result || result.id !== id) {
+      detailError.value = '服务返回的数据格式异常，请重试。'
+      return
+    }
     detail.value = result
     if (event) await nextTick(() => detailTitle.value?.focus())
   } catch (failure) {
@@ -69,11 +77,19 @@ async function showDetail(id: number, event?: MouseEvent) {
   }
 }
 
+async function retryDetail() {
+  if (detailId.value === null) return
+  await showDetail(detailId.value)
+  await nextTick(() => detailTitle.value?.focus())
+}
+
 function closeDetail() {
   detailRequest?.abort()
+  detailId.value = null
   detail.value = null
   detailError.value = ''
   detailLoading.value = false
+  actionError.value = ''
   detailTrigger?.focus()
 }
 
@@ -81,8 +97,8 @@ function startAction(kind: Action, event: MouseEvent) {
   actionTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   actionError.value = ''
   success.value = ''
-  notes.value = kind === 'commission' ? detail.value?.commissionNote ?? '' : ''
-  passed.value = detail.value?.commissionNote ? Boolean(detail.value.commissionPassed) : true
+  notes.value = kind === 'commission' && detail.value?.commissionPassed != null ? detail.value.commissionNote ?? '' : ''
+  passed.value = detail.value?.commissionPassed ?? true
   copied.value = false
   action.value = kind
 }
@@ -100,7 +116,7 @@ function closeAction() {
 async function submitAction() {
   const current = detail.value
   const kind = action.value
-  if (!current || !kind || busy.value) return
+  if (!current || !kind || busy.value || credential.value) return
   if ((kind === 'reject' || kind === 'commission') && !notes.value.trim()) {
     actionError.value = kind === 'reject' ? '请填写驳回原因。' : '请填写联调说明。'
     return
@@ -109,15 +125,15 @@ async function submitAction() {
   actionError.value = ''
   try {
     if (kind === 'open') {
-      const result = await opsApi.openApplication(current.id)
+      const result = await opsApi.openApplication(current.id, current.version)
       credential.value = result.token
-      success.value = result.token ? '商城已开通。' : '已确认商城开通状态。凭证可在已接入商城中按需轮换。'
+      success.value = result.token ? '商城已开通。' : '已确认商城开通状态。此次确认未签发新凭证。'
       await showDetail(current.id)
     } else if (kind === 'commission') {
-      detail.value = await opsApi.commissionApplication(current.id, passed.value, notes.value.trim())
+      detail.value = await opsApi.commissionApplication(current.id, passed.value, notes.value.trim(), current.version)
       success.value = '联调结果已保存。'
     } else {
-      detail.value = await opsApi.reviewApplication(current.id, kind, notes.value.trim())
+      detail.value = await opsApi.reviewApplication(current.id, kind, current.version, notes.value.trim())
       success.value = kind === 'approve' ? '入驻申请审核通过。' : '入驻申请已驳回。'
     }
     busy.value = false
@@ -125,6 +141,12 @@ async function submitAction() {
     void load()
   } catch (failure) {
     actionError.value = workflowError(failure, '操作失败，请核对申请状态后重试。')
+    if (kind === 'open' || (failure instanceof OpsApiError && failure.code === 'E1005')) {
+      await showDetail(current.id)
+      busy.value = false
+      closeAction()
+      void load()
+    }
   } finally {
     busy.value = false
   }
@@ -172,26 +194,38 @@ onUnmounted(() => detailRequest?.abort())
         <thead><tr><th scope="col">商城</th><th scope="col" class="workflow-mobile-secondary">联系人</th><th scope="col">申请状态</th><th scope="col" class="workflow-mobile-secondary">提交时间（北京时间）</th><th scope="col" class="workflow-row-action">操作</th></tr></thead>
         <tbody>
           <tr v-for="row in rows" :key="row.id">
-            <th scope="row"><span class="workflow-identity">{{ row.name }}<small class="technical-id">{{ row.mallId }}</small></span></th>
+            <th scope="row">
+              <span class="workflow-identity">
+                {{ row.name }}
+                <small class="technical-id">申请编号 {{ row.id }}</small>
+                <small v-if="row.mallId" class="technical-id">商城编号 {{ row.mallId }}</small>
+              </span>
+            </th>
             <td class="workflow-mobile-secondary">{{ row.contactName }}</td>
-            <td><span class="workflow-status" :data-state="row.status">{{ applicationLabels[row.status] }}</span></td>
+            <td><span class="workflow-status" :data-state="row.status">{{ row.openingPending ? '开通结果待确认' : applicationLabels[row.status] }}</span></td>
             <td class="workflow-mobile-secondary"><time :datetime="row.createdAt">{{ formatWorkflowTime(row.createdAt) }}</time></td>
             <td class="workflow-row-action"><Button variant="secondary" :disabled="busy" @click="showDetail(row.id, $event)">查看详情</Button></td>
           </tr>
         </tbody>
       </table>
     </WorkflowList>
-    <section v-if="detailLoading || detailError || detail" class="workflow-panel workflow-panel-body" aria-labelledby="application-detail-title" :aria-busy="detailLoading">
+    <section v-if="detailId !== null" class="workflow-panel workflow-panel-body" aria-labelledby="application-detail-title" :aria-busy="detailLoading">
       <div class="workflow-heading">
         <h2 id="application-detail-title" ref="detailTitle" tabindex="-1">申请详情</h2>
         <Button variant="secondary" :disabled="busy" @click="closeDetail">关闭详情</Button>
       </div>
+      <p v-if="actionError && !action" class="form-error" role="alert">{{ actionError }}</p>
       <p v-if="detailLoading" role="status">正在加载申请详情</p>
-      <p v-else-if="detailError" class="form-error" role="alert">{{ detailError }}</p>
+      <div v-else-if="detailError" class="workflow-actions">
+        <p class="form-error" role="alert">申请详情加载失败。{{ detailError }}</p>
+        <Button variant="secondary" :disabled="busy" @click="retryDetail">重试加载详情</Button>
+      </div>
       <template v-else-if="detail">
         <dl class="workflow-detail">
-          <div><dt>商城</dt><dd>{{ detail.name }}（{{ detail.mallId }}）</dd></div>
-          <div><dt>申请状态</dt><dd>{{ applicationLabels[detail.status] }}</dd></div>
+          <div><dt>申请编号</dt><dd class="technical-id">{{ detail.id }}</dd></div>
+          <div><dt>商城名称</dt><dd>{{ detail.name }}</dd></div>
+          <div><dt>商城编号</dt><dd class="technical-id">{{ detail.mallId ?? '待审核通过后分配' }}</dd></div>
+          <div><dt>申请状态</dt><dd>{{ detail.openingPending ? '开通结果待确认' : applicationLabels[detail.status] }}</dd></div>
           <div><dt>联系人</dt><dd>{{ detail.contactName }}</dd></div>
           <div><dt>联系方式</dt><dd>{{ detail.contactInfo }}</dd></div>
           <div><dt>HTTPS 回调地址</dt><dd class="technical-id">{{ detail.callbackUrl }}</dd></div>
@@ -199,18 +233,21 @@ onUnmounted(() => detailRequest?.abort())
           <div v-if="detail.rejectionReason"><dt>驳回原因</dt><dd>{{ detail.rejectionReason }}</dd></div>
           <div v-if="detail.status === 'PENDING_OPEN' || detail.status === 'OPENED'">
             <dt>联调结果</dt>
-            <dd>{{ !detail.commissionNote ? '尚未记录' : detail.commissionPassed ? '已通过' : '未通过' }}</dd>
+            <dd>{{ detail.commissionPassed == null ? '尚未记录' : detail.commissionPassed ? '已通过' : '未通过' }}</dd>
           </div>
-          <div v-if="detail.commissionNote"><dt>联调说明</dt><dd>{{ detail.commissionNote }}</dd></div>
+          <div v-if="detail.commissionPassed != null && detail.commissionNote"><dt>联调说明</dt><dd>{{ detail.commissionNote }}</dd></div>
         </dl>
+        <p v-if="detail.openingPending">开通结果待确认，回调地址和联调结果暂时锁定。</p>
         <div class="workflow-actions">
           <template v-if="canReview && detail.status === 'PENDING_REVIEW'">
             <Button @click="startAction('approve', $event)">审核通过</Button>
             <Button variant="secondary" @click="startAction('reject', $event)">驳回申请</Button>
           </template>
           <template v-if="detail.status === 'PENDING_OPEN'">
-            <Button v-if="canReview" variant="secondary" @click="startAction('commission', $event)">记录联调结果</Button>
-            <Button v-if="canOpen && detail.commissionPassed" @click="startAction('open', $event)">开通商城</Button>
+            <Button v-if="canReview && !detail.openingPending" variant="secondary" @click="startAction('commission', $event)">记录联调结果</Button>
+            <Button v-if="canOpen && (detail.openingPending || detail.commissionPassed)" @click="startAction('open', $event)">
+              {{ detail.openingPending ? '重试开通' : '开通商城' }}
+            </Button>
           </template>
         </div>
       </template>

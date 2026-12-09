@@ -38,7 +38,9 @@ export type ApplicationStatus = 'PENDING_REVIEW' | 'PENDING_OPEN' | 'REJECTED' |
 
 export interface MallApplication {
   id: number
-  mallId: string
+  mallId: string | null
+  version: number
+  openingPending: boolean
   name: string
   callbackUrl: string
   contactName: string
@@ -410,21 +412,21 @@ export const opsApi = {
     return request<MallApplication>(workflowPath('/onboarding/applications', id), { signal })
   },
 
-  reviewApplication(id: number, action: 'approve' | 'reject', reason?: string) {
+  reviewApplication(id: number, action: 'approve' | 'reject', version: number, reason?: string) {
     return request<MallApplication>(workflowPath('/onboarding/applications', id, action), {
-      method: 'POST', body: action === 'reject' ? { reason } : undefined,
+      method: 'POST', body: action === 'reject' ? { reason, version } : { version },
     })
   },
 
-  commissionApplication(id: number, passed: boolean, note: string) {
+  commissionApplication(id: number, passed: boolean, note: string, version: number) {
     return request<MallApplication>(workflowPath('/onboarding/applications', id, 'commission'), {
-      method: 'POST', body: { passed, note },
+      method: 'POST', body: { passed, note, version },
     })
   },
 
-  openApplication(id: number) {
+  openApplication(id: number, version: number) {
     return request<{ mallId: string; token: string | null }>(workflowPath('/onboarding/applications', id, 'open'), {
-      method: 'POST',
+      method: 'POST', body: { version },
     })
   },
 

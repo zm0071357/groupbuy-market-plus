@@ -1,5 +1,5 @@
-import { ClipboardCheck, ClipboardList, KeyRound, LayoutDashboard, ListTree, Megaphone, Shield, SlidersHorizontal, Store, Users } from 'lucide-vue-next'
-import { CONFIG_PERMISSIONS, USER_PERMISSIONS, WORKFLOW_PERMISSIONS } from './api/ops'
+import { ClipboardList, KeyRound, ListTree, Shield, Users } from 'lucide-vue-next'
+import { USER_PERMISSIONS, WORKFLOW_PERMISSIONS } from './api/ops'
 
 export const SYSTEM_NAVIGATION = [
   {
@@ -20,47 +20,15 @@ export const SYSTEM_NAVIGATION = [
   },
 ] as const
 
-const WORKBENCH_NAVIGATION = [
-  {
-    name: 'dashboard', path: 'workbench/overview', label: '运营概览', icon: LayoutDashboard,
-    permission: WORKFLOW_PERMISSIONS.applications, alternatePermission: WORKFLOW_PERMISSIONS.reviewSubmissions, menuCode: 'workbench:dashboard',
-  },
-] as const
-
 const ONBOARDING_NAVIGATION = [
   {
     name: 'applications', path: 'onboarding/applications', label: '入驻申请', icon: ClipboardList,
     permission: WORKFLOW_PERMISSIONS.applications, menuCode: 'onboarding:application',
   },
-  {
-    name: 'mall-config', path: 'config/malls', label: '已接入商城', icon: Store,
-    permission: CONFIG_PERMISSIONS.mallList, menuCode: 'config:mall',
-  },
-] as const
-
-const CAMPAIGN_NAVIGATION = [
-  {
-    name: 'campaigns', path: 'operations/campaigns', label: '平台大促', icon: Megaphone,
-    permission: WORKFLOW_PERMISSIONS.campaigns, menuCode: 'campaign:activity',
-  },
-  {
-    name: 'submissions', path: 'operations/campaign-submissions', label: '商品报名审核', icon: ClipboardCheck,
-    permission: WORKFLOW_PERMISSIONS.reviewSubmissions, menuCode: 'campaign:submission',
-  },
-] as const
-
-const CONFIG_NAVIGATION = [
-  {
-    name: 'dcc-config', path: 'config/dcc', label: '全局 DCC', icon: SlidersHorizontal,
-    permission: CONFIG_PERMISSIONS.dccList, menuCode: 'config:dcc',
-  },
 ] as const
 
 export const NAVIGATION_GROUPS = [
-  { label: '工作台', items: WORKBENCH_NAVIGATION },
   { label: '商城接入', items: ONBOARDING_NAVIGATION },
-  { label: '活动运营', items: CAMPAIGN_NAVIGATION },
-  { label: '参数配置', items: CONFIG_NAVIGATION },
   { label: '系统管理', items: SYSTEM_NAVIGATION },
 ] as const
 
@@ -71,7 +39,7 @@ export const ALL_NAVIGATION = NAVIGATION_GROUPS.flatMap(({ label, items }) =>
 )
 
 export function canAccessNavigation(
-  item: { permission: string; alternatePermission?: string }, hasPermission: (code: string) => boolean,
+  item: { permission: string }, hasPermission: (code: string) => boolean,
 ) {
-  return hasPermission(item.permission) || (item.alternatePermission !== undefined && hasPermission(item.alternatePermission))
+  return hasPermission(item.permission)
 }
