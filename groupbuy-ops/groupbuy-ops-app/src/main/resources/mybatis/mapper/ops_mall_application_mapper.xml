@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.IMallApplicationDao">
+    <resultMap id="mallApplication" type="groupbuy.ops.infrastructure.dao.po.MallApplicationPO">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="registration_id" javaType="string"/>
+            <arg column="applicant_id" javaType="string"/>
+            <arg column="submission_key" javaType="string"/>
+            <arg column="submission_fingerprint" javaType="string"/>
+            <arg column="mall_id" javaType="string"/>
+            <arg column="name" javaType="string"/>
+            <arg column="callback_url" javaType="string"/>
+            <arg column="contact_name" javaType="string"/>
+            <arg column="contact_info" javaType="string"/>
+            <arg column="status" javaType="groupbuy.ops.domain.mall.model.valobj.MallApplicationStatus"/>
+            <arg column="rejection_reason" javaType="string"/>
+            <arg column="commission_passed" javaType="_boolean"/>
+            <arg column="commission_note" javaType="string"/>
+            <arg column="version" javaType="_long"/>
+            <arg column="callback_version" javaType="_long"/>
+            <arg column="commission_callback_version" javaType="long"/>
+            <arg column="opening_callback_version" javaType="long"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="applicationColumns">
+        id, registration_id, applicant_id, submission_key, submission_fingerprint, mall_id, name, callback_url,
+        contact_name, contact_info, status, rejection_reason, commission_passed, commission_note, version,
+        callback_version, commission_callback_version, opening_callback_version, created_at, updated_at
+    </sql>
+
+    <sql id="merchantApplicant">
+        applicant_source = 'MERCHANT' AND applicant_id = #{applicantId}
+    </sql>
+
+    <!-- 申请人读写约束申请编号和新商家账号归属，运营写入按申请编号持有行锁。 -->
+    <select id="find" resultMap="mallApplication">
+        SELECT <include refid="applicationColumns"/> FROM ops_mall_application WHERE id = #{id}
+        <if test="applicantId != null">AND <include refid="merchantApplicant"/></if>
+        <if test="lock">FOR UPDATE</if>
+    </select>
+
+    <select id="findSubmission" resultMap="mallApplication">
+        SELECT <include refid="applicationColumns"/> FROM ops_mall_application
+        WHERE <include refid="merchantApplicant"/> AND submission_key = #{submissionKey}
+    </select>
+
+    <select id="list" resultMap="mallApplication">
+        SELECT <include refid="applicationColumns"/> FROM ops_mall_application WHERE id &gt; #{afterId}
+        <if test="applicantId != null">AND <include refid="merchantApplicant"/></if>
+        <if test="status != null">AND status = #{status}</if>
+        ORDER BY id LIMIT #{limit}
+    </select>
+
+    <!-- 由申请人和首次提交幂等键的唯一约束处理并发重试。 -->
+    <insert id="insert">
+        INSERT INTO ops_mall_application
+            (registration_id, applicant_source, applicant_id, submission_key, submission_fingerprint, name,
+             callback_url, contact_name, contact_info, status, created_at, updated_at)
+        VALUES (#{row.registrationId}, 'MERCHANT', #{row.applicantId}, #{row.submissionKey}, #{row.submissionFingerprint},
+                #{row.name}, #{row.callbackUrl}, #{row.contactName}, #{row.contactInfo}, #{row.status},
+                #{row.createdAt}, #{row.updatedAt})
+    </insert>
+
+    <!-- 只接受读取时的申请归属和版本，冻结开通与回调和联调修改共用这一条件。 -->
+    <update id="update">
+        UPDATE ops_mall_application SET mall_id = #{row.mallId,jdbcType=VARCHAR}, name = #{row.name},
+            callback_url = #{row.callbackUrl}, contact_name = #{row.contactName}, contact_info = #{row.contactInfo},
+            status = #{row.status}, rejection_reason = #{row.rejectionReason,jdbcType=VARCHAR},
+            commission_passed = #{row.commissionPassed}, commission_note = #{row.commissionNote,jdbcType=VARCHAR},
+            version = #{row.version}, callback_version = #{row.callbackVersion},
+            commission_callback_version = #{row.commissionCallbackVersion,jdbcType=BIGINT},
+            opening_callback_version = #{row.openingCallbackVersion,jdbcType=BIGINT}, updated_at = #{row.updatedAt}
+        WHERE id = #{row.id} AND applicant_id = #{row.applicantId} AND version = #{expectedVersion}
+    </update>
+
+    <insert id="insertReview">
+        INSERT INTO ops_mall_application_review
+            (application_id, application_version, reviewer_id, decision, reason, reviewed_at)
+        VALUES (#{id}, #{version}, #{reviewerId}, #{decision}, #{reason,jdbcType=VARCHAR}, #{reviewedAt})
+    </insert>
+</mapper>

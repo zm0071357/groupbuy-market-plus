@@ -65,7 +65,7 @@ class OpsSystemCaseTest {
     }
 
     @Test
-    void firstBatchOnlyPublishesSystemPermissionsInSessionView() {
+    void sessionViewFiltersUnreleasedPermissions() {
         var actor = new SessionIdentity(USER_ID, "tester", "测试用户", 8,
                 Set.of(RoleCode.SUPER_ADMIN), List.of(
                 new PermissionGrant("system:user:list", null, "查询用户", PermissionKind.ACTION, 1),

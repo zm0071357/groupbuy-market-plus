@@ -17,6 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.Map;
+import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -59,7 +60,9 @@ class SystemHttpIntegrationTest {
                 .andExpect(jsonPath("$.data.menus").isArray())
                 .andReturn().getResponse().getContentAsByteArray()).path("data");
         assertThat(user.path("permissionCodes")).isNotEmpty();
-        user.path("permissionCodes").forEach(code -> assertThat(code.asText()).startsWith("system"));
+        assertThat(StreamSupport.stream(user.path("permissionCodes").spliterator(), false).map(JsonNode::asText).toList())
+                .contains("system:user:list", "onboarding:application:list", "onboarding:application:commission")
+                .doesNotContain("workbench:dashboard", "config:mall", "campaign:list");
         mvc.perform(get(BASE + "/system/roles").header(HttpHeaders.AUTHORIZATION, session))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(3));
         mvc.perform(get(BASE + "/system/permissions").header(HttpHeaders.AUTHORIZATION, session))

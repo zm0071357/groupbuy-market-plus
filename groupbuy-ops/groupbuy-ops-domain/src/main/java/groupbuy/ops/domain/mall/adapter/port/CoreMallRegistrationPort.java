@@ -1,0 +1,11 @@
+package groupbuy.ops.domain.mall.adapter.port;
+
+/** 以稳定登记标识在拼团核心登记并启用商城。 */
+public interface CoreMallRegistrationPort {
+    /** 返回核心确认的商城标识与首次签发的凭证，重放时凭证为空。 */
+    Credential register(String registrationId, String mallId, String name, String callbackUrl);
+
+    /** 仅向本次开通调用者返回的凭证，不写入运营库。 */
+    record Credential(String mallId, String token) {
+    }
+}
