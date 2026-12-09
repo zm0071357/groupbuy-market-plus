@@ -55,6 +55,8 @@ groupbuy:
     bootstrap:
       username: ${GROUPBUY_OPS_BOOTSTRAP_USERNAME:}
       password: ${GROUPBUY_OPS_BOOTSTRAP_PASSWORD:}
+    logout:
+      encryption-key: ${GROUPBUY_OPS_LOGOUT_ENCRYPTION_KEY:}
   merchant:
     enabled: ${GROUPBUY_MERCHANT_ENABLED:false}
     smtp:

@@ -20,7 +20,7 @@ npm --prefix groupbuy-ops-web run build
 
 首次部署使用 [MySQL 8 初始化脚本](db/init.sql)。已有数据库按照 [开放平台后端说明](groupbuy-ops/README.md) 应用尚未执行的迁移，再核对账号、邮箱绑定、申请归属及在途开通记录。
 
-按[拼团服务配置](groupbuy-core/README.md#快速开始)和[开放平台后端配置](groupbuy-ops/README.md)准备数据源、Redis、核心管理凭证及邮箱发信。然后启动核心和开放平台，再启动前端。
+按[拼团服务配置](groupbuy-core/README.md#快速开始)和[开放平台后端配置](groupbuy-ops/README.md)准备数据源、Redis、运营退出任务加密密钥、核心管理凭证及邮箱发信。然后启动核心和开放平台，再启动前端。
 
 ```bash
 java -jar groupbuy-core/groupbuy-core-app/target/groupbuy-core-app.jar

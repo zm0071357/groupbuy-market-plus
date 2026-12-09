@@ -4,6 +4,7 @@ import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import groupbuy.ops.trigger.job.OpsLogoutRetryJob;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -40,7 +41,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.sql.init.schema-locations=classpath:db/migration/2026-12-04-1-ops-system.sql,"
                 + "classpath:db/migration/2026-12-04-2-ops-parameter-config.sql,"
                 + "classpath:db/migration/2026-12-07-3-ops-platform-permissions.sql,"
-                + "classpath:db/migration/2026-12-09-1-platform-login-identity.sql",
+                + "classpath:db/migration/2026-12-09-1-platform-login-identity.sql,"
+                + "classpath:db/migration/2026-12-09-3-ops-logout-task.sql",
+        "groupbuy.ops.logout.encryption-key=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
+        "groupbuy.ops.logout.retry-scan-interval=PT1H",
         "groupbuy.ops.bootstrap.username=system-test-admin",
         "groupbuy.ops.bootstrap.password=admin-test-only-pass"
 })
@@ -196,6 +200,52 @@ class SystemHttpIntegrationTest {
         mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, staff))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.username").value("transaction-test-user"));
         login("transaction-test-user", STAFF_PASSWORD);
+    }
+
+    @Test
+    void logoutSucceedsWhenAuditTemporarilyFailsAfterRevocation() throws Exception {
+        String admin = admin();
+        long userId = create(admin, "logout-audit-test-user", "OPERATOR");
+        String session = login("logout-audit-test-user", STAFF_PASSWORD);
+        jdbc.execute("ALTER TABLE ops_audit_log ADD CONSTRAINT reject_test_logout CHECK (action <> 'LOGOUT' OR actor_id <> "
+                + userId + ")");
+        try {
+            mvc.perform(post(BASE + "/auth/logout").header(HttpHeaders.AUTHORIZATION, session))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"));
+            unauthorized(session);
+        } finally {
+            jdbc.execute("ALTER TABLE ops_audit_log DROP CONSTRAINT reject_test_logout");
+        }
+
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ops_logout_task WHERE actor_id = ? AND completed_at IS NULL", Integer.class, userId))
+                .isEqualTo(1);
+        jdbc.update("UPDATE ops_logout_task SET next_attempt_at = CURRENT_TIMESTAMP(3) WHERE actor_id = ?", userId);
+        OpsLogoutRetryJob retryJob = context.getBean(OpsLogoutRetryJob.class);
+        retryJob.retry();
+        retryJob.retry();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ops_audit_log WHERE actor_id = ? AND action = 'LOGOUT'",
+                Integer.class, userId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM ops_logout_task WHERE actor_id = ? AND completed_at IS NOT NULL AND token_ciphertext IS NULL",
+                Integer.class, userId)).isEqualTo(1);
+    }
+
+    @Test
+    void logoutPreservesSessionIfDurableTaskCannotBeWritten() throws Exception {
+        String admin = admin();
+        long userId = create(admin, "logout-storage-test-user", "OPERATOR");
+        String session = login("logout-storage-test-user", STAFF_PASSWORD);
+        jdbc.execute("ALTER TABLE ops_logout_task ADD CONSTRAINT reject_test_logout_task CHECK (actor_id <> "
+                + userId + ")");
+        try {
+            mvc.perform(post(BASE + "/auth/logout").header(HttpHeaders.AUTHORIZATION, session))
+                    .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("E1000"));
+            mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, session))
+                    .andExpect(status().isOk());
+        } finally {
+            jdbc.execute("ALTER TABLE ops_logout_task DROP CONSTRAINT reject_test_logout_task");
+        }
     }
 
     @Test
