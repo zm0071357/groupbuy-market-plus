@@ -129,6 +129,7 @@ export interface CurrentUser {
   roles: RoleCode[]
   permissionCodes: string[]
   menus: PermissionNode[]
+  email?: string | null
 }
 
 export interface UserAccount {
@@ -151,9 +152,11 @@ export interface CreateUserRequest {
   roles: RoleCode[]
 }
 
-interface LoginResult {
+export type AccountType = 'OPERATOR' | 'MERCHANT'
+
+interface PlatformLoginResult {
   token: string
-  user: CurrentUser
+  accountType: AccountType
 }
 
 interface OpsResponse<T> {
@@ -175,6 +178,7 @@ export class OpsApiError extends Error {
 }
 
 const BASE_URL = '/ops/api/v1'
+const PLATFORM_AUTH_URL = '/platform/api/v1/auth'
 const REQUEST_TIMEOUT_MS = 15_000
 
 let bearerToken: string | null = null
@@ -200,7 +204,7 @@ function isEnvelope(value: unknown): value is OpsResponse<unknown> {
 }
 
 function invalidResponse(status = 200) {
-  return new OpsApiError('运营服务返回的数据格式异常', status, 'INVALID_RESPONSE')
+  return new OpsApiError('开放平台返回的数据格式异常', status, 'INVALID_RESPONSE')
 }
 
 function isSafeId(value: unknown): value is number {
@@ -215,7 +219,7 @@ function isPermissionTree(value: unknown): value is PermissionNode[] {
   )
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(path: string, options: RequestOptions = {}, baseUrl = BASE_URL): Promise<T> {
   const tokenUsed = options.anonymous ? null : bearerToken
   const headers = new Headers({ Accept: 'application/json' })
   if (tokenUsed) headers.set('Authorization', `Bearer ${tokenUsed}`)
@@ -230,7 +234,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   let response: Response
   let payload: unknown
   try {
-    response = await fetch(`${BASE_URL}${path}`, {
+    response = await fetch(`${baseUrl}${path}`, {
       method: options.method ?? 'GET',
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -251,22 +255,21 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   } catch (error) {
     if (options.signal?.aborted) throw options.signal.reason
     if (controller.signal.aborted) throw new OpsApiError('请求超时，请稍后重试', 0, 'TIMEOUT')
-    throw new OpsApiError('暂时无法连接运营服务，请稍后重试', 0, 'NETWORK_ERROR')
+    throw new OpsApiError('暂时无法连接开放平台，请稍后重试', 0, 'NETWORK_ERROR')
   } finally {
     clearTimeout(timeout)
     options.signal?.removeEventListener('abort', abortRequest)
   }
 
-  if (response.status === 401) {
-    const message = options.anonymous ? '登录失败，请检查登录名和密码' : '会话已失效，请重新登录'
-    throw new OpsApiError(message, 401, 'E1002')
+  if (response.status === 401 && !options.anonymous) {
+    throw new OpsApiError('会话已失效，请重新登录', 401, 'E1002')
   }
   if (response.status === 403) throw new OpsApiError('没有操作权限', 403, 'E1003')
   if (response.status === 504 && isEnvelope(payload) && payload.code === 'E1007') {
     throw new OpsApiError(payload.info || '写入结果未知，请核对状态后再操作', 504, 'E1007')
   }
   if (response.status >= 500) {
-    throw new OpsApiError('运营服务暂时不可用，请稍后重试', response.status, 'E1000')
+    throw new OpsApiError('开放平台暂时不可用，请稍后重试', response.status, 'E1000')
   }
   if (!isEnvelope(payload)) throw invalidResponse(response.status)
   if (!response.ok || payload.code !== '0000') {
@@ -304,24 +307,20 @@ async function workflowList<T extends { id: number }>(
 }
 
 export const opsApi = {
-  async login(username: string, password: string) {
-    const result = await request<LoginResult | null>('/auth/login', {
-      method: 'POST',
-      body: { username, password },
-      anonymous: true,
-    })
-    if (!result || typeof result.token !== 'string' || !result.token.trim()) {
-      throw invalidResponse()
-    }
-    return { token: result.token, user: checkCurrentUser(result.user) }
-  },
-
   async me() {
     return checkCurrentUser(await request<CurrentUser | null>('/auth/me'))
   },
 
   logout() {
     return request<null>('/auth/logout', { method: 'POST' })
+  },
+
+  sendEmailBindingCode(email: string) {
+    return request<{ retryAfterSeconds: number }>('/auth/email/code', { method: 'POST', body: { email } })
+  },
+
+  bindEmail(email: string, code: string) {
+    return request<null>('/auth/email/bind', { method: 'POST', body: { email, code } })
   },
 
   async listUsers(afterId: number, limit: number, signal?: AbortSignal) {
@@ -478,6 +477,31 @@ export const opsApi = {
     const setting = await request<DccConfig>(`/config/dcc/${key}`, { method: 'PUT', body: { value } })
     if (!setting || setting.key !== key || typeof setting.value !== 'string') throw invalidResponse()
     return setting
+  },
+}
+
+async function authenticate(path: string, body: Record<string, string>) {
+  const result = await request<PlatformLoginResult | null>(path, {
+    method: 'POST', anonymous: true, body,
+  }, PLATFORM_AUTH_URL)
+  if (!result || typeof result.token !== 'string' || !result.token.trim()
+    || (result.accountType !== 'OPERATOR' && result.accountType !== 'MERCHANT')) {
+    throw invalidResponse()
+  }
+  return result
+}
+
+export const platformApi = {
+  login(username: string, password: string) {
+    return authenticate('/login', { username, password })
+  },
+  sendLoginCode(email: string) {
+    return request<{ retryAfterSeconds: number }>('/login-code', {
+      method: 'POST', anonymous: true, body: { email },
+    }, PLATFORM_AUTH_URL)
+  },
+  loginByEmail(email: string, code: string) {
+    return authenticate('/login-by-email', { email, code })
   },
 }
 

@@ -7,6 +7,7 @@ import '@fontsource/ibm-plex-mono/latin-400.css'
 import App from './App.vue'
 import { createOpsRouter } from './router'
 import './styles.css'
+import './components/onboarding/onboarding.css'
 
 const app = createApp(App)
 const pinia = createPinia()

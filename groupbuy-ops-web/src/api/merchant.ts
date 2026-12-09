@@ -1,6 +1,7 @@
 export interface MerchantUser {
   id: number
   email: string
+  username: string
   role: string
   landingPath: string
 }
@@ -8,6 +9,7 @@ export interface MerchantUser {
 interface AuthResult {
   token: string
   user: MerchantUser
+  username: string
 }
 
 export type ApplicationState = 'PENDING_REVIEW' | 'REJECTED' | 'PENDING_OPEN' | 'OPENED'
@@ -31,7 +33,7 @@ export interface MallApplication extends ApplicationInput {
 }
 
 export class MerchantApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code: string) {
+  constructor(message: string, readonly status: number, readonly code: string, readonly data?: unknown) {
     super(message)
     this.name = 'MerchantApiError'
   }
@@ -87,16 +89,16 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   } catch (failure) {
     if (options.signal?.aborted) throw failure
     if (failure instanceof SyntaxError) {
-      throw new MerchantApiError('商家服务返回的数据格式异常，请稍后重试。', 0, 'INVALID_RESPONSE')
+      throw new MerchantApiError('开放平台返回的数据格式异常，请稍后重试。', 0, 'INVALID_RESPONSE')
     }
-    throw new MerchantApiError('暂时无法连接商家服务，请稍后重试。', 0, 'NETWORK_ERROR')
+    throw new MerchantApiError('暂时无法连接开放平台，请稍后重试。', 0, 'NETWORK_ERROR')
   }
 
   if (!isEnvelope(payload)) {
-    throw new MerchantApiError('商家服务返回的数据格式异常，请稍后重试。', response.status, 'INVALID_RESPONSE')
+    throw new MerchantApiError('开放平台返回的数据格式异常，请稍后重试。', response.status, 'INVALID_RESPONSE')
   }
   if (!response.ok || payload.code !== '0000') {
-    throw new MerchantApiError(payload.info || '操作失败，请稍后重试。', response.status, payload.code)
+    throw new MerchantApiError(payload.info || '操作失败，请稍后重试。', response.status, payload.code, payload.data)
   }
   return payload.data as T
 }
@@ -116,13 +118,18 @@ export const merchantApi = {
       method: 'POST', anonymous: true, body: { email, verificationCode, password },
     })
   },
-  login(email: string, password: string) {
-    return request<AuthResult>('/auth/login', {
+  resendRegistrationNotice(email: string, password: string) {
+    return request<null>('/auth/registration-notice', {
       method: 'POST', anonymous: true, body: { email, password },
     })
   },
-  me() {
-    return request<MerchantUser>('/auth/me')
+  async me() {
+    const user = await request<MerchantUser | null>('/auth/me')
+    if (!user || !Number.isSafeInteger(user.id) || user.id < 1 || typeof user.email !== 'string'
+      || typeof user.username !== 'string' || typeof user.role !== 'string' || typeof user.landingPath !== 'string') {
+      throw new MerchantApiError('开放平台返回的账号信息异常，请稍后重试。', 200, 'INVALID_RESPONSE')
+    }
+    return user
   },
   logout() {
     return request<null>('/auth/logout', { method: 'POST' })

@@ -142,7 +142,7 @@ async function applyChange(change: UserChange) {
       break
   }
 
-  if (change.kind !== 'create' && change.user.id === session.user?.id) {
+  if (change.kind !== 'create' && change.user.id === session.operator?.id) {
     try {
       // 修改自己的账号后，确认当前会话是否仍然有效。
       await session.refresh()
