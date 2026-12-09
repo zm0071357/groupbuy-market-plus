@@ -25,9 +25,6 @@ public interface ISystemManagementService {
     /** 验证账号和会话版本后，查询该用户当前的角色和权限。 */
     SessionIdentityVO session(long userId, long authVersion);
 
-    /** 记录操作员主动退出。 */
-    void logout(long actorId);
-
     /** 有权的操作员以 ID 为游标查询账号，每次最多返回 100 条。 */
     List<UserSummaryVO> listUsers(SessionIdentityVO actor, long afterId, int limit);
 

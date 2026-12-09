@@ -86,12 +86,6 @@ public class SystemManagementService implements ISystemManagementService {
         return identity(user);
     }
 
-    /** 记录操作员主动退出。 */
-    @Override
-    public void logout(long actorId) {
-        repository.appendAudit(actorId, "LOGOUT", Long.toString(actorId), SUCCESS);
-    }
-
     /** 以操作员 ID 为游标查询账号，每次最多返回 100 条。 */
     @Override
     public List<UserSummaryVO> listUsers(SessionIdentityVO actor, long afterId, int limit) {

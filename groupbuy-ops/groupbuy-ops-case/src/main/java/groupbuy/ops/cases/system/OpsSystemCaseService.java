@@ -1,5 +1,6 @@
 package groupbuy.ops.cases.system;
 
+import groupbuy.ops.cases.IOpsLogoutCaseService;
 import groupbuy.ops.cases.IOpsSystemCaseService;
 import groupbuy.ops.domain.identity.adapter.repository.IPlatformLoginRepository;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO;
@@ -29,6 +30,9 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
 
     @Resource
     private IOpsSessionPort sessions;
+
+    @Resource
+    private IOpsLogoutCaseService opsLogout;
 
     @Resource
     private IPlatformLoginRepository loginIdentities;
@@ -89,8 +93,7 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
 
     @Override
     public void logout(String token, SessionIdentityVO actor) {
-        sessions.revoke(token);
-        system.logout(actor.id());
+        opsLogout.logout(token, actor.id());
     }
 
     @Override
