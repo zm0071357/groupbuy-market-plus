@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http.exception;
 
-import groupbuy.merchant.types.MerchantError;
+import groupbuy.ops.types.MerchantError;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.types.OpsError;
 import jakarta.servlet.http.HttpServletRequest;

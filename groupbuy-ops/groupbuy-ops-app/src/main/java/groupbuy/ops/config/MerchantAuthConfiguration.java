@@ -1,5 +1,6 @@
 package groupbuy.ops.config;
 
+import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import jakarta.annotation.Resource;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
@@ -7,10 +8,12 @@ import org.redisson.config.Config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.mail.MailProperties;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -20,7 +23,9 @@ import java.util.Properties;
 /** 装配商家会话和注册验证码存储，以及有界异步发信队列。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "groupbuy.merchant.enabled", havingValue = "true")
-@ComponentScan("groupbuy.merchant")
+@ComponentScan(basePackages = "groupbuy.ops", useDefaultFilters = false,
+        includeFilters = @ComponentScan.Filter(type = FilterType.ANNOTATION, classes = MerchantFeatureComponent.class),
+        excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
 public class MerchantAuthConfiguration {
 
     @Resource(name = "merchantMailProperties")
