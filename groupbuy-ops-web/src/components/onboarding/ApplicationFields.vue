@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import type { ApplicationInput } from '../api'
-import { validateCallback } from '../onboarding'
+import type { ApplicationInput } from '../../api/merchant'
+import { validateCallback } from './onboarding'
 
 const props = defineProps<{
   initial: ApplicationInput
@@ -37,22 +37,22 @@ function submit() {
     <fieldset class="fields form-grid" :disabled="busy">
       <div v-if="!callbackOnly" class="field full-width">
         <label for="application-name">商城名称</label>
-        <input id="application-name" v-model="draft.name" name="name" maxlength="100" :readonly="locked" required />
+        <input class="field-input" id="application-name" v-model="draft.name" name="name" maxlength="100" :readonly="locked" required />
       </div>
       <div v-if="!callbackOnly" class="field">
         <label for="application-contact-name">联系人</label>
-        <input id="application-contact-name" v-model="draft.contactName" name="contactName" maxlength="100" autocomplete="name" :readonly="locked" required />
+        <input class="field-input" id="application-contact-name" v-model="draft.contactName" name="contactName" maxlength="100" autocomplete="name" :readonly="locked" required />
       </div>
       <div v-if="!callbackOnly" class="field">
         <label for="application-contact-info">联系方式</label>
-        <input
+        <input class="field-input"
           id="application-contact-info" v-model="draft.contactInfo" name="contactInfo" maxlength="200"
           placeholder="手机号码或电子邮箱" :readonly="locked" required
         />
       </div>
       <div class="field full-width">
         <label for="application-callback">HTTPS 回调地址</label>
-        <input
+        <input class="field-input"
           id="application-callback" v-model="draft.callbackUrl" name="callbackUrl" type="url"
           autocapitalize="none" spellcheck="false" maxlength="2048" placeholder="https://example.com/callback"
           aria-describedby="callback-hint" :aria-invalid="callbackError ? true : undefined"

@@ -2,9 +2,9 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ChevronLeft, RefreshCw } from 'lucide-vue-next'
-import { errorMessage, MerchantApiError, merchantApi, type ApplicationInput, type MallApplication } from '../api'
-import ApplicationFields from '../components/ApplicationFields.vue'
-import { applicationStatus, formatApplicationTime } from '../onboarding'
+import { errorMessage, MerchantApiError, merchantApi, type ApplicationInput, type MallApplication } from '../../api/merchant'
+import ApplicationFields from '../../components/onboarding/ApplicationFields.vue'
+import { applicationStatus, formatApplicationTime } from '../../components/onboarding/onboarding'
 
 const route = useRoute()
 const id = computed(() => Number(route.params.id))
@@ -99,12 +99,12 @@ onUnmounted(() => request?.abort())
 </script>
 
 <template>
-  <section class="narrow-content" aria-labelledby="detail-title">
-    <RouterLink :to="{ name: 'applications' }" class="back-link"><ChevronLeft :size="16" aria-hidden="true" /> 我的申请</RouterLink>
+  <section class="merchant-onboarding narrow-content" aria-labelledby="detail-title">
+    <RouterLink :to="{ name: 'merchant-applications' }" class="back-link"><ChevronLeft :size="16" aria-hidden="true" /> 我的申请</RouterLink>
     <header class="page-heading">
       <div>
         <h1 id="detail-title" ref="heading" tabindex="-1">申请详情</h1>
-        <p v-if="application">申请编号 <span class="technical">{{ application.id }}</span></p>
+        <p v-if="application">申请编号 <span class="technical-id">{{ application.id }}</span></p>
       </div>
       <button v-if="application && !edit" type="button" class="button button-secondary" :disabled="loading || busy" @click="refresh">
         <RefreshCw :size="16" aria-hidden="true" /> 刷新
@@ -128,11 +128,11 @@ onUnmounted(() => request?.abort())
         <p v-if="application.status === 'PENDING_REVIEW'" class="muted">审核期间，已提交的资料暂时锁定。</p>
         <p v-if="application.openingPending" class="muted">开通结果待确认，回调地址暂时锁定。</p>
         <dl class="detail-grid">
-          <div><dt>商城编号</dt><dd class="technical">{{ application.mallId ?? '待审核通过后分配' }}</dd></div>
+          <div><dt>商城编号</dt><dd class="technical-id">{{ application.mallId ?? '待审核通过后分配' }}</dd></div>
           <div><dt>更新时间（北京时间）</dt><dd><time :datetime="application.updatedAt">{{ formatApplicationTime(application.updatedAt) }}</time></dd></div>
           <div><dt>联系人</dt><dd>{{ application.contactName }}</dd></div>
           <div><dt>联系方式</dt><dd>{{ application.contactInfo }}</dd></div>
-          <div class="full-width"><dt>HTTPS 回调地址</dt><dd class="technical">{{ application.callbackUrl }}</dd></div>
+          <div class="full-width"><dt>HTTPS 回调地址</dt><dd class="technical-id">{{ application.callbackUrl }}</dd></div>
           <div v-if="application.status === 'REJECTED' && application.rejectionReason" class="full-width rejection">
             <dt>驳回原因</dt><dd>{{ application.rejectionReason }}</dd>
           </div>

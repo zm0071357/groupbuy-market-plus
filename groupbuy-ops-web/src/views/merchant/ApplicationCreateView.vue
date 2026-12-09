@@ -2,13 +2,15 @@
 import { onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ChevronLeft } from 'lucide-vue-next'
-import { errorMessage, MerchantApiError, merchantApi, type ApplicationInput } from '../api'
-import ApplicationFields from '../components/ApplicationFields.vue'
-import { emptyApplication, forgetSubmission, markSubmissionConflict, pendingSubmission, submissionId } from '../onboarding'
-import { currentUser } from '../session'
+import { errorMessage, MerchantApiError, merchantApi, type ApplicationInput } from '../../api/merchant'
+import ApplicationFields from '../../components/onboarding/ApplicationFields.vue'
+import { emptyApplication, forgetSubmission, markSubmissionConflict, pendingSubmission, submissionId } from '../../components/onboarding/onboarding'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const router = useRouter()
-const accountId = currentUser.value?.id
+const accountId = session.merchant?.id
 const pending = ref(accountId === undefined ? null : pendingSubmission(accountId))
 const initial = pending.value?.input ?? emptyApplication()
 const busy = ref(false)
@@ -28,7 +30,7 @@ async function submit(input: ApplicationInput) {
       throw new MerchantApiError('暂时无法确认申请编号，请重试。', 200, 'INVALID_RESPONSE')
     }
     forgetSubmission(accountId)
-    if (active) await router.replace({ name: 'application', params: { id: result.id } })
+    if (active) await router.replace({ name: 'merchant-application', params: { id: result.id } })
   } catch (failure) {
     if (failure instanceof MerchantApiError && failure.code === 'E2005') {
       markSubmissionConflict(accountId)
@@ -45,8 +47,8 @@ async function submit(input: ApplicationInput) {
 </script>
 
 <template>
-  <section class="narrow-content" aria-labelledby="create-title">
-    <RouterLink :to="{ name: 'applications' }" class="back-link"><ChevronLeft :size="16" aria-hidden="true" /> 我的申请</RouterLink>
+  <section class="merchant-onboarding narrow-content" aria-labelledby="create-title">
+    <RouterLink :to="{ name: 'merchant-applications' }" class="back-link"><ChevronLeft :size="16" aria-hidden="true" /> 我的申请</RouterLink>
     <header class="page-heading">
       <div>
         <h1 id="create-title" tabindex="-1">提交入驻申请</h1>
@@ -56,7 +58,7 @@ async function submit(input: ApplicationInput) {
     <div class="sheet form-sheet">
       <template v-if="pending?.conflict">
         <p class="notice notice-error" role="alert">上次提交存在冲突。请先在我的申请中核对办理结果。</p>
-        <RouterLink :to="{ name: 'applications' }" class="button button-primary">查看我的申请</RouterLink>
+        <RouterLink :to="{ name: 'merchant-applications' }" class="button button-primary">查看我的申请</RouterLink>
       </template>
       <template v-else>
         <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
@@ -65,7 +67,7 @@ async function submit(input: ApplicationInput) {
           :initial="initial" :busy="busy" :locked="Boolean(pending)"
           :submit-label="pending ? '重试提交' : '提交申请'" @submit="submit"
         >
-          <RouterLink v-if="!busy" :to="{ name: 'applications' }" class="button button-secondary">返回我的申请</RouterLink>
+          <RouterLink v-if="!busy" :to="{ name: 'merchant-applications' }" class="button button-secondary">返回我的申请</RouterLink>
         </ApplicationFields>
       </template>
     </div>

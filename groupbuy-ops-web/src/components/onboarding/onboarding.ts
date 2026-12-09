@@ -1,4 +1,4 @@
-import type { ApplicationInput, ApplicationState, MallApplication } from './api'
+import type { ApplicationInput, ApplicationState, MallApplication } from '../../api/merchant'
 
 const labels: Record<ApplicationState, string> = {
   PENDING_REVIEW: '待审核',

@@ -23,7 +23,7 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const canReview = computed(() => session.hasPermission(WORKFLOW_PERMISSIONS.reviewApplications))
-const canOpen = computed(() => session.user?.roles.includes('SUPER_ADMIN')
+const canOpen = computed(() => session.operator?.roles.includes('SUPER_ADMIN')
   && session.hasPermission(WORKFLOW_PERMISSIONS.openMall))
 const status = computed(() => statusFilter<ApplicationStatus>(route.query.status, applicationLabels))
 const { rows, cursors, loading, hasNext, error, load, previous, next } = useWorkflowList(

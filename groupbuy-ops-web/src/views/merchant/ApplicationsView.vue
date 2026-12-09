@@ -2,9 +2,11 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-vue-next'
-import { errorMessage, merchantApi, type MallApplication } from '../api'
-import { applicationStatus, forgetSubmission, formatApplicationTime, pendingSubmission } from '../onboarding'
-import { currentUser } from '../session'
+import { errorMessage, merchantApi, type MallApplication } from '../../api/merchant'
+import { applicationStatus, forgetSubmission, formatApplicationTime, pendingSubmission } from '../../components/onboarding/onboarding'
+import { useSessionStore } from '../../stores/session'
+
+const session = useSessionStore()
 
 const PAGE_SIZE = 20
 const rows = shallowRef<MallApplication[]>([])
@@ -12,7 +14,7 @@ const cursors = ref([0])
 const loading = ref(true)
 const error = ref('')
 const nextPage = ref(false)
-const accountId = computed(() => currentUser.value?.id)
+const accountId = computed(() => session.merchant?.id)
 const pending = ref(accountId.value === undefined ? null : pendingSubmission(accountId.value))
 let request: AbortController | undefined
 
@@ -51,13 +53,13 @@ onUnmounted(() => request?.abort())
 </script>
 
 <template>
-  <section aria-labelledby="applications-title">
+  <section class="merchant-onboarding" aria-labelledby="applications-title">
     <header class="page-heading">
       <div>
         <h1 id="applications-title" tabindex="-1">商城入驻</h1>
         <p>提交商城接入资料，查看审核和开通进度。</p>
       </div>
-      <RouterLink v-if="!pending?.conflict" :to="{ name: 'application-create' }" class="button button-primary">
+      <RouterLink v-if="!pending?.conflict" :to="{ name: 'merchant-application-create' }" class="button button-primary">
         <Plus v-if="!pending" :size="17" aria-hidden="true" /> {{ pending ? '继续上次提交' : '提交入驻申请' }}
       </RouterLink>
     </header>
@@ -66,7 +68,7 @@ onUnmounted(() => request?.abort())
     <div v-if="pending?.conflict" class="notice conflict-notice">
       <p>上次提交存在冲突。请先在下方核对已有申请，再决定是否发起新申请。</p>
       <RouterLink
-        v-if="!loading && !error" :to="{ name: 'application-create' }" class="text-link" @click="startAfterConflict"
+        v-if="!loading && !error" :to="{ name: 'merchant-application-create' }" class="text-link" @click="startAfterConflict"
       >已核对，提交新申请</RouterLink>
     </div>
 
@@ -91,11 +93,12 @@ onUnmounted(() => request?.abort())
             <tr v-for="row in rows" :key="row.id">
               <th scope="row">
                 <span>{{ row.name }}</span>
-                <small>申请编号 <span class="technical">{{ row.id }}</span></small>
+                <small>申请编号 <span class="technical-id">{{ row.id }}</span></small>
+                <small class="submitted-at-compact">提交于 <time :datetime="row.createdAt">{{ formatApplicationTime(row.createdAt) }}</time></small>
               </th>
               <td><span class="status" :data-status="row.status">{{ applicationStatus(row) }}</span></td>
               <td class="submitted-at"><time :datetime="row.createdAt">{{ formatApplicationTime(row.createdAt) }}</time></td>
-              <td><RouterLink :to="{ name: 'application', params: { id: row.id } }" class="text-link">查看详情</RouterLink></td>
+              <td><RouterLink :to="{ name: 'merchant-application', params: { id: row.id } }" class="text-link">查看详情</RouterLink></td>
             </tr>
           </tbody>
         </table>
