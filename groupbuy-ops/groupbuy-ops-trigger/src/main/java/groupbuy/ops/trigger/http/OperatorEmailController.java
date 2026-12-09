@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.merchant.trigger.http.exception.MerchantApiController;
+import groupbuy.ops.trigger.http.exception.MerchantApiController;
 import groupbuy.ops.api.dto.PlatformAuthDTO.CodeResponseDTO;
 import groupbuy.ops.api.dto.PlatformAuthDTO.EmailCodeRequestDTO;
 import groupbuy.ops.api.dto.PlatformAuthDTO.EmailRequestDTO;

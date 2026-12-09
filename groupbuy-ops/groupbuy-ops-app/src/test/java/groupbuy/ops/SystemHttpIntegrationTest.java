@@ -59,6 +59,11 @@ class SystemHttpIntegrationTest {
     void unifiedPasswordLoginIssuesAnOperatorSessionWithMerchantCapabilityDisabled() throws Exception {
         assertThat(context.getBeansOfType(JavaMailSender.class)).isEmpty();
         assertThat(context.getBeansOfType(RedissonClient.class)).isEmpty();
+        mvc.perform(post("/merchant/api/v1/auth/registration-code").contentType(APPLICATION_JSON)
+                        .content("{\"email\":\"applicant@example.test\"}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/merchant/api/v1/onboarding/applications"))
+                .andExpect(status().isNotFound());
         var result = mvc.perform(post("/platform/api/v1/auth/login").contentType(APPLICATION_JSON)
                         .content("{\"username\":\"system-test-admin\",\"password\":\"admin-test-only-pass\"}"))
                 .andExpect(status().isOk())

@@ -2,12 +2,12 @@ package groupbuy.ops.cases.identity.impl;
 
 import groupbuy.ops.cases.identity.IPlatformAuthCase;
 
-import groupbuy.merchant.cases.account.IEmailVerificationCase;
-import groupbuy.merchant.cases.account.IMerchantAuthCase;
-import groupbuy.merchant.domain.account.model.valobj.VerificationPurpose;
-import groupbuy.merchant.domain.account.service.AccountPolicy;
-import groupbuy.merchant.types.MerchantError;
-import groupbuy.merchant.types.MerchantException;
+import groupbuy.ops.cases.account.IEmailVerificationCase;
+import groupbuy.ops.cases.account.IMerchantAuthCase;
+import groupbuy.ops.domain.account.model.valobj.VerificationPurpose;
+import groupbuy.ops.domain.account.service.AccountPolicy;
+import groupbuy.ops.types.MerchantError;
+import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.cases.system.IOpsSystemCase;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentity;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentity.AccountType;

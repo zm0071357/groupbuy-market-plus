@@ -1,10 +1,10 @@
 package groupbuy.ops.trigger.http.exception;
 
-import groupbuy.merchant.api.dto.MerchantAuthDTO.CreatedAccountResponseDTO;
-import groupbuy.merchant.api.response.Response;
-import groupbuy.merchant.trigger.http.exception.MerchantApiController;
-import groupbuy.merchant.types.MerchantError;
-import groupbuy.merchant.types.MerchantException;
+import groupbuy.ops.api.dto.MerchantAuthDTO.CreatedAccountResponseDTO;
+import groupbuy.ops.api.response.Response;
+import groupbuy.ops.trigger.http.exception.MerchantApiController;
+import groupbuy.ops.types.MerchantError;
+import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.OpsException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
