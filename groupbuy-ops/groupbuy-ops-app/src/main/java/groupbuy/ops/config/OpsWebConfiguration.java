@@ -1,5 +1,6 @@
 package groupbuy.ops.config;
 
+import groupbuy.ops.api.identity.OperatorEmailApi;
 import groupbuy.ops.api.mall.MerchantMallApplicationApi;
 import groupbuy.ops.api.mall.OpsMallApplicationApi;
 import groupbuy.ops.api.system.OpsAuthApi;
@@ -23,7 +24,7 @@ public class OpsWebConfiguration implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(sessionInterceptor)
                 .addPathPatterns(OpsAuthApi.API_BASE + "/system/**",
-                        OpsAuthApi.API_BASE + "/auth/me", OpsAuthApi.API_BASE + "/auth/logout",
+                        OpsAuthApi.API_BASE + "/auth/me", OpsAuthApi.API_BASE + "/auth/logout", OperatorEmailApi.BASE + "/**",
                         OpsMallApplicationApi.BASE, OpsMallApplicationApi.BASE + "/**");
         registry.addInterceptor(merchantServiceInterceptor)
                 .addPathPatterns(MerchantMallApplicationApi.BASE, MerchantMallApplicationApi.BASE + "/**");

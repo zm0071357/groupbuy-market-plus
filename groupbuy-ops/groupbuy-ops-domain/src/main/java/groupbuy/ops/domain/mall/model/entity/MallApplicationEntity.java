@@ -4,8 +4,11 @@ import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetails;
 import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatus;
 import groupbuy.ops.types.OpsError;
 import groupbuy.ops.types.OpsException;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 import java.util.Objects;
@@ -18,7 +21,9 @@ import static groupbuy.ops.domain.mall.model.valobj.MallApplicationStatus.REJECT
 
 /** 管理一份商城入驻申请的身份、资料版本、联调结果及开通状态。 */
 @Getter
+@Builder
 @AllArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PRIVATE, force = true)
 public class MallApplicationEntity {
     private final long id;
     private final String registrationId;
@@ -41,8 +46,16 @@ public class MallApplicationEntity {
     /** 创建尚未审核的申请，由仓储分配显示编号。 */
     public static MallApplicationEntity submit(String applicantId, String key, MallApplicationDetails details) {
         Instant now = Instant.now();
-        return new MallApplicationEntity(0, UUID.randomUUID().toString(), applicantId, key, details.fingerprint(),
-                null, details, PENDING_REVIEW, null, false, null, 0, 0, null, null, now, now);
+        return MallApplicationEntity.builder()
+                .registrationId(UUID.randomUUID().toString())
+                .applicantId(applicantId)
+                .submissionKey(key)
+                .submissionFingerprint(details.fingerprint())
+                .details(details)
+                .status(PENDING_REVIEW)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
     }
 
     /** 重放同一首次提交，禁止一次幂等键对应不同资料。 */

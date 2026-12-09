@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.OpsAuthDTO.CurrentUserResponse;
+import groupbuy.ops.api.dto.OpsAuthDTO.CurrentUserResponseDTO;
 import groupbuy.ops.api.dto.OpsSystemDTO.AuditResponse;
 import groupbuy.ops.api.dto.OpsSystemDTO.PermissionNode;
 import groupbuy.ops.api.dto.OpsSystemDTO.RoleResponse;
@@ -28,12 +28,12 @@ final class OpsDtoAssembler {
     private OpsDtoAssembler() {
     }
 
-    static CurrentUserResponse currentUser(SessionIdentity user) {
+    static CurrentUserResponseDTO currentUser(SessionIdentity user, String email) {
         List<PermissionGrant> menus = user.permissions().stream()
                 .filter(permission -> permission.kind() != PermissionKind.ACTION)
                 .toList();
-        return new CurrentUserResponse(user.id(), user.username(), user.displayName(), roleCodes(user.roles()),
-                user.permissions().stream().map(PermissionGrant::code).sorted().toList(), permissionTree(menus));
+        return new CurrentUserResponseDTO(user.id(), user.username(), user.displayName(), roleCodes(user.roles()),
+                user.permissions().stream().map(PermissionGrant::code).sorted().toList(), permissionTree(menus), email);
     }
 
     static UserResponse user(UserSummary user) {

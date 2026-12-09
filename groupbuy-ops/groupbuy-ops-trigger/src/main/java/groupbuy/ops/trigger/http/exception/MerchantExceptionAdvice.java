@@ -1,0 +1,94 @@
+package groupbuy.ops.trigger.http.exception;
+
+import groupbuy.merchant.api.dto.MerchantAuthDTO.CreatedAccountResponseDTO;
+import groupbuy.merchant.api.response.Response;
+import groupbuy.merchant.trigger.http.exception.MerchantApiController;
+import groupbuy.merchant.types.MerchantError;
+import groupbuy.merchant.types.MerchantException;
+import groupbuy.ops.types.OpsException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+/** 将商家端业务拒绝和 HTTP 参数异常映射为统一响应。 */
+@Slf4j
+@Order(Ordered.HIGHEST_PRECEDENCE)
+@RestControllerAdvice(annotations = MerchantApiController.class)
+public class MerchantExceptionAdvice {
+
+    /** 使用业务错误码和可公开的描述返回失败。 */
+    @ExceptionHandler(MerchantException.class)
+    public ResponseEntity<Response<?>> business(MerchantException failure) {
+        Object data = failure.getError() == MerchantError.ACCOUNT_CREATED && failure.getCreatedUsername() != null
+                ? new CreatedAccountResponseDTO(failure.getCreatedUsername()) : null;
+        return response(failure.getError(), failure.getMessage(), data);
+    }
+
+    /** 当前运营会话失效时阻断邮箱绑定。 */
+    @ExceptionHandler(OpsException.class)
+    public ResponseEntity<Response<?>> operatorError(OpsException failure) {
+        MerchantError error = switch (failure.getError()) {
+            case UNAUTHENTICATED -> MerchantError.UNAUTHENTICATED;
+            case FORBIDDEN -> MerchantError.FORBIDDEN;
+            default -> MerchantError.INTERNAL_ERROR;
+        };
+        return response(error, error.getMessage());
+    }
+
+    /** 格式错误时统一返回参数错误。 */
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentNotValidException.class,
+            TypeMismatchException.class, MissingServletRequestParameterException.class})
+    public ResponseEntity<Response<?>> invalidParameter() {
+        return response(MerchantError.INVALID_PARAMETER, MerchantError.INVALID_PARAMETER.getMessage());
+    }
+
+    /** 不存在的资源统一返回 404。 */
+    @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
+    public ResponseEntity<Response<?>> notFound() {
+        return response(MerchantError.NOT_FOUND, MerchantError.NOT_FOUND.getMessage());
+    }
+
+    /** 异常日志只记录类型与位置，避免记录账号、验证码或令牌。 */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<Response<?>> unknown(Exception failure) {
+        StackTraceElement[] trace = failure.getStackTrace();
+        log.error("商家接口执行失败，异常类型={}，位置={}", failure.getClass().getName(),
+                trace.length == 0 ? null : trace[0]);
+        return response(MerchantError.INTERNAL_ERROR, MerchantError.INTERNAL_ERROR.getMessage());
+    }
+
+    private static ResponseEntity<Response<?>> response(MerchantError error, String message) {
+        return response(error, message, null);
+    }
+
+    private static ResponseEntity<Response<?>> response(MerchantError error, String message, Object data) {
+        HttpStatus status = switch (error) {
+            case INVALID_PARAMETER, INVALID_VERIFICATION_CODE -> HttpStatus.BAD_REQUEST;
+            case UNAUTHENTICATED, INVALID_CREDENTIALS -> HttpStatus.UNAUTHORIZED;
+            case FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case CONFLICT, ACCOUNT_EXISTS, ACCOUNT_CREATED -> HttpStatus.CONFLICT;
+            case OPS_UNAVAILABLE -> HttpStatus.BAD_GATEWAY;
+            case OPS_WRITE_UNCERTAIN -> HttpStatus.GATEWAY_TIMEOUT;
+            case AUTH_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
+        };
+        var result = ResponseEntity.status(status).cacheControl(CacheControl.noStore());
+        if (status == HttpStatus.UNAUTHORIZED) {
+            result.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        }
+        return result.body(new Response<>(error.getCode(), message, data));
+    }
+}

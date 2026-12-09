@@ -9,11 +9,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.redisson.api.RedissonClient;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.Map;
@@ -36,7 +39,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.sql.init.mode=always",
         "spring.sql.init.schema-locations=classpath:db/migration/2026-12-04-1-ops-system.sql,"
                 + "classpath:db/migration/2026-12-04-2-ops-parameter-config.sql,"
-                + "classpath:db/migration/2026-12-07-3-ops-platform-permissions.sql",
+                + "classpath:db/migration/2026-12-07-3-ops-platform-permissions.sql,"
+                + "classpath:db/migration/2026-12-09-1-platform-login-identity.sql",
         "groupbuy.ops.bootstrap.username=system-test-admin",
         "groupbuy.ops.bootstrap.password=admin-test-only-pass"
 })
@@ -49,6 +53,22 @@ class SystemHttpIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private ApplicationContext context;
+
+    @Test
+    void unifiedPasswordLoginIssuesAnOperatorSessionWithMerchantCapabilityDisabled() throws Exception {
+        assertThat(context.getBeansOfType(JavaMailSender.class)).isEmpty();
+        assertThat(context.getBeansOfType(RedissonClient.class)).isEmpty();
+        var result = mvc.perform(post("/platform/api/v1/auth/login").contentType(APPLICATION_JSON)
+                        .content("{\"username\":\"system-test-admin\",\"password\":\"admin-test-only-pass\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accountType").value("OPERATOR"))
+                .andExpect(jsonPath("$.data.username").value("system-test-admin"))
+                .andReturn();
+        String token = body(result.getResponse().getContentAsByteArray()).path("data").path("token").asText();
+        mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.roles[0]").value("SUPER_ADMIN"));
+    }
 
     @Test
     void systemLoginReturnsFrontendContractAndOnlyAvailablePermissions() throws Exception {
@@ -129,6 +149,24 @@ class SystemHttpIntegrationTest {
     }
 
     @Test
+    void emailBindingChecksSessionBeforeParsingOrValidatingItsBody() throws Exception {
+        String admin = admin();
+        long id = create(admin, "binding-validation-user", "OPERATOR");
+        String disabled = login("binding-validation-user", STAFF_PASSWORD);
+        change(admin, id, "enabled", "{\"enabled\":false}");
+
+        mvc.perform(post(BASE + "/auth/email/code").header(HttpHeaders.AUTHORIZATION, disabled)
+                        .contentType(APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E2002"));
+        mvc.perform(post(BASE + "/auth/email/bind").header(HttpHeaders.AUTHORIZATION, disabled)
+                        .contentType(APPLICATION_JSON).content("{"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E2002"));
+        mvc.perform(post(BASE + "/auth/email/bind").header(HttpHeaders.AUTHORIZATION, admin)
+                        .contentType(APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E2001"));
+    }
+
+    @Test
     void systemAdministratorCanReadHistoricalAuditEntriesThroughMapper() throws Exception {
         String session = admin();
         mvc.perform(get(BASE + "/system/audit-logs").header(HttpHeaders.AUTHORIZATION, session))
@@ -153,6 +191,31 @@ class SystemHttpIntegrationTest {
         mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, staff))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.username").value("transaction-test-user"));
         login("transaction-test-user", STAFF_PASSWORD);
+    }
+
+    @Test
+    void merchantUsernameConflictRollsBackOperatorAccountRolesAndAudit() throws Exception {
+        String admin = admin();
+        String username = "00424242";
+        jdbc.update("INSERT INTO platform_login_identity (account_type, account_id, username) VALUES ('MERCHANT', ?, ?)",
+                424242L, username);
+        Integer roleCount = jdbc.queryForObject("SELECT COUNT(*) FROM ops_user_role", Integer.class);
+        Integer createAuditCount = jdbc.queryForObject("SELECT COUNT(*) FROM ops_audit_log WHERE action = 'CREATE_USER'",
+                Integer.class);
+
+        mvc.perform(post(BASE + "/system/users").header(HttpHeaders.AUTHORIZATION, admin)
+                        .contentType(APPLICATION_JSON).content(mapper.writeValueAsBytes(Map.of(
+                                "username", username, "displayName", "重名账号", "password", STAFF_PASSWORD,
+                                "roles", new String[]{"OPERATOR"}))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("E1005"));
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ops_user WHERE username = ?", Integer.class, username))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ops_user_role", Integer.class)).isEqualTo(roleCount);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ops_audit_log WHERE action = 'CREATE_USER'", Integer.class))
+                .isEqualTo(createAuditCount);
+        assertThat(jdbc.queryForObject("SELECT account_type FROM platform_login_identity WHERE username = ?",
+                String.class, username)).isEqualTo("MERCHANT");
     }
 
     private String admin() throws Exception {

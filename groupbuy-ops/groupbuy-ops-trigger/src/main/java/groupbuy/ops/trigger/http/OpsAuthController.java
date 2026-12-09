@@ -1,8 +1,8 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.OpsAuthDTO.CurrentUserResponse;
-import groupbuy.ops.api.dto.OpsAuthDTO.LoginRequest;
-import groupbuy.ops.api.dto.OpsAuthDTO.LoginResponse;
+import groupbuy.ops.api.dto.OpsAuthDTO.CurrentUserResponseDTO;
+import groupbuy.ops.api.dto.OpsAuthDTO.LoginRequestDTO;
+import groupbuy.ops.api.dto.OpsAuthDTO.LoginResponseDTO;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.system.OpsAuthApi;
 import groupbuy.ops.cases.system.IOpsSystemCase;
@@ -21,17 +21,17 @@ public class OpsAuthController implements OpsAuthApi {
     private IOpsSystemCase system;
 
     @Override
-    public ResponseEntity<Response<LoginResponse>> login(LoginRequest request) {
+    public ResponseEntity<Response<LoginResponseDTO>> login(LoginRequestDTO request) {
         var login = system.login(request.username(), request.password());
-        var data = new LoginResponse(login.token(), OpsDtoAssembler.currentUser(login.user()));
+        var data = new LoginResponseDTO(login.token(), OpsDtoAssembler.currentUser(login.user(), login.verifiedEmail()));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Response.success(data));
     }
 
     @Override
-    public ResponseEntity<Response<CurrentUserResponse>> me() {
-        var user = system.sessionView(OpsSessionInterceptor.requireIdentity());
+    public ResponseEntity<Response<CurrentUserResponseDTO>> me() {
+        var account = system.sessionAccount(OpsSessionInterceptor.requireIdentity());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(Response.success(OpsDtoAssembler.currentUser(user)));
+                .body(Response.success(OpsDtoAssembler.currentUser(account.user(), account.verifiedEmail())));
     }
 
     @Override

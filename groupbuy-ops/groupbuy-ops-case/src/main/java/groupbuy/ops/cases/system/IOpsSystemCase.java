@@ -15,11 +15,17 @@ public interface IOpsSystemCase {
     /** 验证凭据并签发会话。 */
     Login login(String username, String password);
 
+    /** 为已完成邮箱认证的操作员签发普通运营会话。 */
+    Login loginWithVerifiedEmail(long userId);
+
     /** 验证会话并返回当前操作员及其最新授权。 */
     SessionIdentity current(String token);
 
     /** 返回当前批次对外开放的权限及菜单视图。 */
     SessionIdentity sessionView(SessionIdentity actor);
+
+    /** 返回权限视图及账号已验证邮箱。 */
+    SessionAccount sessionAccount(SessionIdentity actor);
 
     /** 结束指定会话并记录退出。 */
     void logout(String token, SessionIdentity actor);
@@ -52,10 +58,15 @@ public interface IOpsSystemCase {
     List<AuditEntry> auditLogs(SessionIdentity actor, long afterId, int limit);
 
     /** 令牌只在登录成功时返回。 */
-    record Login(String token, SessionIdentity user) {
+    record Login(String token, SessionIdentity user, String verifiedEmail) {
         @Override
         public String toString() {
             return "Login[userId=" + user.id() + "]";
         }
     }
+
+    /** 已验证会话在账号页的视图。 */
+    record SessionAccount(SessionIdentity user, String verifiedEmail) {
+    }
+
 }

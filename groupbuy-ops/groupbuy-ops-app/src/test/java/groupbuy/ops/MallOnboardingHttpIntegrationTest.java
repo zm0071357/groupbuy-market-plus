@@ -51,7 +51,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 + "classpath:db/migration/2026-12-04-2-ops-parameter-config.sql,"
                 + "classpath:db/migration/2026-12-07-1-mall-onboarding.sql,"
                 + "classpath:db/migration/2026-12-07-3-ops-platform-permissions.sql,"
-                + "classpath:db/migration/2026-12-08-1-mall-onboarding-restore.sql",
+                + "classpath:db/migration/2026-12-08-1-mall-onboarding-restore.sql,"
+                + "classpath:db/migration/2026-12-09-1-platform-login-identity.sql",
         "groupbuy.ops.merchant-service-token=merchant-service-onboarding-test-only",
         "groupbuy.ops.bootstrap.username=onboarding-test-admin",
         "groupbuy.ops.bootstrap.password=onboarding-admin-test-pass"

@@ -1,8 +1,8 @@
 package groupbuy.ops.api.system;
 
-import groupbuy.ops.api.dto.OpsAuthDTO.CurrentUserResponse;
-import groupbuy.ops.api.dto.OpsAuthDTO.LoginRequest;
-import groupbuy.ops.api.dto.OpsAuthDTO.LoginResponse;
+import groupbuy.ops.api.dto.OpsAuthDTO.CurrentUserResponseDTO;
+import groupbuy.ops.api.dto.OpsAuthDTO.LoginRequestDTO;
+import groupbuy.ops.api.dto.OpsAuthDTO.LoginResponseDTO;
 import groupbuy.ops.api.response.Response;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
@@ -21,11 +21,11 @@ public interface OpsAuthApi {
 
     /** 使用账号和密码签发会话。 */
     @PostMapping("/login")
-    ResponseEntity<Response<LoginResponse>> login(@Valid @RequestBody LoginRequest request);
+    ResponseEntity<Response<LoginResponseDTO>> login(@Valid @RequestBody LoginRequestDTO request);
 
     /** 查询当前会话的身份及授权信息。 */
     @GetMapping("/me")
-    ResponseEntity<Response<CurrentUserResponse>> me();
+    ResponseEntity<Response<CurrentUserResponseDTO>> me();
 
     /** 退出当前会话。 */
     @PostMapping("/logout")

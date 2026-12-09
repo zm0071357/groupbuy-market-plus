@@ -64,6 +64,7 @@ public class SystemRepository implements ISystemRepository {
 
     @Override
     public long insertUser(String username, String displayName, String passwordHash) {
+        requireTransaction();
         OpsNewUserPO row = new OpsNewUserPO(username, displayName, passwordHash);
         requireOne(dao.insertUser(row), "新增账号");
         if (row.getId() == null) {
