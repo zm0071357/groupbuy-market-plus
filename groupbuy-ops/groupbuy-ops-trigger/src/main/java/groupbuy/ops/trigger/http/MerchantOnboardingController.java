@@ -43,9 +43,6 @@ public class MerchantOnboardingController implements MerchantOnboardingApi {
     @Override
     public Response<List<ApplicationResponseDTO>> list(long afterId, int limit) {
         long applicantId = applicantId();
-        if (afterId < 0 || limit < 1 || limit > 100) {
-            throw invalid("分页参数不正确");
-        }
         return Response.success(onboarding.list(applicantId, afterId, limit).stream()
                 .map(MerchantOnboardingController::response).toList());
     }
@@ -53,14 +50,12 @@ public class MerchantOnboardingController implements MerchantOnboardingApi {
     @Override
     public Response<ApplicationResponseDTO> detail(long id) {
         long applicantId = applicantId();
-        requireApplicationId(id);
         return Response.success(response(onboarding.detail(applicantId, id)));
     }
 
     @Override
     public Response<ApplicationResponseDTO> resubmit(long id, ResubmitRequestDTO request, BindingResult validation) {
         long applicantId = applicantId();
-        requireApplicationId(id);
         requireValid(validation, "version", "name", "callbackUrl", "contactName", "contactInfo");
         var details = new ApplicationDetailsVO(request.name(), request.callbackUrl(), request.contactName(), request.contactInfo());
         return Response.success(response(onboarding.resubmit(applicantId, id, request.version(), details)));
@@ -69,19 +64,12 @@ public class MerchantOnboardingController implements MerchantOnboardingApi {
     @Override
     public Response<ApplicationResponseDTO> updateCallback(long id, CallbackRequestDTO request, BindingResult validation) {
         long applicantId = applicantId();
-        requireApplicationId(id);
         requireValid(validation, "version", "callbackUrl");
         return Response.success(response(onboarding.updateCallback(applicantId, id, request.version(), request.callbackUrl())));
     }
 
     private long applicantId() {
         return onboarding.requireApplicant(MerchantSessionInterceptor.requireIdentity());
-    }
-
-    private static void requireApplicationId(long id) {
-        if (id <= 0) {
-            throw invalid("申请编号不正确");
-        }
     }
 
     private static UUID submissionUuid(String id) {

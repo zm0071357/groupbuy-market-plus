@@ -7,7 +7,7 @@ import groupbuy.ops.api.dto.MallApplicationDTO.CredentialResponseDTO;
 import groupbuy.ops.api.dto.MallApplicationDTO.RejectRequestDTO;
 import groupbuy.ops.api.mall.OpsMallApplicationApi;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.mall.MallOnboardingCaseService;
+import groupbuy.ops.cases.IMallOnboardingCaseService;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import jakarta.annotation.Resource;
 import org.springframework.http.CacheControl;
@@ -21,7 +21,7 @@ import static groupbuy.ops.trigger.http.MallApplicationDtoAssembler.opsApplicati
 /** 接收运营人员的入驻审核、联调与开通请求。 */
 @RestController
 public class OpsMallApplicationController implements OpsMallApplicationApi {
-    @Resource private MallOnboardingCaseService onboarding;
+    @Resource private IMallOnboardingCaseService onboarding;
 
     @Override
     public Response<List<ApplicationResponseDTO>> list(String status, long afterId, int limit) {

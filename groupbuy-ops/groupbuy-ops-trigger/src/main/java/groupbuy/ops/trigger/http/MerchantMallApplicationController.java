@@ -6,7 +6,7 @@ import groupbuy.ops.api.dto.MallApplicationDTO.SubmitRequestDTO;
 import groupbuy.ops.api.dto.MallApplicationDTO.UpdateCallbackRequestDTO;
 import groupbuy.ops.api.mall.MerchantMallApplicationApi;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.mall.MallOnboardingCaseService;
+import groupbuy.ops.cases.IMallOnboardingCaseService;
 import groupbuy.ops.trigger.http.security.MerchantServiceInterceptor;
 import jakarta.annotation.Resource;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,7 +19,7 @@ import static groupbuy.ops.trigger.http.MallApplicationDtoAssembler.progress;
 /** 将可信商家后端的入驻请求转交给运营用例。 */
 @RestController
 public class MerchantMallApplicationController implements MerchantMallApplicationApi {
-    @Resource private MallOnboardingCaseService onboarding;
+    @Resource private IMallOnboardingCaseService onboarding;
 
     @Override
     public Response<ProgressResponseDTO> submit(String key, SubmitRequestDTO request) {

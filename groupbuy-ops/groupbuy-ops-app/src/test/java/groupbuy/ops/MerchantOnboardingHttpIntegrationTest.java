@@ -190,6 +190,37 @@ class MerchantOnboardingHttpIntegrationTest {
     }
 
     @Test
+    void validatesNumericBoundsAtEachOnboardingApi() throws Exception {
+        String admin = admin();
+        mvc.perform(get(OPS + "/{id}", 0).header(AUTHORIZATION, admin))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E1001"));
+        mvc.perform(get(OPS).param("afterId", "-1").header(AUTHORIZATION, admin))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E1001"));
+
+        mvc.perform(merchant(get(APPLICATIONS + "/{id}", 0), DEVELOPER))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E2001"))
+                .andExpect(jsonPath("$.info").value("申请编号不正确"));
+        mvc.perform(merchant(get(APPLICATIONS).param("limit", "101"), DEVELOPER))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E2001"))
+                .andExpect(jsonPath("$.info").value("分页参数不正确"));
+        callback(0, 0).andExpect(status().isBadRequest()).andExpect(jsonPath("$.info").value("申请编号不正确"));
+
+        mvc.perform(get(LEGACY + "/{id}", -1).header(AUTHORIZATION, LEGACY_TOKEN)
+                        .header("X-Merchant-Actor-Id", "41"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E1001"));
+        mvc.perform(get(LEGACY).param("limit", "101").header(AUTHORIZATION, LEGACY_TOKEN)
+                        .header("X-Merchant-Actor-Id", "41"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E1001"));
+
+        mvc.perform(get(OPS + "/{id}", 0))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E1002"));
+        mvc.perform(get(APPLICATIONS + "/{id}", 0))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E2002"));
+        mvc.perform(get(LEGACY + "/{id}", 0))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E1002"));
+    }
+
+    @Test
     void onboardingFieldValidationKeepsMerchantMessagesAndAuthorizationOrder() throws Exception {
         String submissionId = UUID.randomUUID().toString();
         String oversizedName = APPLICATION.replace("团一团测试商城", "商".repeat(101));

@@ -1,5 +1,9 @@
 package groupbuy.ops.trigger.http;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
 import groupbuy.ops.cases.IOpsSystemCaseService;
 import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.system.model.valobj.PermissionKindEnum;
@@ -11,6 +15,7 @@ import groupbuy.ops.trigger.http.exception.OpsExceptionAdvice;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -18,7 +23,10 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.List;
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -130,6 +138,97 @@ class OpsSystemHttpTest {
         verify(system).current("sample-token");
         verify(system).assignRoles(actor, 17, Set.of(RoleCodeEnum.OPERATOR));
         verifyNoMoreInteractions(system);
+    }
+
+    @Test
+    void invalidSystemUserIdsNeverReachTheUseCase() throws Exception {
+        when(system.current("sample-token")).thenReturn(operator());
+
+        for (var update : List.of(
+                new UserUpdate(-1, "enabled", "{\"enabled\":true}"),
+                new UserUpdate(0, "password", "{\"password\":\"example-password\"}"),
+                new UserUpdate(0, "roles", "{\"roles\":[\"OPERATOR\"]}"))) {
+            mvc.perform(put("/ops/api/v1/system/users/{id}/{action}", update.userId(), update.action())
+                            .header(AUTHORIZATION, "Bearer sample-token")
+                            .contentType(APPLICATION_JSON).content(update.body()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("E1001"));
+        }
+        verify(system, times(3)).current("sample-token");
+        verifyNoMoreInteractions(system);
+    }
+
+    @Test
+    void rejectsInvalidCursorAndPageSizeBeforeCallingTheUseCase() throws Exception {
+        when(system.current("sample-token")).thenReturn(operator());
+
+        for (String resource : List.of("users", "audit-logs")) {
+            for (var page : List.of(new Page(-1, 20), new Page(0, 0), new Page(0, 101))) {
+                mvc.perform(get("/ops/api/v1/system/{resource}", resource)
+                                .header(AUTHORIZATION, "Bearer sample-token")
+                                .param("afterId", Long.toString(page.afterId()))
+                                .param("limit", Integer.toString(page.limit())))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.code").value("E1001"));
+            }
+        }
+        verify(system, times(6)).current("sample-token");
+        verifyNoMoreInteractions(system);
+    }
+
+    @Test
+    void expiredSessionTakesPriorityOverInvalidPathAndQueryParameters() throws Exception {
+        when(system.current("expired-token")).thenThrow(new OpsException(OpsErrorCodeEnum.UNAUTHENTICATED));
+
+        mvc.perform(put("/ops/api/v1/system/users/0/enabled").header(AUTHORIZATION, "Bearer expired-token")
+                        .contentType(APPLICATION_JSON).content("{\"enabled\":true}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("E1002"));
+        mvc.perform(get("/ops/api/v1/system/users").header(AUTHORIZATION, "Bearer expired-token")
+                        .param("limit", "101"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("E1002"));
+    }
+
+    @Test
+    void unexpectedFailureLogsBusinessIdsAndSanitizedCauseChain() throws Exception {
+        SessionIdentityVO actor = operator();
+        when(system.current("sample-token")).thenReturn(actor);
+        var failure = new IllegalStateException("private SQL detail",
+                new IllegalArgumentException("private payload detail"));
+        failure.addSuppressed(new IllegalStateException("private compensation detail"));
+        doThrow(failure).when(system).setEnabled(actor, 23, true);
+
+        Logger logger = (Logger) LoggerFactory.getLogger(OpsExceptionAdvice.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            mvc.perform(put("/ops/api/v1/system/users/23/enabled").header(AUTHORIZATION, "Bearer sample-token")
+                            .contentType(APPLICATION_JSON).content("{\"enabled\":true}"))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.code").value("E1000"))
+                    .andExpect(jsonPath("$.info").value("系统处理失败"));
+
+            assertThat(appender.list).hasSize(1);
+            var event = appender.list.get(0);
+            assertThat(event.getFormattedMessage()).contains("setEnabled", "actorId=17", "targetUserId=23");
+            assertThat(event.getThrowableProxy()).isNotNull();
+            assertThat(ThrowableProxyUtil.asString(event.getThrowableProxy()))
+                    .contains("IllegalStateException", "IllegalArgumentException", "Caused by", "Suppressed",
+                            "unexpectedFailureLogsBusinessIdsAndSanitizedCauseChain")
+                    .doesNotContain("private SQL detail", "private payload detail", "private compensation detail",
+                            "sample-token");
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    private record UserUpdate(long userId, String action, String body) {
+    }
+
+    private record Page(long afterId, int limit) {
     }
 
     private static SessionIdentityVO operator() {

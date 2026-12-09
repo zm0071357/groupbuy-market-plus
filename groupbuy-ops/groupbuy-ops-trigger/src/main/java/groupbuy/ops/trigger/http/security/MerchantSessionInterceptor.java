@@ -35,6 +35,12 @@ public final class MerchantSessionInterceptor implements HandlerInterceptor {
         return true;
     }
 
+    /** 只读取已通过拦截器校验的商家账号编号，供日志关联。 */
+    public static Long authenticatedActorId(HttpServletRequest request) {
+        Object identity = request.getAttribute(IDENTITY_ATTRIBUTE);
+        return identity instanceof MerchantIdentityVO merchant ? merchant.accountId() : null;
+    }
+
     /** 读取已校验的商家会话身份。 */
     public static MerchantIdentityVO requireIdentity() {
         RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
