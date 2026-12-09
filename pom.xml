@@ -12,5 +12,6 @@
     <modules>
         <module>groupbuy-core</module>
         <module>groupbuy-ops</module>
+        <module>groupbuy-merchant</module>
     </modules>
 </project>
