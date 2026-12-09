@@ -1,0 +1,48 @@
+server:
+  port: ${GROUPBUY_MERCHANT_PORT:8093}
+  forward-headers-strategy: none
+
+spring:
+  application:
+    name: groupbuy-merchant
+  datasource:
+    url: ${GROUPBUY_MERCHANT_DB_URL:jdbc:mysql://127.0.0.1:3306/groupbuy-market-plus?serverTimezone=Asia/Shanghai}
+    username: ${GROUPBUY_MERCHANT_DB_USERNAME:}
+    password: ${GROUPBUY_MERCHANT_DB_PASSWORD:}
+  mail:
+    host: ${GROUPBUY_MERCHANT_SMTP_HOST:localhost}
+    port: ${GROUPBUY_MERCHANT_SMTP_PORT:587}
+    username: ${GROUPBUY_MERCHANT_SMTP_USERNAME:}
+    password: ${GROUPBUY_MERCHANT_SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${GROUPBUY_MERCHANT_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${GROUPBUY_MERCHANT_SMTP_STARTTLS:true}
+      mail.smtp.starttls.required: ${GROUPBUY_MERCHANT_SMTP_STARTTLS:true}
+      mail.smtp.ssl.enable: ${GROUPBUY_MERCHANT_SMTP_SSL:false}
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+mybatis:
+  mapper-locations: classpath:/mybatis/mapper/*.xml
+
+groupbuy:
+  merchant:
+    ops:
+      base-url: ${GROUPBUY_MERCHANT_OPS_BASE_URL:http://127.0.0.1:8092}
+      service-token: ${GROUPBUY_MERCHANT_OPS_SERVICE_TOKEN:}
+    redis:
+      address: ${GROUPBUY_MERCHANT_REDIS_ADDRESS:redis://127.0.0.1:6379}
+      username: ${GROUPBUY_MERCHANT_REDIS_USERNAME:}
+      password: ${GROUPBUY_MERCHANT_REDIS_PASSWORD:}
+      database: ${GROUPBUY_MERCHANT_REDIS_DATABASE:0}
+    session:
+      validity-hours: ${GROUPBUY_MERCHANT_SESSION_HOURS:8}
+    registration:
+      hmac-key: ${GROUPBUY_MERCHANT_VERIFICATION_HMAC_KEY:}
+      mail-from: ${GROUPBUY_MERCHANT_MAIL_FROM:}
+      validity-minutes: ${GROUPBUY_MERCHANT_CODE_MINUTES:15}
+      cooldown-seconds: ${GROUPBUY_MERCHANT_CODE_COOLDOWN_SECONDS:60}
+      maximum-attempts: ${GROUPBUY_MERCHANT_CODE_MAXIMUM_ATTEMPTS:5}
+      email-hourly-limit: ${GROUPBUY_MERCHANT_MAIL_EMAIL_HOURLY_LIMIT:5}
+      ip-hourly-limit: ${GROUPBUY_MERCHANT_MAIL_IP_HOURLY_LIMIT:30}

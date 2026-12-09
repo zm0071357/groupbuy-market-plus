@@ -1,4 +1,4 @@
--- MySQL 8 首次部署脚本，由拼团核心服务和运营服务共用。
+-- MySQL 8 首次部署脚本，核心与运营服务使用共享库，商家服务可在本地连接该库。
 -- 仅在全新或已确认无表的目标库执行。已部署环境按 README 应用所需迁移。
 SET NAMES utf8mb4;
 
@@ -611,3 +611,28 @@ SELECT a.id, a.version,
         WHERE h.action = 'REJECT_MALL_APPLICATION' AND h.target = CONCAT('', a.id) AND h.outcome = 'SUCCESS'
         ORDER BY h.id DESC LIMIT 1), 'REJECTED', a.rejection_reason, a.updated_at
 FROM ops_mall_application a WHERE a.status = 'REJECTED';
+
+-- groupbuy-merchant/db/migration/2026-12-08-1-merchant-account.sql
+-- 在团一团共享 MySQL 8 库执行。商城开发者与商家账号均由商家服务管理。
+CREATE TABLE IF NOT EXISTS merchant_account (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '商家平台账号 ID',
+    email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '保留别名的规范化邮箱',
+    password_hash VARCHAR(72) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '带盐的 BCrypt 密码哈希',
+    role VARCHAR(32) NOT NULL COMMENT 'MALL_DEVELOPER 商城开发者，MERCHANT 商城发放的商家账号',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE COMMENT '是否允许登录和使用会话',
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_merchant_account_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='团一团商家平台账号';
+
+-- groupbuy-merchant/db/migration/2026-12-08-2-onboarding-submission.sql
+-- 在商家平台数据库执行。商家后端为同一页面提交保存唯一的运营幂等键。
+CREATE TABLE merchant_onboarding_submission (
+    applicant_id BIGINT UNSIGNED NOT NULL COMMENT '商家平台申请人账号 ID',
+    submission_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '同一次页面提交的标识',
+    idempotency_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '商家后端生成的运营幂等键',
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (applicant_id, submission_id),
+    UNIQUE KEY uk_merchant_onboarding_idempotency (idempotency_key)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
