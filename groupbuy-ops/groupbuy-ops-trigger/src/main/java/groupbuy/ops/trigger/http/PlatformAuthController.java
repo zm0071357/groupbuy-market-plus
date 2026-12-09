@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.trigger.http.exception.MerchantApiController;
+import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
 import groupbuy.ops.api.dto.OpsAuthDTO.LoginRequestDTO;
 import groupbuy.ops.api.dto.PlatformAuthDTO.CodeResponseDTO;
 import groupbuy.ops.api.dto.PlatformAuthDTO.EmailCodeRequestDTO;
@@ -8,7 +8,7 @@ import groupbuy.ops.api.dto.PlatformAuthDTO.EmailRequestDTO;
 import groupbuy.ops.api.dto.PlatformAuthDTO.LoginResponseDTO;
 import groupbuy.ops.api.identity.PlatformAuthApi;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.identity.IPlatformAuthCase;
+import groupbuy.ops.cases.IPlatformAuthCaseService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
@@ -16,12 +16,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 提供统一登录，按账号归属返回既有工作区会话。 */
-@MerchantApiController
+@MerchantApiEndpoint
 @RestController
 public class PlatformAuthController implements PlatformAuthApi {
 
     @Resource
-    private IPlatformAuthCase auth;
+    private IPlatformAuthCaseService auth;
     @Resource
     private HttpServletRequest request;
 
@@ -40,7 +40,7 @@ public class PlatformAuthController implements PlatformAuthApi {
         return response(loginResponse(auth.loginByEmail(request.email(), request.code())));
     }
 
-    private static LoginResponseDTO loginResponse(IPlatformAuthCase.Login login) {
+    private static LoginResponseDTO loginResponse(IPlatformAuthCaseService.Login login) {
         return new LoginResponseDTO(login.accountType().name(), login.token(), login.username(), login.email());
     }
 

@@ -1,7 +1,7 @@
 package groupbuy.ops.domain.account.model.entity;
 
-import groupbuy.ops.domain.account.model.valobj.AccountRole;
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentity;
+import groupbuy.ops.domain.account.model.valobj.AccountRoleEnum;
+import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -21,7 +21,7 @@ public final class MerchantAccountEntity {
     private final String email;
     @Getter
     private final String passwordHash;
-    private final AccountRole role;
+    private final AccountRoleEnum role;
     @Getter
     private final boolean enabled;
     private final String username;
@@ -35,7 +35,7 @@ public final class MerchantAccountEntity {
     }
 
     /** 返回不携带密码哈希的账号身份。 */
-    public MerchantIdentity identity() {
-        return new MerchantIdentity(id, email, role, username);
+    public MerchantIdentityVO identity() {
+        return new MerchantIdentityVO(id, email, role, username);
     }
 }

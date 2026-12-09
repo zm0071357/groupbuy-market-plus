@@ -7,14 +7,14 @@ import groupbuy.ops.api.dto.MerchantOnboardingDTO.CallbackRequestDTO;
 import groupbuy.ops.api.dto.MerchantOnboardingDTO.ResubmitRequestDTO;
 import groupbuy.ops.api.onboarding.MerchantOnboardingApi;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.onboarding.IMerchantOnboardingCase;
+import groupbuy.ops.cases.IMerchantOnboardingCaseService;
 import groupbuy.ops.domain.onboarding.model.valobj.ApplicationDetailsVO;
-import groupbuy.ops.trigger.http.exception.MerchantApiController;
+import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
-import groupbuy.ops.types.MerchantError;
+import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.domain.mall.model.entity.MallApplicationEntity;
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetails;
+import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetailsVO;
 import jakarta.annotation.Resource;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,11 +25,11 @@ import java.util.UUID;
 /** 商城开发者办理本人入驻申请的 HTTP 入口。 */
 @MerchantFeatureComponent
 @RestController
-@MerchantApiController
+@MerchantApiEndpoint
 public class MerchantOnboardingController implements MerchantOnboardingApi {
 
     @Resource
-    private IMerchantOnboardingCase onboarding;
+    private IMerchantOnboardingCaseService onboarding;
 
     @Override
     public Response<ApplicationResponseDTO> submit(String submissionId, ApplicationRequestDTO request,
@@ -107,16 +107,16 @@ public class MerchantOnboardingController implements MerchantOnboardingApi {
             }
         }
         if (validation.hasErrors()) {
-            throw new MerchantException(MerchantError.INVALID_PARAMETER);
+            throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER);
         }
     }
 
     private static MerchantException invalid(String message) {
-        return new MerchantException(MerchantError.INVALID_PARAMETER, message);
+        return new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, message);
     }
 
     private static ApplicationResponseDTO response(MallApplicationEntity row) {
-        MallApplicationDetails details = row.getDetails();
+        MallApplicationDetailsVO details = row.getDetails();
         return new ApplicationResponseDTO(row.getId(), row.getMallId(), details.name(), details.callbackUrl(),
                 details.contactName(), details.contactInfo(), row.getStatus().name(), row.getRejectionReason(),
                 row.isOpeningPending(), row.getCreatedAt().toString(), row.getUpdatedAt().toString(), row.getVersion());

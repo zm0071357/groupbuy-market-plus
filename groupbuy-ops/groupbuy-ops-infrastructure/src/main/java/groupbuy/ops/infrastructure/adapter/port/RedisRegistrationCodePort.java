@@ -1,11 +1,11 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.domain.account.model.valobj.VerificationPurpose;
-import groupbuy.ops.domain.account.adapter.port.RegistrationCodePort;
-import groupbuy.ops.domain.account.model.valobj.RegistrationCode;
+import groupbuy.ops.domain.account.model.valobj.VerificationPurposeEnum;
+import groupbuy.ops.domain.account.adapter.port.IRegistrationCodePort;
+import groupbuy.ops.domain.account.model.valobj.RegistrationCodeVO;
 import groupbuy.ops.infrastructure.redis.RegistrationCodeStore;
-import groupbuy.ops.types.MerchantError;
+import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -21,24 +21,24 @@ import java.util.function.Supplier;
 @Slf4j
 @MerchantFeatureComponent
 @Component
-public class RedisRegistrationCodePort implements RegistrationCodePort {
+public class RedisRegistrationCodePort implements IRegistrationCodePort {
 
     @Resource
     private RegistrationCodeStore store;
 
     @Override
-    public <T> T withEmailLock(VerificationPurpose purpose, String email, Supplier<T> action) {
+    public <T> T withEmailLock(VerificationPurposeEnum purpose, String email, Supplier<T> action) {
         RLock lock = store.emailLock(purpose, email);
         try {
             if (!lock.tryLock(3, TimeUnit.SECONDS)) {
-                throw new MerchantException(MerchantError.AUTH_UNAVAILABLE);
+                throw new MerchantException(MerchantErrorCodeEnum.AUTH_UNAVAILABLE);
             }
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
-            throw new MerchantException(MerchantError.AUTH_UNAVAILABLE);
+            throw new MerchantException(MerchantErrorCodeEnum.AUTH_UNAVAILABLE);
         } catch (RedisException failure) {
             log.warn("邮箱注册操作无法取得 Redis 锁，异常类型={}", failure.getClass().getSimpleName());
-            throw new MerchantException(MerchantError.AUTH_UNAVAILABLE);
+            throw new MerchantException(MerchantErrorCodeEnum.AUTH_UNAVAILABLE);
         }
         try {
             return action.get();
@@ -65,27 +65,27 @@ public class RedisRegistrationCodePort implements RegistrationCodePort {
     }
 
     @Override
-    public boolean replaceIfCooledDown(VerificationPurpose purpose, String email, RegistrationCode code) {
+    public boolean replaceIfCooledDown(VerificationPurposeEnum purpose, String email, RegistrationCodeVO code) {
         return store.replaceIfCooledDown(purpose, email, code);
     }
 
     @Override
-    public Optional<RegistrationCode> current(VerificationPurpose purpose, String email) {
+    public Optional<RegistrationCodeVO> current(VerificationPurposeEnum purpose, String email) {
         return store.current(purpose, email);
     }
 
     @Override
-    public void recordMismatch(VerificationPurpose purpose, String email, String version) {
+    public void recordMismatch(VerificationPurposeEnum purpose, String email, String version) {
         store.recordMismatch(purpose, email, version);
     }
 
     @Override
-    public void consume(VerificationPurpose purpose, String email, String version) {
+    public void consume(VerificationPurposeEnum purpose, String email, String version) {
         store.deleteVersion(purpose, email, version, false);
     }
 
     @Override
-    public void discardFailedDelivery(VerificationPurpose purpose, String email, String version) {
+    public void discardFailedDelivery(VerificationPurposeEnum purpose, String email, String version) {
         store.deleteVersion(purpose, email, version, true);
     }
 }

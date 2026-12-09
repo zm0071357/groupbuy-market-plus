@@ -1,8 +1,8 @@
 package groupbuy.ops.trigger.http.security;
 
-import groupbuy.ops.cases.system.IOpsSystemCase;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentity;
-import groupbuy.ops.types.OpsError;
+import groupbuy.ops.cases.IOpsSystemCaseService;
+import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,25 +20,25 @@ public final class OpsSessionInterceptor implements HandlerInterceptor {
     private static final String IDENTITY_ATTRIBUTE = OpsSessionInterceptor.class.getName() + ".identity";
 
     @Resource
-    private IOpsSystemCase system;
+    private IOpsSystemCaseService system;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (handler instanceof HandlerMethod) {
             String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-            SessionIdentity identity = system.current(BearerAuthorization.token(authorization));
+            SessionIdentityVO identity = system.current(BearerAuthorization.token(authorization));
             request.setAttribute(IDENTITY_ATTRIBUTE, identity);
         }
         return true;
     }
 
     /** 读取本次请求在参数绑定前校验通过的操作员身份。 */
-    public static SessionIdentity requireIdentity() {
+    public static SessionIdentityVO requireIdentity() {
         RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
         if (attributes != null
-                && attributes.getAttribute(IDENTITY_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST) instanceof SessionIdentity identity) {
+                && attributes.getAttribute(IDENTITY_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST) instanceof SessionIdentityVO identity) {
             return identity;
         }
-        throw new OpsException(OpsError.UNAUTHENTICATED);
+        throw new OpsException(OpsErrorCodeEnum.UNAUTHENTICATED);
     }
 }

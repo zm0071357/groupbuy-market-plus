@@ -1,0 +1,8 @@
+package groupbuy.ops.domain.account.model.valobj;
+
+/** 从商家会话与当前账号读取的身份，供用例校验申请归属。 */
+public record MerchantIdentityVO(long accountId, String email, AccountRoleEnum role, String username) {
+    public MerchantIdentityVO(long accountId, String email, AccountRoleEnum role) {
+        this(accountId, email, role, null);
+    }
+}

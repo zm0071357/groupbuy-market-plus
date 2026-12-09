@@ -13,7 +13,7 @@
             <arg column="callback_url" javaType="string"/>
             <arg column="contact_name" javaType="string"/>
             <arg column="contact_info" javaType="string"/>
-            <arg column="status" javaType="groupbuy.ops.domain.mall.model.valobj.MallApplicationStatus"/>
+            <arg column="status" javaType="groupbuy.ops.domain.mall.model.valobj.MallApplicationStatusEnum"/>
             <arg column="rejection_reason" javaType="string"/>
             <arg column="commission_passed" javaType="_boolean"/>
             <arg column="commission_note" javaType="string"/>

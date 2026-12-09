@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.ISubmissionKeyDao">
+
+    <!-- 同一页面提交重复调用时沿用先前保存的键。 -->
+    <insert id="insertIfAbsent">
+        INSERT INTO merchant_onboarding_submission (applicant_id, submission_id, idempotency_key)
+        VALUES (#{applicantId}, #{submissionId}, #{key})
+        ON DUPLICATE KEY UPDATE idempotency_key = merchant_onboarding_submission.idempotency_key
+    </insert>
+
+    <select id="find" resultType="string">
+        SELECT idempotency_key
+        FROM merchant_onboarding_submission
+        WHERE applicant_id = #{applicantId} AND submission_id = #{submissionId}
+    </select>
+</mapper>

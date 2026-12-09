@@ -1,11 +1,11 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.cases.system.IOpsSystemCase;
-import groupbuy.ops.domain.system.model.valobj.PermissionGrant;
-import groupbuy.ops.domain.system.model.valobj.PermissionKind;
-import groupbuy.ops.domain.system.model.valobj.RoleCode;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentity;
-import groupbuy.ops.types.OpsError;
+import groupbuy.ops.cases.IOpsSystemCaseService;
+import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.system.model.valobj.PermissionKindEnum;
+import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
+import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import groupbuy.ops.trigger.http.exception.OpsExceptionAdvice;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class OpsSystemHttpTest {
-    private final IOpsSystemCase system = mock(IOpsSystemCase.class);
+    private final IOpsSystemCaseService system = mock(IOpsSystemCaseService.class);
     private MockMvc mvc;
 
     @BeforeEach
@@ -54,13 +54,13 @@ class OpsSystemHttpTest {
 
     @Test
     void loginReturnsCurrentSystemNavigationAndKeepsPrivateDataOutOfResponse() throws Exception {
-        SessionIdentity user = new SessionIdentity(17L, "root", "管理员", 4L,
-                Set.of(RoleCode.SUPER_ADMIN), List.of(
-                new PermissionGrant("system", null, "系统管理", PermissionKind.DIRECTORY, 1),
-                new PermissionGrant("system:user", "system", "用户管理", PermissionKind.MENU, 1),
-                new PermissionGrant("system:user:list", "system:user", "查看用户", PermissionKind.ACTION, 1)));
+        SessionIdentityVO user = new SessionIdentityVO(17L, "root", "管理员", 4L,
+                Set.of(RoleCodeEnum.SUPER_ADMIN), List.of(
+                new PermissionGrantVO("system", null, "系统管理", PermissionKindEnum.DIRECTORY, 1),
+                new PermissionGrantVO("system:user", "system", "用户管理", PermissionKindEnum.MENU, 1),
+                new PermissionGrantVO("system:user:list", "system:user", "查看用户", PermissionKindEnum.ACTION, 1)));
         when(system.login("root", "example-password"))
-                .thenReturn(new IOpsSystemCase.Login("sample-token", user, "root@example.test"));
+                .thenReturn(new IOpsSystemCaseService.Login("sample-token", user, "root@example.test"));
 
         mvc.perform(post("/ops/api/v1/auth/login").contentType(APPLICATION_JSON)
                         .content("{\"username\":\"root\",\"password\":\"example-password\"}"))
@@ -78,10 +78,10 @@ class OpsSystemHttpTest {
 
     @Test
     void missingSessionAndForbiddenOperationKeepTheirDistinctStatuses() throws Exception {
-        when(system.current(null)).thenThrow(new OpsException(OpsError.UNAUTHENTICATED));
-        SessionIdentity actor = operator();
+        when(system.current(null)).thenThrow(new OpsException(OpsErrorCodeEnum.UNAUTHENTICATED));
+        SessionIdentityVO actor = operator();
         when(system.current("sample-token")).thenReturn(actor);
-        when(system.users(actor, 0, 20)).thenThrow(new OpsException(OpsError.FORBIDDEN));
+        when(system.users(actor, 0, 20)).thenThrow(new OpsException(OpsErrorCodeEnum.FORBIDDEN));
 
         mvc.perform(get("/ops/api/v1/auth/me"))
                 .andExpect(status().isUnauthorized())
@@ -106,7 +106,7 @@ class OpsSystemHttpTest {
 
     @Test
     void expiredSessionTakesPriorityOverInvalidRequestBody() throws Exception {
-        when(system.current("expired-token")).thenThrow(new OpsException(OpsError.UNAUTHENTICATED));
+        when(system.current("expired-token")).thenThrow(new OpsException(OpsErrorCodeEnum.UNAUTHENTICATED));
 
         for (String body : List.of("", "{}", "{")) {
             mvc.perform(put("/ops/api/v1/system/users/17/enabled").header(AUTHORIZATION, "Bearer expired-token")
@@ -119,7 +119,7 @@ class OpsSystemHttpTest {
 
     @Test
     void roleAssignmentPassesValidatedOperatorTargetAndParsedRoles() throws Exception {
-        SessionIdentity actor = operator();
+        SessionIdentityVO actor = operator();
         when(system.current("sample-token")).thenReturn(actor);
 
         mvc.perform(put("/ops/api/v1/system/users/17/roles").header(AUTHORIZATION, "Bearer sample-token")
@@ -128,11 +128,11 @@ class OpsSystemHttpTest {
                 .andExpect(jsonPath("$.code").value("0000"));
 
         verify(system).current("sample-token");
-        verify(system).assignRoles(actor, 17, Set.of(RoleCode.OPERATOR));
+        verify(system).assignRoles(actor, 17, Set.of(RoleCodeEnum.OPERATOR));
         verifyNoMoreInteractions(system);
     }
 
-    private static SessionIdentity operator() {
-        return new SessionIdentity(17L, "root", "管理员", 4L, Set.of(RoleCode.SUPER_ADMIN), List.of());
+    private static SessionIdentityVO operator() {
+        return new SessionIdentityVO(17L, "root", "管理员", 4L, Set.of(RoleCodeEnum.SUPER_ADMIN), List.of());
     }
 }

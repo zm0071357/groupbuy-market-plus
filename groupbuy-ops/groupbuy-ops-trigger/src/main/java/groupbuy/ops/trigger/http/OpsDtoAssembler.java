@@ -1,17 +1,17 @@
 package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.dto.OpsAuthDTO.CurrentUserResponseDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.AuditResponse;
-import groupbuy.ops.api.dto.OpsSystemDTO.PermissionNode;
-import groupbuy.ops.api.dto.OpsSystemDTO.RoleResponse;
-import groupbuy.ops.api.dto.OpsSystemDTO.UserResponse;
-import groupbuy.ops.domain.system.model.valobj.AuditEntry;
-import groupbuy.ops.domain.system.model.valobj.PermissionGrant;
-import groupbuy.ops.domain.system.model.valobj.PermissionKind;
-import groupbuy.ops.domain.system.model.valobj.RoleCode;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentity;
-import groupbuy.ops.domain.system.model.valobj.UserSummary;
-import groupbuy.ops.types.OpsError;
+import groupbuy.ops.api.dto.OpsSystemDTO.AuditResponseDTO;
+import groupbuy.ops.api.dto.OpsSystemDTO.PermissionNodeResponseDTO;
+import groupbuy.ops.api.dto.OpsSystemDTO.RoleResponseDTO;
+import groupbuy.ops.api.dto.OpsSystemDTO.UserResponseDTO;
+import groupbuy.ops.domain.system.model.valobj.AuditEntryVO;
+import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.system.model.valobj.PermissionKindEnum;
+import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
+import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.system.model.valobj.UserSummaryVO;
+import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 
 import java.util.ArrayList;
@@ -28,56 +28,56 @@ final class OpsDtoAssembler {
     private OpsDtoAssembler() {
     }
 
-    static CurrentUserResponseDTO currentUser(SessionIdentity user, String email) {
-        List<PermissionGrant> menus = user.permissions().stream()
-                .filter(permission -> permission.kind() != PermissionKind.ACTION)
+    static CurrentUserResponseDTO currentUser(SessionIdentityVO user, String email) {
+        List<PermissionGrantVO> menus = user.permissions().stream()
+                .filter(permission -> permission.kind() != PermissionKindEnum.ACTION)
                 .toList();
         return new CurrentUserResponseDTO(user.id(), user.username(), user.displayName(), roleCodes(user.roles()),
-                user.permissions().stream().map(PermissionGrant::code).sorted().toList(), permissionTree(menus), email);
+                user.permissions().stream().map(PermissionGrantVO::code).sorted().toList(), permissionTree(menus), email);
     }
 
-    static UserResponse user(UserSummary user) {
-        return new UserResponse(user.id(), user.username(), user.displayName(), user.enabled(), roleCodes(user.roles()));
+    static UserResponseDTO user(UserSummaryVO user) {
+        return new UserResponseDTO(user.id(), user.username(), user.displayName(), user.enabled(), roleCodes(user.roles()));
     }
 
-    static AuditResponse audit(AuditEntry entry) {
-        return new AuditResponse(entry.id(), entry.actorId(), entry.action(), entry.target(), entry.outcome(), entry.createdAt());
+    static AuditResponseDTO audit(AuditEntryVO entry) {
+        return new AuditResponseDTO(entry.id(), entry.actorId(), entry.action(), entry.target(), entry.outcome(), entry.createdAt());
     }
 
-    static RoleResponse role(RoleCode role) {
-        return new RoleResponse(role.name(), role.label());
+    static RoleResponseDTO role(RoleCodeEnum role) {
+        return new RoleResponseDTO(role.name(), role.label());
     }
 
-    static Set<RoleCode> parseRoles(Set<String> codes) {
-        Set<RoleCode> roles = EnumSet.noneOf(RoleCode.class);
+    static Set<RoleCodeEnum> parseRoles(Set<String> codes) {
+        Set<RoleCodeEnum> roles = EnumSet.noneOf(RoleCodeEnum.class);
         for (String code : codes) {
             try {
-                roles.add(RoleCode.valueOf(code));
+                roles.add(RoleCodeEnum.valueOf(code));
             } catch (IllegalArgumentException exception) {
-                throw new OpsException(OpsError.INVALID_PARAMETER);
+                throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER);
             }
         }
         return roles;
     }
 
-    static List<PermissionNode> permissionTree(List<PermissionGrant> permissions) {
-        Map<String, List<PermissionGrant>> byParent = new HashMap<>();
-        for (PermissionGrant permission : permissions) {
+    static List<PermissionNodeResponseDTO> permissionTree(List<PermissionGrantVO> permissions) {
+        Map<String, List<PermissionGrantVO>> byParent = new HashMap<>();
+        for (PermissionGrantVO permission : permissions) {
             String parentCode = permission.parentCode() == null ? "" : permission.parentCode();
             byParent.computeIfAbsent(parentCode, key -> new ArrayList<>()).add(permission);
         }
         return children(byParent, "");
     }
 
-    private static List<PermissionNode> children(Map<String, List<PermissionGrant>> byParent, String parent) {
+    private static List<PermissionNodeResponseDTO> children(Map<String, List<PermissionGrantVO>> byParent, String parent) {
         return byParent.getOrDefault(parent, List.of()).stream()
-                .sorted(Comparator.comparingInt(PermissionGrant::sortOrder).thenComparing(PermissionGrant::code))
-                .map(permission -> new PermissionNode(permission.code(), permission.label(), permission.kind().name(),
+                .sorted(Comparator.comparingInt(PermissionGrantVO::sortOrder).thenComparing(PermissionGrantVO::code))
+                .map(permission -> new PermissionNodeResponseDTO(permission.code(), permission.label(), permission.kind().name(),
                         children(byParent, permission.code())))
                 .toList();
     }
 
-    private static List<String> roleCodes(Set<RoleCode> roles) {
+    private static List<String> roleCodes(Set<RoleCodeEnum> roles) {
         return roles.stream().map(Enum::name).sorted().toList();
     }
 }

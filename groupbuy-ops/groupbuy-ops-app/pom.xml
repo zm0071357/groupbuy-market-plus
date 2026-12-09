@@ -22,10 +22,6 @@
         </dependency>
         <dependency>
             <groupId>top.xiaoming-programming</groupId>
-            <artifactId>groupbuy-ops-case</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>top.xiaoming-programming</groupId>
             <artifactId>groupbuy-ops-infrastructure</artifactId>
         </dependency>
         <dependency>

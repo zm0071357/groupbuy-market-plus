@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.http.exception;
 
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.types.OpsError;
+import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
@@ -30,7 +30,7 @@ public class OpsExceptionAdvice {
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentNotValidException.class,
             TypeMismatchException.class, MissingServletRequestParameterException.class})
     public ResponseEntity<Response<Void>> invalidParameter() {
-        return failure(OpsError.INVALID_PARAMETER);
+        return failure(OpsErrorCodeEnum.INVALID_PARAMETER);
     }
 
     /** 异常内容可能包含请求或持久化值，日志仅记录错误类型和位置。 */
@@ -39,14 +39,14 @@ public class OpsExceptionAdvice {
         StackTraceElement[] trace = failure.getStackTrace();
         log.error("运营接口执行失败，异常类型={}，位置={}", failure.getClass().getName(),
                 trace.length == 0 ? null : trace[0]);
-        return failure(OpsError.INTERNAL_ERROR);
+        return failure(OpsErrorCodeEnum.INTERNAL_ERROR);
     }
 
-    private ResponseEntity<Response<Void>> failure(OpsError error) {
+    private ResponseEntity<Response<Void>> failure(OpsErrorCodeEnum error) {
         return failure(error, error.getMessage());
     }
 
-    private ResponseEntity<Response<Void>> failure(OpsError error, String info) {
+    private ResponseEntity<Response<Void>> failure(OpsErrorCodeEnum error, String info) {
         HttpStatus status = switch (error) {
             case INVALID_PARAMETER -> HttpStatus.BAD_REQUEST;
             case UNAUTHENTICATED -> HttpStatus.UNAUTHORIZED;

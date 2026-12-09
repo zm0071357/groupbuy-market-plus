@@ -2,15 +2,15 @@ package groupbuy.ops.domain.system.service.impl;
 
 import groupbuy.ops.domain.system.service.ISystemManagementService;
 
-import groupbuy.ops.domain.system.model.valobj.AuditEntry;
+import groupbuy.ops.domain.system.model.valobj.AuditEntryVO;
 import groupbuy.ops.domain.system.model.entity.OpsUserEntity;
-import groupbuy.ops.domain.system.model.valobj.PermissionGrant;
-import groupbuy.ops.domain.system.model.valobj.RoleCode;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentity;
-import groupbuy.ops.domain.system.model.valobj.UserSummary;
-import groupbuy.ops.domain.system.adapter.port.PasswordHasher;
+import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
+import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.system.model.valobj.UserSummaryVO;
+import groupbuy.ops.domain.system.adapter.port.IOpsPasswordHashPort;
 import groupbuy.ops.domain.system.adapter.repository.ISystemRepository;
-import groupbuy.ops.types.OpsError;
+import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
@@ -35,7 +35,7 @@ public class SystemManagementService implements ISystemManagementService {
     private ISystemRepository repository;
 
     @Resource
-    private PasswordHasher passwordHasher;
+    private IOpsPasswordHashPort passwordHasher;
 
     private String unknownUserHash;
 
@@ -47,7 +47,7 @@ public class SystemManagementService implements ISystemManagementService {
 
     /** 校验本地账号，记录失败的认证并返回权限和会话版本。 */
     @Override
-    public SessionIdentity login(String username, String password) {
+    public SessionIdentityVO login(String username, String password) {
         String normalized = normalizedUsername(username);
         if (!USERNAME.matcher(normalized).matches() || !isStorablePassword(password)) {
             repository.appendAudit(0L, "LOGIN", "unknown", "FAILED");
@@ -65,20 +65,20 @@ public class SystemManagementService implements ISystemManagementService {
 
     /** 邮箱验证成功后读取启用账号及当前权限。 */
     @Override
-    public SessionIdentity loginWithVerifiedEmail(long userId) {
+    public SessionIdentityVO loginWithVerifiedEmail(long userId) {
         return repository.findUser(userId).filter(OpsUserEntity::enabled).map(this::identity)
                 .orElseThrow(this::authenticationFailed);
     }
 
     /** 会话签发成功后记录登录审计。 */
     @Override
-    public void recordLoginSuccess(SessionIdentity identity) {
+    public void recordLoginSuccess(SessionIdentityVO identity) {
         repository.appendAudit(identity.id(), "LOGIN", identity.username(), SUCCESS);
     }
 
     /** 验证账号和会话版本后，查询该用户当前的角色和权限。 */
     @Override
-    public SessionIdentity session(long userId, long authVersion) {
+    public SessionIdentityVO session(long userId, long authVersion) {
         OpsUserEntity user = requireSessionUser(userId, authVersion);
         return identity(user);
     }
@@ -91,24 +91,24 @@ public class SystemManagementService implements ISystemManagementService {
 
     /** 以操作员 ID 为游标查询账号，每次最多返回 100 条。 */
     @Override
-    public List<UserSummary> listUsers(long afterId, int limit) {
+    public List<UserSummaryVO> listUsers(long afterId, int limit) {
         validatePage(afterId, limit);
         return repository.listUsers(afterId, limit).stream().map(this::summary).toList();
     }
 
     /** 创建本地账号并分配预置角色，存储单向密码摘要。 */
     @Override
-    public UserSummary createUser(SessionIdentity actor, String username, String displayName, String password, Set<RoleCode> roles) {
+    public UserSummaryVO createUser(SessionIdentityVO actor, String username, String displayName, String password, Set<RoleCodeEnum> roles) {
         String name = requireUsername(username);
         String label = requireDisplayName(displayName);
         validatePassword(password);
-        Set<RoleCode> assignedRoles = validRoles(roles);
+        Set<RoleCodeEnum> assignedRoles = validRoles(roles);
         String hash = passwordHasher.encode(password);
 
         repository.lockAdministration();
         requirePermission(actor, "system:user:create", "system:user:assign-role");
         if (repository.findUserByUsername(name).isPresent()) {
-            throw new OpsException(OpsError.CONFLICT, "登录名已存在");
+            throw new OpsException(OpsErrorCodeEnum.CONFLICT, "登录名已存在");
         }
         long id = repository.insertUser(name, label, hash);
         repository.replaceRoles(id, assignedRoles);
@@ -118,7 +118,7 @@ public class SystemManagementService implements ISystemManagementService {
 
     /** 启用或停用账号，始终保留至少一个可登录的超级管理员。 */
     @Override
-    public void setEnabled(SessionIdentity actor, long userId, boolean enabled) {
+    public void setEnabled(SessionIdentityVO actor, long userId, boolean enabled) {
         repository.lockAdministration();
         requirePermission(actor, "system:user:enable");
         OpsUserEntity target = requireUser(userId);
@@ -135,15 +135,15 @@ public class SystemManagementService implements ISystemManagementService {
 
     /** 替换已有角色，后续请求按新授权判断。 */
     @Override
-    public void assignRoles(SessionIdentity actor, long userId, Set<RoleCode> roles) {
-        Set<RoleCode> assignedRoles = validRoles(roles);
+    public void assignRoles(SessionIdentityVO actor, long userId, Set<RoleCodeEnum> roles) {
+        Set<RoleCodeEnum> assignedRoles = validRoles(roles);
         repository.lockAdministration();
         requirePermission(actor, "system:user:assign-role");
         OpsUserEntity target = requireUser(userId);
         if (target.roles().equals(assignedRoles)) {
             return;
         }
-        if (!assignedRoles.contains(RoleCode.SUPER_ADMIN)) {
+        if (!assignedRoles.contains(RoleCodeEnum.SUPER_ADMIN)) {
             preserveLastAdministrator(target);
         }
         repository.replaceRoles(userId, assignedRoles);
@@ -152,7 +152,7 @@ public class SystemManagementService implements ISystemManagementService {
 
     /** 管理员重置账号密码并使既有会话失效。 */
     @Override
-    public void resetPassword(SessionIdentity actor, long userId, String password) {
+    public void resetPassword(SessionIdentityVO actor, long userId, String password) {
         validatePassword(password);
         String hash = passwordHasher.encode(password);
         repository.lockAdministration();
@@ -164,7 +164,7 @@ public class SystemManagementService implements ISystemManagementService {
 
     /** 首次初始化时使用部署侧显式提供的账号创建超级管理员。 */
     @Override
-    public Optional<UserSummary> bootstrap(String username, String password) {
+    public Optional<UserSummaryVO> bootstrap(String username, String password) {
         if ((username == null || username.isBlank()) && (password == null || password.isBlank())) {
             return Optional.empty();
         }
@@ -175,44 +175,44 @@ public class SystemManagementService implements ISystemManagementService {
         String name = requireUsername(username);
         validatePassword(password);
         if (repository.findUserByUsername(name).isPresent()) {
-            throw new OpsException(OpsError.CONFLICT, "初始化账号已存在，请核对账号状态");
+            throw new OpsException(OpsErrorCodeEnum.CONFLICT, "初始化账号已存在，请核对账号状态");
         }
         String displayName = "超级管理员";
-        Set<RoleCode> roles = Set.of(RoleCode.SUPER_ADMIN);
+        Set<RoleCodeEnum> roles = Set.of(RoleCodeEnum.SUPER_ADMIN);
         long id = repository.insertUser(name, displayName, passwordHasher.encode(password));
         repository.replaceRoles(id, roles);
         repository.appendAudit(0L, "BOOTSTRAP_ADMIN", Long.toString(id), SUCCESS);
-        return Optional.of(new UserSummary(id, name, displayName, true, roles));
+        return Optional.of(new UserSummaryVO(id, name, displayName, true, roles));
     }
 
     /** 查询系统预置角色。 */
     @Override
-    public List<RoleCode> listRoles() {
-        return List.of(RoleCode.values());
+    public List<RoleCodeEnum> listRoles() {
+        return List.of(RoleCodeEnum.values());
     }
 
     /** 查询角色管理入口可展示的权限目录。 */
     @Override
-    public List<PermissionGrant> listPermissions(SessionIdentity actor) {
+    public List<PermissionGrantVO> listPermissions(SessionIdentityVO actor) {
         return requirePermission(actor, "system:role:list").permissions();
     }
 
     /** 以审计 ID 为游标查询登录及管理记录。 */
     @Override
-    public List<AuditEntry> listAudits(long afterId, int limit) {
+    public List<AuditEntryVO> listAudits(long afterId, int limit) {
         validatePage(afterId, limit);
         return repository.listAudits(afterId, limit);
     }
 
     private void preserveLastAdministrator(OpsUserEntity target) {
-        if (target.enabled() && target.roles().contains(RoleCode.SUPER_ADMIN)
+        if (target.enabled() && target.roles().contains(RoleCodeEnum.SUPER_ADMIN)
                 && repository.countEnabledSuperAdmins() <= 1) {
-            throw new OpsException(OpsError.CONFLICT, "至少保留一个启用的超级管理员");
+            throw new OpsException(OpsErrorCodeEnum.CONFLICT, "至少保留一个启用的超级管理员");
         }
     }
 
-    private SessionIdentity requirePermission(SessionIdentity actor, String... codes) {
-        SessionIdentity current = identity(requireSessionUser(actor.id(), actor.authVersion()));
+    private SessionIdentityVO requirePermission(SessionIdentityVO actor, String... codes) {
+        SessionIdentityVO current = identity(requireSessionUser(actor.id(), actor.authVersion()));
         for (String code : codes) {
             current.requirePermission(code);
         }
@@ -225,19 +225,19 @@ public class SystemManagementService implements ISystemManagementService {
     }
 
     private OpsUserEntity requireUser(long userId) {
-        return repository.findUser(userId).orElseThrow(() -> new OpsException(OpsError.NOT_FOUND));
+        return repository.findUser(userId).orElseThrow(() -> new OpsException(OpsErrorCodeEnum.NOT_FOUND));
     }
 
-    private SessionIdentity identity(OpsUserEntity user) {
+    private SessionIdentityVO identity(OpsUserEntity user) {
         // 超管拥有全量权限。仓储只负责返回权限目录和普通角色的显式绑定。
-        List<PermissionGrant> permissions = user.roles().contains(RoleCode.SUPER_ADMIN)
+        List<PermissionGrantVO> permissions = user.roles().contains(RoleCodeEnum.SUPER_ADMIN)
                 ? repository.permissionCatalog() : repository.permissionsForRoles(user.roles());
-        return new SessionIdentity(user.id(), user.username(), user.displayName(), user.authVersion(),
+        return new SessionIdentityVO(user.id(), user.username(), user.displayName(), user.authVersion(),
                 user.roles(), permissions);
     }
 
-    private UserSummary summary(OpsUserEntity user) {
-        return new UserSummary(user.id(), user.username(), user.displayName(), user.enabled(), user.roles());
+    private UserSummaryVO summary(OpsUserEntity user) {
+        return new UserSummaryVO(user.id(), user.username(), user.displayName(), user.enabled(), user.roles());
     }
 
     private String normalizedUsername(String username) {
@@ -247,7 +247,7 @@ public class SystemManagementService implements ISystemManagementService {
     private String requireUsername(String username) {
         String name = normalizedUsername(username);
         if (!USERNAME.matcher(name).matches()) {
-            throw new OpsException(OpsError.INVALID_PARAMETER, "登录名须为 3 至 64 位小写字母、数字、点、短横线或下划线");
+            throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "登录名须为 3 至 64 位小写字母、数字、点、短横线或下划线");
         }
         return name;
     }
@@ -255,7 +255,7 @@ public class SystemManagementService implements ISystemManagementService {
     private String requireDisplayName(String displayName) {
         if (displayName == null || displayName.isBlank() || displayName.strip().length() > 64
                 || displayName.codePoints().anyMatch(Character::isISOControl)) {
-            throw new OpsException(OpsError.INVALID_PARAMETER, "显示名称须为 1 至 64 个字符");
+            throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "显示名称须为 1 至 64 个字符");
         }
         return displayName.strip();
     }
@@ -268,24 +268,24 @@ public class SystemManagementService implements ISystemManagementService {
 
     private void validatePassword(String password) {
         if (!isStorablePassword(password) || password.codePointCount(0, password.length()) < 6) {
-            throw new OpsException(OpsError.INVALID_PARAMETER, "密码至少 6 个字符，UTF-8 编码不超过 72 字节");
+            throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "密码至少 6 个字符，UTF-8 编码不超过 72 字节");
         }
     }
 
-    private Set<RoleCode> validRoles(Set<RoleCode> roles) {
+    private Set<RoleCodeEnum> validRoles(Set<RoleCodeEnum> roles) {
         if (roles == null || roles.isEmpty() || roles.stream().anyMatch(java.util.Objects::isNull)) {
-            throw new OpsException(OpsError.INVALID_PARAMETER, "请至少选择一个角色");
+            throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "请至少选择一个角色");
         }
         return Set.copyOf(roles);
     }
 
     private void validatePage(long afterId, int limit) {
         if (afterId < 0 || limit < 1 || limit > MAX_LIMIT) {
-            throw new OpsException(OpsError.INVALID_PARAMETER);
+            throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER);
         }
     }
 
     private OpsException authenticationFailed() {
-        return new OpsException(OpsError.UNAUTHENTICATED);
+        return new OpsException(OpsErrorCodeEnum.UNAUTHENTICATED);
     }
 }
