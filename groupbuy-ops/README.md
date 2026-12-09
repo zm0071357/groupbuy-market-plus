@@ -1,6 +1,6 @@
-# 团一团运营后端
+# 团一团开放平台后端
 
-通过 `ddd-project-init` 的 `create-ddd-project.sh` 生成，模板为 `ddd-scaffold-std-jdk17:1.8`。Java 根包为 `groupbuy.ops`。
+通过 `ddd-project-init` 的 `create-ddd-project.sh` 生成，模板为 `ddd-scaffold-std-jdk17:1.8`。启动入口为 `groupbuy.ops.Application`。运营和商城申请人能力部署在同一个进程中。
 
 ## 模块边界
 
@@ -8,6 +8,21 @@
 - `case` 编排用例，`domain` 实现业务规则并定义仓储和出站端口。
 - `infrastructure` 实现 MyBatis 仓储、密码校验和 Redis 会话适配。DAO 接口声明映射方法，SQL 与结果映射放在 `app/src/main/resources/mybatis/mapper/`。
 - `app` 负责 Spring Boot 装配，`types` 提供共享错误码等类型。
+
+## 统一认证
+
+开放平台登录页使用 `/platform/api/v1/auth`。两个登录方式都通过后端定位账号，响应中的账号类型决定使用哪个会话查询接口。
+
+| 路由 | 用途 |
+| --- | --- |
+| `POST /platform/api/v1/auth/login` | 用户名和密码登录。 |
+| `POST /platform/api/v1/auth/login-code` | 请求已绑定邮箱的登录验证码。 |
+| `POST /platform/api/v1/auth/login-by-email` | 使用邮箱验证码登录。 |
+| `POST /ops/api/v1/auth/email/code`、`/email/bind` | 已登录的内部账号获取绑定验证码并确认邮箱绑定。 |
+| `POST /merchant/api/v1/auth/registration-code`、`/register` | 商城开发者申请注册验证码并完成注册，账号保存后通知 8 位数字用户名。 |
+| `POST /merchant/api/v1/auth/registration-notice` | 账号已创建时，凭注册邮箱和密码重发用户名通知。 |
+
+运营和商城申请人会话分别使用原有 `/ops/api/v1/auth/me`、`/merchant/api/v1/auth/me` 及各自的退出接口。一个已验证邮箱只能绑定一个账号。用户名按字符串保存，前导零是用户名的一部分。
 
 ## 系统管理
 
@@ -17,21 +32,32 @@
 
 ## 商城入驻
 
-商城开发者登录团一团商家平台后提交本人申请，运营负责审核与记录联调结果，超级管理员负责开通。正式开通均关联申请编号。首次申请提交商城名称、联系人、联系方式和 HTTPS 回调地址。运营审核通过后，平台分配 `mallId`。驳回后可以用原申请编号补交。修改尚未冻结的待开通申请的回调地址会使旧联调结果失效，运营须对新地址重新联调。
+商城开发者登录团一团开放平台后提交本人申请，运营负责审核与记录联调结果，超级管理员负责开通。正式开通均关联申请编号。首次申请提交商城名称、联系人、联系方式和 HTTPS 回调地址。运营审核通过后，平台分配 `mallId`。驳回后可以用原申请编号补交。修改尚未冻结的待开通申请的回调地址会使旧联调结果失效，运营须对新地址重新联调。
 
 运营页面使用 `/ops/api/v1/onboarding/applications`。列表和详情需要 `onboarding:application:list`，审核与联调需要 `onboarding:application:review`，开通需要超级管理员与 `onboarding:application:commission`。`POST /{id}/approve`、`/reject`、`/commission`、`/open` 都发送页面读取到的 `version`。驳回同时发送 `reason`，联调发送 `passed` 和 `note`。版本冲突时刷新详情。`openingPending` 为真时申请资料已冻结，超管可刷新后沿原申请重试开通。核心使用原 `registrationId` 核对登记。凭证只由首次成功登记响应返回，后续如需复发，走正式商城凭证轮换流程。
 
-商家后端调用 `/internal/merchant/v1/onboarding/applications`，携带 `Authorization: Bearer <服务凭证>` 和从自身会话取得的 `X-Merchant-Actor-Id`。内部入口支持 `POST` 首次提交、`GET` 列表、`GET /{id}` 详情、`POST /{id}/resubmit` 补交和 `PUT /{id}/callback` 更新回调地址。补交和地址更新须携带当前申请的 `version`，读取旧版本时刷新申请后再提交。首次提交须携带 `Idempotency-Key`，最长 64 字符，允许字母、数字、点、下划线和连字符。同一申请人用同一键重试时，要提交首次请求的相同资料。列表用 `afterId` 和 `limit` 作升序分页，单页上限 100。申请状态为 `PENDING_REVIEW`、`REJECTED`、`PENDING_OPEN`、`OPENED`。待确认期间保持 `PENDING_OPEN` 并返回 `openingPending: true`。
+商城入驻页面使用 `/merchant/api/v1/onboarding/applications`，后端从商城申请人会话取得账号 ID，直接调用现有入驻用例。接口支持 `POST` 首次提交、`GET` 列表、`GET /{id}` 详情、`POST /{id}/resubmit` 补交和 `PUT /{id}/callback` 更新地址。首次提交携带页面生成的 `X-Submission-Id`，服务端复用对应的持久化幂等键。补交和地址更新须携带当前申请的 `version`。列表用 `afterId` 和 `limit` 作升序分页，单页上限 100。申请状态为 `PENDING_REVIEW`、`REJECTED`、`PENDING_OPEN`、`OPENED`。待确认期间保持 `PENDING_OPEN` 并返回 `openingPending: true`。
 
-部署侧为运营设置 `GROUPBUY_OPS_MERCHANT_SERVICE_TOKEN`，值须与商家后端配置的服务凭证一致。设置 `GROUPBUY_CORE_BASE_URL` 和 `GROUPBUY_CORE_ADMIN_TOKEN`，后者与核心的 `GROUPBUY_ADMIN_TOKEN` 一致。两个凭证各自使用至少 32 个可打印的非空格 ASCII 字符。内部路由部署在受控网络。核心登记编号冲突时返回 `E1008`，保留原申请的冻结资料。维护人员先以 `registration_id` 和 `mall_id` 在核心核对占用关系和在途结果。核心确认同一登记标识对应的商城已登记并启用后，沿原申请重试。确需修复编号时，先停用本申请的开通操作并备份申请和核心记录，确认原登记标识没有已提交或在途的开通请求。在维护事务中保留原 `registration_id`，核对并更换未占用的 `mall_id`，清除冻结和联调结果并递增申请版本。恢复操作后先对修复后的编号重新联调，再开通。
+旧版商家服务回滚时仍可经受控网络调用 `/internal/merchant/v1/onboarding/applications`，沿用服务凭证、`X-Merchant-Actor-Id` 和旧的 `Idempotency-Key` 契约。
+
+只在兼容旧版商家后端的回滚窗口内设置 `GROUPBUY_OPS_MERCHANT_SERVICE_TOKEN`，值与旧商家服务凭证一致。设置 `GROUPBUY_CORE_BASE_URL` 和 `GROUPBUY_CORE_ADMIN_TOKEN`，后者与核心的 `GROUPBUY_ADMIN_TOKEN` 一致。两个凭证各自使用至少 32 个可打印的非空格 ASCII 字符。内部路由部署在受控网络。核心登记编号冲突时返回 `E1008`，保留原申请的冻结资料。维护人员先以 `registration_id` 和 `mall_id` 在核心核对占用关系和在途结果。核心确认同一登记标识对应的商城已登记并启用后，沿原申请重试。确需修复编号时，先停用本申请的开通操作并备份申请和核心记录，确认原登记标识没有已提交或在途的开通请求。在维护事务中保留原 `registration_id`，核对并更换未占用的 `mall_id`，清除冻结和联调结果并递增申请版本。恢复操作后先对修复后的编号重新联调，再开通。
 
 旧库在上述历史建表和权限迁移后，停写并执行 [商城入驻恢复迁移](db/migration/2026-12-08-1-mall-onboarding-restore.sql)。原申请人标识、申请编号及商城编号保留。运营仍可处理历史申请，历史申请与新商家账号使用不同身份来源。历史申请若需转交新商家账号，维护人员核实原申请人与新账号归属后再建立关联。升级前备份申请和审计表，并检查历次开通结果。迁移保留已有开通开始或结果未确认记录的历史待开通资料，供超管重试。需要回退应用时保留已提交的新申请和原登记关系。只有在完成数据归档和核心对账之后，才可将数据库恢复到迁移前快照。
+
+## 数据升级
+
+已有部署保留原 [商城开发者账号](db/migration/legacy-merchant/2026-12-08-1-merchant-account.sql) 和 [提交幂等映射](db/migration/legacy-merchant/2026-12-08-2-onboarding-submission.sql) 的迁移记录。尚未应用的环境先完成上述历史迁移，再按顺序执行[全局登录标识迁移](db/migration/2026-12-09-1-platform-login-identity.sql)和[登录标识回填](db/migration/2026-12-09-2-platform-login-backfill.sql)。回填使用 MySQL 客户端执行，执行账号须有该库的存储过程创建、执行和清理权限。若商城账号原先使用独立 MySQL，先完成[合并迁移方案](../docs/superpowers/plans/2026-12-09-merge-merchant-into-ops.md#数据和会话)的数据核对。迁移时保留原申请编号、登记标识和已有密码哈希，重复运行回填沿用原用户名。仅有历史验证依据的商城开发者邮箱可直接回填为已验证，历史发放的商家账号按实际验证状态处理。 对回填后仍未验证邮箱的存量商家账号，切流前通过已核实的账号交付渠道通知其用户名。仍无法确认归属的账号保留受控的旧邮箱密码登录流程，待核实后再切换。
 
 ## 启动与测试
 
 已有运营库沿用现有迁移和账号数据。历史建表脚本中的 `auth_version` 注释仍记录旧流程，当前运行规则以本页所述为准。新环境先按仓库初始化说明初始化数据库。服务默认使用 `8092`，启动时不执行数据库迁移。
 
 设置 `GROUPBUY_OPS_DB_URL`、`GROUPBUY_OPS_DB_USERNAME`、`GROUPBUY_OPS_DB_PASSWORD`，以及 `GROUPBUY_OPS_REDIS_HOST` 等 Redis 配置。Redis 端口默认 `6379`，默认库为 `0`。首次部署可同时提供 `GROUPBUY_OPS_BOOTSTRAP_USERNAME` 和 `GROUPBUY_OPS_BOOTSTRAP_PASSWORD`，服务仅在没有可用超级管理员时初始化账号。
+
+开放平台启用商城开发者注册及邮件验证码时，设置 `GROUPBUY_MERCHANT_ENABLED=true`，沿用原商家 Redis 地址、认证与逻辑库设置，配置 `GROUPBUY_MERCHANT_VERIFICATION_HMAC_KEY`（至少 32 个 UTF-8 字节）、`GROUPBUY_MERCHANT_MAIL_FROM` 和 SMTP 地址、端口及认证。全新部署和切流后应分别验证邮件收发、旧密码登录及待确认开通重试。默认关闭商家能力时，运营账号密码登录照常使用。
+
+生产反代按真实客户端地址限流时，配置 `GROUPBUY_OPS_FORWARD_HEADERS_STRATEGY=native` 和 `GROUPBUY_OPS_INTERNAL_PROXIES`（只匹配实际反代的地址）。在代理边界覆盖外部传入的 `X-Forwarded-For`，并限制应用端口只能由受信代理接入。用两个不同来源验证各自获得独立的发码额度。直连开发环境沿用默认 `none`。
+
 
 ```bash
 mvn -f groupbuy-ops/pom.xml clean verify
