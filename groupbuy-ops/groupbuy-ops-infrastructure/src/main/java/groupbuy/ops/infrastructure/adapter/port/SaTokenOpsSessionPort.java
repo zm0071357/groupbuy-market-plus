@@ -1,36 +1,74 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
+import cn.dev33.satoken.session.SaSession;
+import cn.dev33.satoken.stp.StpLogic;
+import cn.dev33.satoken.stp.StpUtil;
 import groupbuy.ops.domain.system.adapter.port.IOpsSessionPort;
-import groupbuy.ops.infrastructure.redis.SaTokenSessionStore;
-import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
 
-/** 将运营会话领域端口适配到 Sa-Token。 */
+/** 将会话存取委托给 Sa-Token，始终按指定令牌操作。 */
 @Component("saTokenSessionPort")
 public class SaTokenOpsSessionPort implements IOpsSessionPort {
 
-    @Resource
-    private SaTokenSessionStore store;
+    private static final String SESSION_VERSION = "groupbuy.ops.authVersion";
 
+    /** 创建独立令牌并保存签发时的会话版本。 */
     @Override
     public String issue(long userId, long authVersion) {
-        return store.issue(userId, authVersion);
+        StpLogic logic = StpUtil.getStpLogic();
+        String token = logic.createLoginSession(userId);
+        try {
+            logic.getTokenSessionByToken(token, true).set(SESSION_VERSION, Long.toString(authVersion));
+        } catch (RuntimeException issueFailure) {
+            // 版本写入失败时不返回令牌，尽力清理已创建的会话。
+            try {
+                logic.logoutByTokenValue(token);
+            } catch (RuntimeException cleanupFailure) {
+                issueFailure.addSuppressed(cleanupFailure);
+            }
+            throw issueFailure;
+        }
+        return token;
     }
 
+    /** 查找未超时的令牌及对应版本，无对应会话时返回空结果。 */
     @Override
     public Optional<OpsSessionRefVO> find(String token) {
-        return store.find(token).map(identity -> new OpsSessionRefVO(identity.userId(), identity.authVersion()));
+        if (token == null || token.isBlank()) {
+            return Optional.empty();
+        }
+        StpLogic logic = StpUtil.getStpLogic();
+        Object loginId = logic.getLoginIdByToken(token);
+        if (loginId == null) {
+            return Optional.empty();
+        }
+        SaSession session = logic.getTokenSessionByToken(token, false);
+        if (session == null) {
+            return Optional.empty();
+        }
+        try {
+            long userId = Long.parseLong(loginId.toString());
+            long authVersion = Long.parseLong(session.getString(SESSION_VERSION));
+            return Optional.of(new OpsSessionRefVO(userId, authVersion));
+        } catch (NumberFormatException invalidSession) {
+            return Optional.empty();
+        }
     }
 
+    /** 仅由通过账号和版本校验的用例更新登录活跃时间。 */
     @Override
     public void touch(String token) {
-        store.touch(token);
+        StpLogic logic = StpUtil.getStpLogic();
+        if (logic.isOpenCheckActiveTimeout()) {
+            logic.updateLastActiveToNow(token);
+        }
     }
 
+    /** 注销指定令牌。 */
     @Override
     public void revoke(String token) {
-        store.revoke(token);
+        StpUtil.logoutByTokenValue(token);
     }
 }

@@ -3,9 +3,8 @@ package groupbuy.ops;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import groupbuy.ops.domain.account.adapter.port.IMerchantSessionPort;
 import groupbuy.ops.domain.account.service.MerchantUsernameGenerator;
-import groupbuy.ops.infrastructure.redis.MerchantRedisKeys;
-import groupbuy.ops.infrastructure.redis.MerchantSessionStore;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +35,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
@@ -53,7 +54,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
@@ -102,7 +102,7 @@ class MerchantAuthHttpIntegrationTest {
     @MockitoBean
     private JavaMailSender mail;
     @MockitoSpyBean
-    private MerchantSessionStore sessions;
+    private IMerchantSessionPort sessions;
     @MockitoSpyBean
     private MerchantUsernameGenerator usernames;
 
@@ -159,7 +159,7 @@ class MerchantAuthHttpIntegrationTest {
         String email = email();
         String code = sendAndReadCode(email);
         doThrow(new IllegalStateException("test session failure")).doCallRealMethod()
-                .when(sessions).save(anyString(), anyLong(), any(Duration.class));
+                .when(sessions).issue(anyLong());
         var registered = register(email, code).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("E2012"));
         String username = json.readTree(registered.andReturn().getResponse().getContentAsByteArray()).at("/data/username").asText();
         assertThat(username).matches("[0-9]{8}");
@@ -424,7 +424,7 @@ class MerchantAuthHttpIntegrationTest {
         jdbc.update("INSERT INTO platform_login_identity (account_type, account_id, username, verified_email) "
                 + "VALUES ('MERCHANT', ?, ?, ?)", 2147483190L, "09543527", email);
         String oldToken = UUID.randomUUID().toString().replace("-", "") + "x".repeat(11);
-        redis.getBucket("merchant:session:" + MerchantRedisKeys.digest(oldToken), StringCodec.INSTANCE)
+        redis.getBucket("merchant:session:" + legacyKeyDigest(oldToken), StringCodec.INSTANCE)
                 .set("2147483190", Duration.ofMinutes(2));
         mvc.perform(get(AUTH + "/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + oldToken))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.username").value("09543527"));
@@ -468,7 +468,16 @@ class MerchantAuthHttpIntegrationTest {
     }
 
     private static String registrationPrefix(String email) {
-        return "merchant:registration:{" + MerchantRedisKeys.digest(email) + "}:";
+        return "merchant:registration:{" + legacyKeyDigest(email) + "}:";
+    }
+
+    private static String legacyKeyDigest(String raw) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(raw.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new AssertionError(unavailable);
+        }
     }
 
     private String sendAndReadCode(String email) throws Exception {
