@@ -3,10 +3,10 @@ package groupbuy.ops;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import groupbuy.ops.cases.account.IMerchantAuthCase;
-import groupbuy.ops.domain.account.model.valobj.AccountRole;
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentity;
-import groupbuy.ops.types.MerchantError;
+import groupbuy.ops.cases.IMerchantAuthCaseService;
+import groupbuy.ops.domain.account.model.valobj.AccountRoleEnum;
+import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.infrastructure.adapter.repository.MallApplicationRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,17 +81,17 @@ class MerchantOnboardingHttpIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
-    @MockitoBean private IMerchantAuthCase auth;
+    @MockitoBean private IMerchantAuthCaseService auth;
     @MockitoSpyBean private MallApplicationRepository applications;
 
     @BeforeEach
     void existingSessions() {
-        doThrow(new MerchantException(MerchantError.UNAUTHENTICATED)).when(auth).current(nullable(String.class));
-        doReturn(new MerchantIdentity(41L, "developer@example.test", AccountRole.MALL_DEVELOPER))
+        doThrow(new MerchantException(MerchantErrorCodeEnum.UNAUTHENTICATED)).when(auth).current(nullable(String.class));
+        doReturn(new MerchantIdentityVO(41L, "developer@example.test", AccountRoleEnum.MALL_DEVELOPER))
                 .when(auth).current(DEVELOPER);
-        doReturn(new MerchantIdentity(42L, "someone-else@example.test", AccountRole.MALL_DEVELOPER))
+        doReturn(new MerchantIdentityVO(42L, "someone-else@example.test", AccountRoleEnum.MALL_DEVELOPER))
                 .when(auth).current(OTHER_DEVELOPER);
-        doReturn(new MerchantIdentity(43L, "shop@example.test", AccountRole.MERCHANT))
+        doReturn(new MerchantIdentityVO(43L, "shop@example.test", AccountRoleEnum.MERCHANT))
                 .when(auth).current(STORE);
     }
 

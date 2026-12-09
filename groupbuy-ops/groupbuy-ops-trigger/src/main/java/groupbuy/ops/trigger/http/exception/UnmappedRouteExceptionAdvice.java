@@ -1,8 +1,8 @@
 package groupbuy.ops.trigger.http.exception;
 
-import groupbuy.ops.types.MerchantError;
+import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.types.OpsError;
+import groupbuy.ops.types.OpsErrorCodeEnum;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -24,29 +24,29 @@ public class UnmappedRouteExceptionAdvice {
     /** 根据 API 前缀为无控制器的路径保留业务错误码。 */
     @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
     public ResponseEntity<Response<Void>> notFound(HttpServletRequest request) {
-        return failure(request, HttpStatus.NOT_FOUND, OpsError.NOT_FOUND, MerchantError.NOT_FOUND, "记录不存在");
+        return failure(request, HttpStatus.NOT_FOUND, OpsErrorCodeEnum.NOT_FOUND, MerchantErrorCodeEnum.NOT_FOUND, "记录不存在");
     }
 
     /** 请求方法与路由不匹配。 */
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<Response<Void>> methodNotAllowed(HttpServletRequest request) {
-        return failure(request, HttpStatus.METHOD_NOT_ALLOWED, OpsError.INVALID_PARAMETER,
-                MerchantError.INVALID_PARAMETER, "请求方法不受支持");
+        return failure(request, HttpStatus.METHOD_NOT_ALLOWED, OpsErrorCodeEnum.INVALID_PARAMETER,
+                MerchantErrorCodeEnum.INVALID_PARAMETER, "请求方法不受支持");
     }
 
     /** 请求的媒体类型与路由不匹配。 */
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<Response<Void>> unsupportedMediaType(HttpServletRequest request) {
-        return failure(request, HttpStatus.UNSUPPORTED_MEDIA_TYPE, OpsError.INVALID_PARAMETER,
-                MerchantError.INVALID_PARAMETER, "请求媒体类型不受支持");
+        return failure(request, HttpStatus.UNSUPPORTED_MEDIA_TYPE, OpsErrorCodeEnum.INVALID_PARAMETER,
+                MerchantErrorCodeEnum.INVALID_PARAMETER, "请求媒体类型不受支持");
     }
 
-    private ResponseEntity<Response<Void>> failure(HttpServletRequest request, HttpStatus status, OpsError ops,
-                                                   MerchantError merchant, String message) {
+    private ResponseEntity<Response<Void>> failure(HttpServletRequest request, HttpStatus status, OpsErrorCodeEnum ops,
+                                                   MerchantErrorCodeEnum merchant, String message) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         if (path.startsWith("/merchant/api/v1/") && status != HttpStatus.NOT_FOUND) {
             return ResponseEntity.internalServerError().cacheControl(CacheControl.noStore())
-                    .body(new Response<>(MerchantError.INTERNAL_ERROR.getCode(), MerchantError.INTERNAL_ERROR.getMessage(), null));
+                    .body(new Response<>(MerchantErrorCodeEnum.INTERNAL_ERROR.getCode(), MerchantErrorCodeEnum.INTERNAL_ERROR.getMessage(), null));
         }
         String code = path.startsWith("/merchant/api/v1/") || path.startsWith("/platform/api/v1/")
                 ? merchant.getCode() : ops.getCode();

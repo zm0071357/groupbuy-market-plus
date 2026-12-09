@@ -1,9 +1,9 @@
 package groupbuy.ops.domain.system.adapter.repository;
 
-import groupbuy.ops.domain.system.model.valobj.AuditEntry;
+import groupbuy.ops.domain.system.model.valobj.AuditEntryVO;
 import groupbuy.ops.domain.system.model.entity.OpsUserEntity;
-import groupbuy.ops.domain.system.model.valobj.PermissionGrant;
-import groupbuy.ops.domain.system.model.valobj.RoleCode;
+import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
 
 import java.util.List;
 import java.util.Optional;
@@ -37,17 +37,17 @@ public interface ISystemRepository {
     void updatePassword(OpsUserEntity updated, long expectedAuthVersion);
 
     /** 原子替换角色关系，保留当前会话版本。 */
-    void replaceRoles(long userId, Set<RoleCode> roles);
+    void replaceRoles(long userId, Set<RoleCodeEnum> roles);
 
     /** 查询已配置的权限目录。 */
-    List<PermissionGrant> permissionCatalog();
+    List<PermissionGrantVO> permissionCatalog();
 
     /** 查询所给角色的显式授权，按权限码去重。 */
-    List<PermissionGrant> permissionsForRoles(Set<RoleCode> roles);
+    List<PermissionGrantVO> permissionsForRoles(Set<RoleCodeEnum> roles);
 
     /** 记录登录或管理动作的处理结果，入参仅包含审计所需标识。 */
     void appendAudit(long actorId, String action, String target, String outcome);
 
     /** 按 ID 升序分页查询审计记录。 */
-    List<AuditEntry> listAudits(long afterId, int limit);
+    List<AuditEntryVO> listAudits(long afterId, int limit);
 }

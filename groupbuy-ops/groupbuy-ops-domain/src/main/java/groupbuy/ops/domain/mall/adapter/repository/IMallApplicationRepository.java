@@ -1,7 +1,7 @@
 package groupbuy.ops.domain.mall.adapter.repository;
 
 import groupbuy.ops.domain.mall.model.entity.MallApplicationEntity;
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatus;
+import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatusEnum;
 
 import java.util.List;
 import java.util.Optional;
@@ -15,7 +15,7 @@ public interface IMallApplicationRepository {
     Optional<MallApplicationEntity> findSubmission(String applicantId, String submissionKey);
 
     /** 按编号升序分页，支持申请人范围和运营状态筛选。 */
-    List<MallApplicationEntity> list(String applicantId, MallApplicationStatus status, long afterId, int limit);
+    List<MallApplicationEntity> list(String applicantId, MallApplicationStatusEnum status, long afterId, int limit);
 
     /** 插入首次提交。若同一提交已存在，返回 false。 */
     boolean insert(MallApplicationEntity application);

@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http.security;
 
-import groupbuy.ops.types.OpsError;
+import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -37,12 +37,12 @@ public class MerchantServiceInterceptor implements HandlerInterceptor {
         String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (expected.length == 0 || authorization == null
                 || !MessageDigest.isEqual(expected, authorization.getBytes(StandardCharsets.UTF_8))) {
-            throw new OpsException(OpsError.UNAUTHENTICATED);
+            throw new OpsException(OpsErrorCodeEnum.UNAUTHENTICATED);
         }
         String applicant = request.getHeader(ACTOR_HEADER);
         if (applicant == null || applicant.isBlank() || applicant.length() > 64 || !applicant.equals(applicant.strip())
                 || applicant.codePoints().anyMatch(Character::isISOControl)) {
-            throw new OpsException(OpsError.INVALID_PARAMETER);
+            throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER);
         }
         request.setAttribute(ACTOR_ATTRIBUTE, applicant);
         return true;
@@ -54,6 +54,6 @@ public class MerchantServiceInterceptor implements HandlerInterceptor {
         if (attributes != null && attributes.getAttribute(ACTOR_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST) instanceof String applicant) {
             return applicant;
         }
-        throw new OpsException(OpsError.UNAUTHENTICATED);
+        throw new OpsException(OpsErrorCodeEnum.UNAUTHENTICATED);
     }
 }

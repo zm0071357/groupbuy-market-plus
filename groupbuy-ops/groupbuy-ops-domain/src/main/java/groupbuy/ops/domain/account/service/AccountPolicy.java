@@ -1,6 +1,6 @@
 package groupbuy.ops.domain.account.service;
 
-import groupbuy.ops.types.MerchantError;
+import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 
 import java.nio.charset.StandardCharsets;
@@ -22,7 +22,7 @@ public final class AccountPolicy {
     public static String normalizeEmail(String input) {
         String email = input == null ? "" : input.strip().toLowerCase(Locale.ROOT);
         if (email.length() > 254 || email.indexOf('@') > 64 || !EMAIL.matcher(email).matches()) {
-            throw new MerchantException(MerchantError.INVALID_PARAMETER, "请输入有效的邮箱地址");
+            throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "请输入有效的邮箱地址");
         }
         return email;
     }
@@ -31,7 +31,7 @@ public final class AccountPolicy {
     public static void validateRegistrationPassword(String password) {
         int size = password == null ? 0 : password.getBytes(StandardCharsets.UTF_8).length;
         if (size < 8 || size > 72 || password.isBlank() || password.indexOf(0) >= 0) {
-            throw new MerchantException(MerchantError.INVALID_PARAMETER, "密码须为 8 至 72 个 UTF-8 字节");
+            throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "密码须为 8 至 72 个 UTF-8 字节");
         }
     }
 
@@ -44,7 +44,7 @@ public final class AccountPolicy {
     /** 验证码为 6 位十进制数字。 */
     public static void validateVerificationCode(String verificationCode) {
         if (verificationCode == null || !verificationCode.matches("[0-9]{6}")) {
-            throw new MerchantException(MerchantError.INVALID_VERIFICATION_CODE);
+            throw new MerchantException(MerchantErrorCodeEnum.INVALID_VERIFICATION_CODE);
         }
     }
 }

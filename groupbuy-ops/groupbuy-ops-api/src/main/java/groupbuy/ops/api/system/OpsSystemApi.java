@@ -1,13 +1,13 @@
 package groupbuy.ops.api.system;
 
-import groupbuy.ops.api.dto.OpsSystemDTO.AssignRolesRequest;
-import groupbuy.ops.api.dto.OpsSystemDTO.AuditResponse;
-import groupbuy.ops.api.dto.OpsSystemDTO.CreateUserRequest;
-import groupbuy.ops.api.dto.OpsSystemDTO.PermissionNode;
-import groupbuy.ops.api.dto.OpsSystemDTO.ResetPasswordRequest;
-import groupbuy.ops.api.dto.OpsSystemDTO.RoleResponse;
-import groupbuy.ops.api.dto.OpsSystemDTO.SetEnabledRequest;
-import groupbuy.ops.api.dto.OpsSystemDTO.UserResponse;
+import groupbuy.ops.api.dto.OpsSystemDTO.AssignRolesRequestDTO;
+import groupbuy.ops.api.dto.OpsSystemDTO.AuditResponseDTO;
+import groupbuy.ops.api.dto.OpsSystemDTO.CreateUserRequestDTO;
+import groupbuy.ops.api.dto.OpsSystemDTO.PermissionNodeResponseDTO;
+import groupbuy.ops.api.dto.OpsSystemDTO.ResetPasswordRequestDTO;
+import groupbuy.ops.api.dto.OpsSystemDTO.RoleResponseDTO;
+import groupbuy.ops.api.dto.OpsSystemDTO.SetEnabledRequestDTO;
+import groupbuy.ops.api.dto.OpsSystemDTO.UserResponseDTO;
 import groupbuy.ops.api.response.Response;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,41 +26,41 @@ public interface OpsSystemApi {
 
     /** 按用户 ID 游标正序查询账号。 */
     @GetMapping("/users")
-    Response<List<UserResponse>> users(
+    Response<List<UserResponseDTO>> users(
             @RequestParam(value = "afterId", defaultValue = "0") long afterId,
             @RequestParam(value = "limit", defaultValue = "20") int limit);
 
     /** 创建运营账号并赋予指定角色。 */
     @PostMapping("/users")
-    Response<UserResponse> create(
-            @Valid @RequestBody CreateUserRequest request);
+    Response<UserResponseDTO> create(
+            @Valid @RequestBody CreateUserRequestDTO request);
 
     /** 启用或停用指定运营账号。 */
     @PutMapping("/users/{userId}/enabled")
     Response<Void> setEnabled(
-            @PathVariable("userId") long userId, @Valid @RequestBody SetEnabledRequest request);
+            @PathVariable("userId") long userId, @Valid @RequestBody SetEnabledRequestDTO request);
 
     /** 由有权限的操作员重置指定账号的密码。 */
     @PutMapping("/users/{userId}/password")
     Response<Void> resetPassword(
-            @PathVariable("userId") long userId, @Valid @RequestBody ResetPasswordRequest request);
+            @PathVariable("userId") long userId, @Valid @RequestBody ResetPasswordRequestDTO request);
 
     /** 为指定账号重新分配角色。 */
     @PutMapping("/users/{userId}/roles")
     Response<Void> assignRoles(
-            @PathVariable("userId") long userId, @Valid @RequestBody AssignRolesRequest request);
+            @PathVariable("userId") long userId, @Valid @RequestBody AssignRolesRequestDTO request);
 
     /** 查询可分配的预置角色。 */
     @GetMapping("/roles")
-    Response<List<RoleResponse>> roles();
+    Response<List<RoleResponseDTO>> roles();
 
     /** 查询目录、菜单和操作节点组成的权限树。 */
     @GetMapping("/permissions")
-    Response<List<PermissionNode>> permissions();
+    Response<List<PermissionNodeResponseDTO>> permissions();
 
     /** 按记录 ID 游标正序查询安全操作审计。 */
     @GetMapping("/audit-logs")
-    Response<List<AuditResponse>> auditLogs(
+    Response<List<AuditResponseDTO>> auditLogs(
             @RequestParam(value = "afterId", defaultValue = "0") long afterId,
             @RequestParam(value = "limit", defaultValue = "20") int limit);
 }

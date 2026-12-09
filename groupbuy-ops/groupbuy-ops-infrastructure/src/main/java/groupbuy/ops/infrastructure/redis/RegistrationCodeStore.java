@@ -1,8 +1,8 @@
 package groupbuy.ops.infrastructure.redis;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.domain.account.model.valobj.VerificationPurpose;
-import groupbuy.ops.domain.account.model.valobj.RegistrationCode;
+import groupbuy.ops.domain.account.model.valobj.VerificationPurposeEnum;
+import groupbuy.ops.domain.account.model.valobj.RegistrationCodeVO;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import org.redisson.api.RLock;
@@ -90,7 +90,7 @@ public class RegistrationCodeStore {
     }
 
     /** 以 Redisson 看门狗续期锁覆盖已验证邮箱的注册事务提交。 */
-    public RLock emailLock(VerificationPurpose purpose, String email) {
+    public RLock emailLock(VerificationPurposeEnum purpose, String email) {
         return merchantRedis.getLock(emailPrefix(purpose, email) + "lock");
     }
 
@@ -107,7 +107,7 @@ public class RegistrationCodeStore {
     }
 
     /** 原子地检查冷却及邮箱发信名额并保存本次验证码。 */
-    public boolean replaceIfCooledDown(VerificationPurpose purpose, String email, RegistrationCode code) {
+    public boolean replaceIfCooledDown(VerificationPurposeEnum purpose, String email, RegistrationCodeVO code) {
         String prefix = emailPrefix(purpose, email);
         return execute(REPLACE_CODE, List.of(prefix + "code", prefix + "cooldown", prefix + "sends"),
                 code.version(), code.digest(), TimeUnit.MINUTES.toSeconds(validityMinutes),
@@ -115,22 +115,22 @@ public class RegistrationCodeStore {
     }
 
     /** 读取一个有效版本的摘要。 */
-    public Optional<RegistrationCode> current(VerificationPurpose purpose, String email) {
+    public Optional<RegistrationCodeVO> current(VerificationPurposeEnum purpose, String email) {
         Map<String, String> code = merchantRedis.<String, String>getMap(emailPrefix(purpose, email) + "code", StringCodec.INSTANCE)
                 .getAll(Set.of("version", "digest"));
         if (code.size() != 2) {
             return Optional.empty();
         }
-        return Optional.of(new RegistrationCode(code.get("version"), code.get("digest")));
+        return Optional.of(new RegistrationCodeVO(code.get("version"), code.get("digest")));
     }
 
     /** 只累计同一版本的输错次数，达到上限后删除验证码。 */
-    public void recordMismatch(VerificationPurpose purpose, String email, String version) {
+    public void recordMismatch(VerificationPurposeEnum purpose, String email, String version) {
         execute(RECORD_MISMATCH, List.of(emailPrefix(purpose, email) + "code"), version, maximumAttempts);
     }
 
     /** 清理同一版本，失败邮件额外释放当前冷却，频率限额始终保留。 */
-    public void deleteVersion(VerificationPurpose purpose, String email, String version, boolean failedDelivery) {
+    public void deleteVersion(VerificationPurposeEnum purpose, String email, String version, boolean failedDelivery) {
         String prefix = emailPrefix(purpose, email);
         execute(DELETE_VERSION, List.of(prefix + "code", prefix + "cooldown"), version,
                 failedDelivery ? "failed-delivery" : "registered");
@@ -142,7 +142,7 @@ public class RegistrationCodeStore {
         return Long.valueOf(1).equals(result);
     }
 
-    private static String emailPrefix(VerificationPurpose purpose, String email) {
+    private static String emailPrefix(VerificationPurposeEnum purpose, String email) {
         return "merchant:" + purpose.key() + ":{" + MerchantRedisKeys.digest(email) + "}:";
     }
 }

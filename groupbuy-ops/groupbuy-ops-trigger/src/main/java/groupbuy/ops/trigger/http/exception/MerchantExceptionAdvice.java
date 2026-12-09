@@ -2,8 +2,8 @@ package groupbuy.ops.trigger.http.exception;
 
 import groupbuy.ops.api.dto.MerchantAuthDTO.CreatedAccountResponseDTO;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.trigger.http.exception.MerchantApiController;
-import groupbuy.ops.types.MerchantError;
+import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
+import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.OpsException;
 import lombok.extern.slf4j.Slf4j;
@@ -25,13 +25,13 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 /** 将商家端业务拒绝和 HTTP 参数异常映射为统一响应。 */
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(annotations = MerchantApiController.class)
+@RestControllerAdvice(annotations = MerchantApiEndpoint.class)
 public class MerchantExceptionAdvice {
 
     /** 使用业务错误码和可公开的描述返回失败。 */
     @ExceptionHandler(MerchantException.class)
     public ResponseEntity<Response<?>> business(MerchantException failure) {
-        Object data = failure.getError() == MerchantError.ACCOUNT_CREATED && failure.getCreatedUsername() != null
+        Object data = failure.getError() == MerchantErrorCodeEnum.ACCOUNT_CREATED && failure.getCreatedUsername() != null
                 ? new CreatedAccountResponseDTO(failure.getCreatedUsername()) : null;
         return response(failure.getError(), failure.getMessage(), data);
     }
@@ -39,10 +39,10 @@ public class MerchantExceptionAdvice {
     /** 当前运营会话失效时阻断邮箱绑定。 */
     @ExceptionHandler(OpsException.class)
     public ResponseEntity<Response<?>> operatorError(OpsException failure) {
-        MerchantError error = switch (failure.getError()) {
-            case UNAUTHENTICATED -> MerchantError.UNAUTHENTICATED;
-            case FORBIDDEN -> MerchantError.FORBIDDEN;
-            default -> MerchantError.INTERNAL_ERROR;
+        MerchantErrorCodeEnum error = switch (failure.getError()) {
+            case UNAUTHENTICATED -> MerchantErrorCodeEnum.UNAUTHENTICATED;
+            case FORBIDDEN -> MerchantErrorCodeEnum.FORBIDDEN;
+            default -> MerchantErrorCodeEnum.INTERNAL_ERROR;
         };
         return response(error, error.getMessage());
     }
@@ -51,13 +51,13 @@ public class MerchantExceptionAdvice {
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentNotValidException.class,
             TypeMismatchException.class, MissingServletRequestParameterException.class})
     public ResponseEntity<Response<?>> invalidParameter() {
-        return response(MerchantError.INVALID_PARAMETER, MerchantError.INVALID_PARAMETER.getMessage());
+        return response(MerchantErrorCodeEnum.INVALID_PARAMETER, MerchantErrorCodeEnum.INVALID_PARAMETER.getMessage());
     }
 
     /** 不存在的资源统一返回 404。 */
     @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
     public ResponseEntity<Response<?>> notFound() {
-        return response(MerchantError.NOT_FOUND, MerchantError.NOT_FOUND.getMessage());
+        return response(MerchantErrorCodeEnum.NOT_FOUND, MerchantErrorCodeEnum.NOT_FOUND.getMessage());
     }
 
     /** 异常日志只记录类型与位置，避免记录账号、验证码或令牌。 */
@@ -66,14 +66,14 @@ public class MerchantExceptionAdvice {
         StackTraceElement[] trace = failure.getStackTrace();
         log.error("商家接口执行失败，异常类型={}，位置={}", failure.getClass().getName(),
                 trace.length == 0 ? null : trace[0]);
-        return response(MerchantError.INTERNAL_ERROR, MerchantError.INTERNAL_ERROR.getMessage());
+        return response(MerchantErrorCodeEnum.INTERNAL_ERROR, MerchantErrorCodeEnum.INTERNAL_ERROR.getMessage());
     }
 
-    private static ResponseEntity<Response<?>> response(MerchantError error, String message) {
+    private static ResponseEntity<Response<?>> response(MerchantErrorCodeEnum error, String message) {
         return response(error, message, null);
     }
 
-    private static ResponseEntity<Response<?>> response(MerchantError error, String message, Object data) {
+    private static ResponseEntity<Response<?>> response(MerchantErrorCodeEnum error, String message, Object data) {
         HttpStatus status = switch (error) {
             case INVALID_PARAMETER, INVALID_VERIFICATION_CODE -> HttpStatus.BAD_REQUEST;
             case UNAUTHENTICATED, INVALID_CREDENTIALS -> HttpStatus.UNAUTHORIZED;

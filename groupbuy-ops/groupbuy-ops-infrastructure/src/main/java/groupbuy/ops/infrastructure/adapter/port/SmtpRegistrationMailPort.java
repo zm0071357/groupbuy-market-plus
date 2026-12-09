@@ -1,8 +1,8 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.domain.account.adapter.port.RegistrationMailPort;
-import groupbuy.ops.domain.account.model.valobj.VerificationPurpose;
+import groupbuy.ops.domain.account.adapter.port.IRegistrationMailPort;
+import groupbuy.ops.domain.account.model.valobj.VerificationPurposeEnum;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import jakarta.mail.internet.InternetAddress;
@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 /** 通过部署侧 SMTP 服务发送团一团开放平台注册邮件。 */
 @MerchantFeatureComponent
 @Component
-public class SmtpRegistrationMailPort implements RegistrationMailPort {
+public class SmtpRegistrationMailPort implements IRegistrationMailPort {
 
     @Resource(name = "merchantMailSender")
     private JavaMailSender sender;
@@ -32,7 +32,7 @@ public class SmtpRegistrationMailPort implements RegistrationMailPort {
     }
 
     @Override
-    public void send(VerificationPurpose purpose, String email, String verificationCode, long validityMinutes) {
+    public void send(VerificationPurposeEnum purpose, String email, String verificationCode, long validityMinutes) {
         String action = switch (purpose) {
             case REGISTRATION -> "注册账号";
             case LOGIN -> "登录";

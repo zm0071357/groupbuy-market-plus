@@ -1,13 +1,13 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.MallApplicationDTO.Application;
-import groupbuy.ops.api.dto.MallApplicationDTO.Change;
-import groupbuy.ops.api.dto.MallApplicationDTO.Commission;
-import groupbuy.ops.api.dto.MallApplicationDTO.CredentialResponse;
-import groupbuy.ops.api.dto.MallApplicationDTO.Reject;
+import groupbuy.ops.api.dto.MallApplicationDTO.ApplicationResponseDTO;
+import groupbuy.ops.api.dto.MallApplicationDTO.ChangeRequestDTO;
+import groupbuy.ops.api.dto.MallApplicationDTO.CommissionRequestDTO;
+import groupbuy.ops.api.dto.MallApplicationDTO.CredentialResponseDTO;
+import groupbuy.ops.api.dto.MallApplicationDTO.RejectRequestDTO;
 import groupbuy.ops.api.mall.OpsMallApplicationApi;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.mall.MallOnboardingCase;
+import groupbuy.ops.cases.mall.MallOnboardingCaseService;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import jakarta.annotation.Resource;
 import org.springframework.http.CacheControl;
@@ -21,39 +21,39 @@ import static groupbuy.ops.trigger.http.MallApplicationDtoAssembler.opsApplicati
 /** 接收运营人员的入驻审核、联调与开通请求。 */
 @RestController
 public class OpsMallApplicationController implements OpsMallApplicationApi {
-    @Resource private MallOnboardingCase onboarding;
+    @Resource private MallOnboardingCaseService onboarding;
 
     @Override
-    public Response<List<Application>> list(String status, long afterId, int limit) {
+    public Response<List<ApplicationResponseDTO>> list(String status, long afterId, int limit) {
         return Response.success(onboarding.opsList(OpsSessionInterceptor.requireIdentity(), status, afterId, limit)
                 .stream().map(MallApplicationDtoAssembler::opsApplication).toList());
     }
 
     @Override
-    public Response<Application> detail(long id) {
+    public Response<ApplicationResponseDTO> detail(long id) {
         return Response.success(opsApplication(onboarding.opsDetail(OpsSessionInterceptor.requireIdentity(), id)));
     }
 
     @Override
-    public Response<Application> approve(long id, Change request) {
+    public Response<ApplicationResponseDTO> approve(long id, ChangeRequestDTO request) {
         return Response.success(opsApplication(onboarding.approve(OpsSessionInterceptor.requireIdentity(), id, request.version())));
     }
 
     @Override
-    public Response<Application> reject(long id, Reject request) {
+    public Response<ApplicationResponseDTO> reject(long id, RejectRequestDTO request) {
         return Response.success(opsApplication(onboarding.reject(OpsSessionInterceptor.requireIdentity(), id, request.version(), request.reason())));
     }
 
     @Override
-    public Response<Application> commission(long id, Commission request) {
+    public Response<ApplicationResponseDTO> commission(long id, CommissionRequestDTO request) {
         return Response.success(opsApplication(onboarding.commission(OpsSessionInterceptor.requireIdentity(), id,
                 request.version(), request.passed(), request.note())));
     }
 
     @Override
-    public ResponseEntity<Response<CredentialResponse>> open(long id, Change request) {
+    public ResponseEntity<Response<CredentialResponseDTO>> open(long id, ChangeRequestDTO request) {
         var credential = onboarding.open(OpsSessionInterceptor.requireIdentity(), id, request.version());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(Response.success(new CredentialResponse(credential.mallId(), credential.token())));
+                .body(Response.success(new CredentialResponseDTO(credential.mallId(), credential.token())));
     }
 }

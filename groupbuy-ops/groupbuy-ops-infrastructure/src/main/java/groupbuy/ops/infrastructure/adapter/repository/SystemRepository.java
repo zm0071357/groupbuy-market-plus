@@ -1,10 +1,10 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.system.model.valobj.AuditEntry;
+import groupbuy.ops.domain.system.model.valobj.AuditEntryVO;
 import groupbuy.ops.domain.system.model.entity.OpsUserEntity;
-import groupbuy.ops.domain.system.model.valobj.PermissionGrant;
-import groupbuy.ops.domain.system.model.valobj.RoleCode;
-import groupbuy.ops.domain.system.model.valobj.PermissionKind;
+import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
+import groupbuy.ops.domain.system.model.valobj.PermissionKindEnum;
 import groupbuy.ops.domain.system.adapter.repository.ISystemRepository;
 import groupbuy.ops.infrastructure.dao.IOpsSystemDao;
 import groupbuy.ops.infrastructure.dao.po.OpsPermissionPO;
@@ -32,14 +32,14 @@ public class SystemRepository implements ISystemRepository {
     @Override
     public void lockAdministration() {
         requireTransaction();
-        if (dao.lockAdministration(RoleCode.SUPER_ADMIN.name()) == null) {
+        if (dao.lockAdministration(RoleCodeEnum.SUPER_ADMIN.name()) == null) {
             throw new IllegalStateException("缺少超级管理员角色，请检查运营库迁移");
         }
     }
 
     @Override
     public long countEnabledSuperAdmins() {
-        return dao.countEnabledUsersByRole(RoleCode.SUPER_ADMIN.name());
+        return dao.countEnabledUsersByRole(RoleCodeEnum.SUPER_ADMIN.name());
     }
 
     @Override
@@ -58,7 +58,7 @@ public class SystemRepository implements ISystemRepository {
         if (users.isEmpty()) {
             return List.of();
         }
-        Map<Long, Set<RoleCode>> rolesByUser = findRoles(users.stream().map(OpsUserPO::id).toList());
+        Map<Long, Set<RoleCodeEnum>> rolesByUser = findRoles(users.stream().map(OpsUserPO::id).toList());
         return users.stream().map(row -> toUser(row, rolesByUser.getOrDefault(row.id(), Set.of()))).toList();
     }
 
@@ -86,11 +86,11 @@ public class SystemRepository implements ISystemRepository {
     }
 
     @Override
-    public void replaceRoles(long userId, Set<RoleCode> roles) {
+    public void replaceRoles(long userId, Set<RoleCodeEnum> roles) {
         requireTransaction();
         dao.deleteRoles(userId);
         if (!roles.isEmpty()) {
-            List<String> roleCodes = roles.stream().map(RoleCode::name).sorted().toList();
+            List<String> roleCodes = roles.stream().map(RoleCodeEnum::name).sorted().toList();
             if (dao.insertRoles(userId, roleCodes) != roleCodes.size()) {
                 throw new IllegalStateException("保存角色关系失败");
             }
@@ -99,22 +99,22 @@ public class SystemRepository implements ISystemRepository {
     }
 
     @Override
-    public List<PermissionGrant> permissionCatalog() {
+    public List<PermissionGrantVO> permissionCatalog() {
         return dao.permissionCatalog().stream().map(SystemRepository::toPermission).toList();
     }
 
     @Override
-    public List<PermissionGrant> permissionsForRoles(Set<RoleCode> roles) {
+    public List<PermissionGrantVO> permissionsForRoles(Set<RoleCodeEnum> roles) {
         if (roles.isEmpty()) {
             return List.of();
         }
-        List<String> roleCodes = roles.stream().map(RoleCode::name).sorted().toList();
+        List<String> roleCodes = roles.stream().map(RoleCodeEnum::name).sorted().toList();
         return dao.permissionsForRoles(roleCodes).stream().map(SystemRepository::toPermission).toList();
     }
 
-    private static PermissionGrant toPermission(OpsPermissionPO row) {
-        return new PermissionGrant(row.code(), row.parentCode(), row.label(),
-                PermissionKind.valueOf(row.permissionKind()), row.sortOrder());
+    private static PermissionGrantVO toPermission(OpsPermissionPO row) {
+        return new PermissionGrantVO(row.code(), row.parentCode(), row.label(),
+                PermissionKindEnum.valueOf(row.permissionKind()), row.sortOrder());
     }
 
     @Override
@@ -123,9 +123,9 @@ public class SystemRepository implements ISystemRepository {
     }
 
     @Override
-    public List<AuditEntry> listAudits(long afterId, int limit) {
+    public List<AuditEntryVO> listAudits(long afterId, int limit) {
         return dao.listAudits(afterId, limit).stream()
-                .map(row -> new AuditEntry(row.id(), row.actorId(), row.action(), row.target(), row.outcome(), row.createdAt()))
+                .map(row -> new AuditEntryVO(row.id(), row.actorId(), row.action(), row.target(), row.outcome(), row.createdAt()))
                 .toList();
     }
 
@@ -133,20 +133,20 @@ public class SystemRepository implements ISystemRepository {
         if (row == null) {
             return Optional.empty();
         }
-        Set<RoleCode> roles = findRoles(List.of(row.id())).getOrDefault(row.id(), Set.of());
+        Set<RoleCodeEnum> roles = findRoles(List.of(row.id())).getOrDefault(row.id(), Set.of());
         return Optional.of(toUser(row, roles));
     }
 
-    private OpsUserEntity toUser(OpsUserPO row, Set<RoleCode> roles) {
+    private OpsUserEntity toUser(OpsUserPO row, Set<RoleCodeEnum> roles) {
         return new OpsUserEntity(row.id(), row.username(), row.displayName(), row.passwordHash(), row.enabled(),
                 row.authVersion(), Set.copyOf(roles));
     }
 
-    private Map<Long, Set<RoleCode>> findRoles(List<Long> userIds) {
-        Map<Long, Set<RoleCode>> rolesByUser = new HashMap<>();
+    private Map<Long, Set<RoleCodeEnum>> findRoles(List<Long> userIds) {
+        Map<Long, Set<RoleCodeEnum>> rolesByUser = new HashMap<>();
         for (OpsUserRolePO row : dao.findRoles(userIds)) {
-            rolesByUser.computeIfAbsent(row.userId(), ignored -> EnumSet.noneOf(RoleCode.class))
-                    .add(RoleCode.valueOf(row.roleCode()));
+            rolesByUser.computeIfAbsent(row.userId(), ignored -> EnumSet.noneOf(RoleCodeEnum.class))
+                    .add(RoleCodeEnum.valueOf(row.roleCode()));
         }
         return rolesByUser;
     }

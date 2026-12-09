@@ -3,19 +3,19 @@ package groupbuy.ops.types;
 /** 商家端可返回给调用方的业务异常。 */
 public final class MerchantException extends RuntimeException {
 
-    private final MerchantError error;
+    private final MerchantErrorCodeEnum error;
     private final String createdUsername;
 
-    public MerchantException(MerchantError error) {
+    public MerchantException(MerchantErrorCodeEnum error) {
         this(error, error.getMessage());
     }
 
-    public MerchantException(MerchantError error, String message) {
+    public MerchantException(MerchantErrorCodeEnum error, String message) {
         this(error, message, null);
     }
 
     /** 注册已提交但没有返回会话时，携带该次分配的账号名。 */
-    public MerchantException(MerchantError error, String message, String createdUsername) {
+    public MerchantException(MerchantErrorCodeEnum error, String message, String createdUsername) {
         super(message);
         this.error = error;
         this.createdUsername = createdUsername;
@@ -27,7 +27,7 @@ public final class MerchantException extends RuntimeException {
     }
 
     /** 返回异常对应的稳定业务错误。 */
-    public MerchantError getError() {
+    public MerchantErrorCodeEnum getError() {
         return error;
     }
 }

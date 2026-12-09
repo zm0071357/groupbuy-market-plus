@@ -9,9 +9,9 @@ import groupbuy.ops.api.dto.MerchantAuthDTO.RegisterRequestDTO;
 import groupbuy.ops.api.dto.MerchantAuthDTO.RegistrationCodeRequestDTO;
 import groupbuy.ops.api.dto.MerchantAuthDTO.RegistrationCodeResponseDTO;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.account.IMerchantAuthCase;
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentity;
-import groupbuy.ops.trigger.http.exception.MerchantApiController;
+import groupbuy.ops.cases.IMerchantAuthCaseService;
+import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
 import groupbuy.ops.trigger.http.security.BearerAuthorization;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
 import jakarta.annotation.Resource;
@@ -21,13 +21,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 接收商家平台注册及登录请求，将协议数据映射为认证用例输入。 */
-@MerchantApiController
+@MerchantApiEndpoint
 @MerchantFeatureComponent
 @RestController
 public class MerchantAuthController implements MerchantAuthApi {
 
     @Resource
-    private IMerchantAuthCase auth;
+    private IMerchantAuthCaseService auth;
     @Resource
     private HttpServletRequest servletRequest;
 
@@ -66,7 +66,7 @@ public class MerchantAuthController implements MerchantAuthApi {
         return response(null);
     }
 
-    private static CurrentUserResponseDTO currentUser(MerchantIdentity identity) {
+    private static CurrentUserResponseDTO currentUser(MerchantIdentityVO identity) {
         String landingPath = identity.role().canApplyForMallOnboarding() ? "/onboarding" : "/";
         return new CurrentUserResponseDTO(identity.accountId(), identity.email(), identity.role().name(), landingPath, identity.username());
     }

@@ -1,13 +1,13 @@
 package groupbuy.ops.infrastructure;
 
-import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentity;
-import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentity.AccountType;
-import groupbuy.ops.domain.system.model.valobj.PermissionGrant;
-import groupbuy.ops.domain.system.model.valobj.RoleCode;
-import groupbuy.ops.infrastructure.adapter.repository.PlatformLoginRepositoryImpl;
+import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO;
+import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
+import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
+import groupbuy.ops.infrastructure.adapter.repository.PlatformLoginRepository;
 import groupbuy.ops.infrastructure.adapter.repository.SystemRepository;
 import groupbuy.ops.infrastructure.dao.IOpsSystemDao;
-import groupbuy.ops.infrastructure.dao.PlatformLoginDao;
+import groupbuy.ops.infrastructure.dao.IPlatformLoginDao;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SystemPersistenceTest {
 
     private SystemRepository repository;
-    private PlatformLoginRepositoryImpl loginIdentities;
+    private PlatformLoginRepository loginIdentities;
     private TransactionTemplate transaction;
     private JdbcTemplate jdbc;
 
@@ -50,8 +50,8 @@ class SystemPersistenceTest {
                 new ClassPathResource("mybatis/mapper/platform_login_mapper.xml"));
         repository = new SystemRepository();
         var session = new SqlSessionTemplate(factory.getObject());
-        loginIdentities = new PlatformLoginRepositoryImpl();
-        ReflectionTestUtils.setField(loginIdentities, "dao", session.getMapper(PlatformLoginDao.class));
+        loginIdentities = new PlatformLoginRepository();
+        ReflectionTestUtils.setField(loginIdentities, "dao", session.getMapper(IPlatformLoginDao.class));
         ReflectionTestUtils.setField(repository, "dao", session.getMapper(IOpsSystemDao.class));
         transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         jdbc = new JdbcTemplate(dataSource);
@@ -62,7 +62,7 @@ class SystemPersistenceTest {
         long userId = transaction.execute(status -> {
             repository.lockAdministration();
             long id = repository.insertUser("version-test", "会话测试", "old-hash");
-            repository.replaceRoles(id, Set.of(RoleCode.DEVELOPER));
+            repository.replaceRoles(id, Set.of(RoleCodeEnum.DEVELOPER));
             return id;
         });
         var original = repository.findUserByUsername("version-test").orElseThrow();
@@ -70,10 +70,10 @@ class SystemPersistenceTest {
 
         transaction.executeWithoutResult(status -> {
             repository.lockAdministration();
-            repository.replaceRoles(userId, Set.of(RoleCode.OPERATOR));
+            repository.replaceRoles(userId, Set.of(RoleCodeEnum.OPERATOR));
         });
         var roleChanged = repository.findUser(userId).orElseThrow();
-        assertEquals(Set.of(RoleCode.OPERATOR), roleChanged.roles());
+        assertEquals(Set.of(RoleCodeEnum.OPERATOR), roleChanged.roles());
         assertEquals(original.authVersion(), roleChanged.authVersion());
 
         var passwordChange = roleChanged.withPasswordHash("new-hash");
@@ -101,11 +101,11 @@ class SystemPersistenceTest {
         bindRole("OPERATOR", "system:user:list");
         bindRole("OPERATOR", "system:user:create");
 
-        assertEquals(List.of(), repository.permissionsForRoles(Set.of(RoleCode.SUPER_ADMIN)));
+        assertEquals(List.of(), repository.permissionsForRoles(Set.of(RoleCodeEnum.SUPER_ADMIN)));
         assertEquals(List.of(), repository.permissionsForRoles(Set.of()));
         assertEquals(List.of("system:user:list", "system:user:create"),
-                repository.permissionsForRoles(Set.of(RoleCode.DEVELOPER, RoleCode.OPERATOR))
-                        .stream().map(PermissionGrant::code).toList());
+                repository.permissionsForRoles(Set.of(RoleCodeEnum.DEVELOPER, RoleCodeEnum.OPERATOR))
+                        .stream().map(PermissionGrantVO::code).toList());
         assertEquals("system", repository.permissionCatalog().get(0).code());
     }
 
@@ -120,13 +120,13 @@ class SystemPersistenceTest {
 
     @Test
     void mapsPlatformLoginTypeUsernameAndOptionalVerifiedEmail() {
-        assertTrue(loginIdentities.reserveUsername(AccountType.MERCHANT, 27L, "00000027"));
-        assertEquals(new PlatformLoginIdentity(AccountType.MERCHANT, 27L, "00000027", null),
+        assertTrue(loginIdentities.reserveUsername(AccountTypeEnum.MERCHANT, 27L, "00000027"));
+        assertEquals(new PlatformLoginIdentityVO(AccountTypeEnum.MERCHANT, 27L, "00000027", null),
                 loginIdentities.findByUsername("00000027").orElseThrow());
 
         assertTrue(loginIdentities.verifyMerchantEmail(27L, "merchant@example.test"));
-        var expected = new PlatformLoginIdentity(AccountType.MERCHANT, 27L, "00000027", "merchant@example.test");
-        assertEquals(expected, loginIdentities.findByAccount(AccountType.MERCHANT, 27L).orElseThrow());
+        var expected = new PlatformLoginIdentityVO(AccountTypeEnum.MERCHANT, 27L, "00000027", "merchant@example.test");
+        assertEquals(expected, loginIdentities.findByAccount(AccountTypeEnum.MERCHANT, 27L).orElseThrow());
         assertEquals(expected, loginIdentities.findByEmail("merchant@example.test").orElseThrow());
     }
 

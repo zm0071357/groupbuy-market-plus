@@ -1,9 +1,9 @@
 package groupbuy.ops.trigger.http.security;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.cases.account.IMerchantAuthCase;
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentity;
-import groupbuy.ops.types.MerchantError;
+import groupbuy.ops.cases.IMerchantAuthCaseService;
+import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,26 +23,26 @@ public final class MerchantSessionInterceptor implements HandlerInterceptor {
     private static final String IDENTITY_ATTRIBUTE = MerchantSessionInterceptor.class.getName() + ".identity";
 
     @Resource
-    private IMerchantAuthCase auth;
+    private IMerchantAuthCaseService auth;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (handler instanceof HandlerMethod) {
             String token = BearerAuthorization.token(request.getHeader(HttpHeaders.AUTHORIZATION));
-            MerchantIdentity identity = auth.current(token);
+            MerchantIdentityVO identity = auth.current(token);
             request.setAttribute(IDENTITY_ATTRIBUTE, identity);
         }
         return true;
     }
 
     /** 读取已校验的商家会话身份。 */
-    public static MerchantIdentity requireIdentity() {
+    public static MerchantIdentityVO requireIdentity() {
         RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
         if (attributes != null
-                && attributes.getAttribute(IDENTITY_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST) instanceof MerchantIdentity identity) {
+                && attributes.getAttribute(IDENTITY_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST) instanceof MerchantIdentityVO identity) {
             return identity;
         }
-        throw new MerchantException(MerchantError.UNAUTHENTICATED);
+        throw new MerchantException(MerchantErrorCodeEnum.UNAUTHENTICATED);
     }
 
 }

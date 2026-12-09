@@ -1,9 +1,9 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.domain.account.model.valobj.VerificationPurpose;
-import groupbuy.ops.domain.account.adapter.port.VerificationDigestPort;
-import groupbuy.ops.domain.account.model.valobj.RegistrationCode;
+import groupbuy.ops.domain.account.model.valobj.VerificationPurposeEnum;
+import groupbuy.ops.domain.account.adapter.port.IVerificationDigestPort;
+import groupbuy.ops.domain.account.model.valobj.RegistrationCodeVO;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -18,7 +18,7 @@ import java.util.UUID;
 /** 对验证码用途、邮箱、版本和验证码生成 HMAC-SHA-256 摘要。 */
 @MerchantFeatureComponent
 @Component
-public class HmacVerificationDigestPort implements VerificationDigestPort {
+public class HmacVerificationDigestPort implements IVerificationDigestPort {
 
     private static final String ALGORITHM = "HmacSHA256";
     private final SecretKeySpec key;
@@ -32,17 +32,17 @@ public class HmacVerificationDigestPort implements VerificationDigestPort {
     }
 
     @Override
-    public RegistrationCode create(VerificationPurpose purpose, String email, String scope, String code) {
+    public RegistrationCodeVO create(VerificationPurposeEnum purpose, String email, String scope, String code) {
         String version = UUID.randomUUID().toString();
-        return new RegistrationCode(version, HexFormat.of().formatHex(digest(purpose, email, scope, version, code)));
+        return new RegistrationCodeVO(version, HexFormat.of().formatHex(digest(purpose, email, scope, version, code)));
     }
 
     @Override
-    public boolean matches(VerificationPurpose purpose, String email, String scope, String code, RegistrationCode expected) {
+    public boolean matches(VerificationPurposeEnum purpose, String email, String scope, String code, RegistrationCodeVO expected) {
         return MessageDigest.isEqual(digest(purpose, email, scope, expected.version(), code), HexFormat.of().parseHex(expected.digest()));
     }
 
-    private byte[] digest(VerificationPurpose purpose, String email, String scope, String version, String code) {
+    private byte[] digest(VerificationPurposeEnum purpose, String email, String scope, String version, String code) {
         try {
             Mac mac = Mac.getInstance(ALGORITHM);
             mac.init(key);

@@ -1,6 +1,6 @@
 package groupbuy.ops.domain.system.model.entity;
 
-import groupbuy.ops.domain.system.model.valobj.RoleCode;
+import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -20,12 +20,12 @@ public final class OpsUserEntity {
     private final String passwordHash;
     private final boolean enabled;
     private final long authVersion;
-    private final Set<RoleCode> roles;
+    private final Set<RoleCodeEnum> roles;
 
     /** 从已持久化的账号状态构造领域实体。 */
     @Builder
     public OpsUserEntity(long id, String username, String displayName, String passwordHash,
-                         boolean enabled, long authVersion, Set<RoleCode> roles) {
+                         boolean enabled, long authVersion, Set<RoleCodeEnum> roles) {
         this.id = id;
         this.username = username;
         this.displayName = displayName;

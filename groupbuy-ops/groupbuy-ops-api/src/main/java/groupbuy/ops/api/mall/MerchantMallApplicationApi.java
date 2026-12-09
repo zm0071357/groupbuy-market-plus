@@ -1,9 +1,9 @@
 package groupbuy.ops.api.mall;
 
-import groupbuy.ops.api.dto.MallApplicationDTO.Progress;
-import groupbuy.ops.api.dto.MallApplicationDTO.Resubmit;
-import groupbuy.ops.api.dto.MallApplicationDTO.Submit;
-import groupbuy.ops.api.dto.MallApplicationDTO.UpdateCallback;
+import groupbuy.ops.api.dto.MallApplicationDTO.ProgressResponseDTO;
+import groupbuy.ops.api.dto.MallApplicationDTO.ResubmitRequestDTO;
+import groupbuy.ops.api.dto.MallApplicationDTO.SubmitRequestDTO;
+import groupbuy.ops.api.dto.MallApplicationDTO.UpdateCallbackRequestDTO;
 import groupbuy.ops.api.response.Response;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,23 +24,23 @@ public interface MerchantMallApplicationApi {
 
     /** 使用首次提交的幂等键创建商城申请。 */
     @PostMapping
-    Response<Progress> submit(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-                              @Valid @RequestBody Submit request);
+    Response<ProgressResponseDTO> submit(@RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                              @Valid @RequestBody SubmitRequestDTO request);
 
     /** 分页查询本人申请，按编号升序返回。 */
     @GetMapping
-    Response<List<Progress>> list(@RequestParam(value = "afterId", defaultValue = "0") long afterId,
+    Response<List<ProgressResponseDTO>> list(@RequestParam(value = "afterId", defaultValue = "0") long afterId,
                                   @RequestParam(value = "limit", defaultValue = "20") int limit);
 
     /** 查询本人申请的资料及进度。 */
     @GetMapping("/{id}")
-    Response<Progress> detail(@PathVariable("id") long id);
+    Response<ProgressResponseDTO> detail(@PathVariable("id") long id);
 
     /** 原申请被驳回后沿用原编号补交。 */
     @PostMapping("/{id}/resubmit")
-    Response<Progress> resubmit(@PathVariable("id") long id, @Valid @RequestBody Resubmit request);
+    Response<ProgressResponseDTO> resubmit(@PathVariable("id") long id, @Valid @RequestBody ResubmitRequestDTO request);
 
     /** 修改本人尚未冻结的待开通申请的回调地址。 */
     @PutMapping("/{id}/callback")
-    Response<Progress> callback(@PathVariable("id") long id, @Valid @RequestBody UpdateCallback request);
+    Response<ProgressResponseDTO> callback(@PathVariable("id") long id, @Valid @RequestBody UpdateCallbackRequestDTO request);
 }

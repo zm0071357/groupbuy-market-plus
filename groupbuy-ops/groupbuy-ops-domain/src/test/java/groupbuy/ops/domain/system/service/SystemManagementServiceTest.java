@@ -1,14 +1,14 @@
 package groupbuy.ops.domain.system.service;
 
 import groupbuy.ops.domain.system.model.entity.OpsUserEntity;
-import groupbuy.ops.domain.system.adapter.port.PasswordHasher;
-import groupbuy.ops.domain.system.model.valobj.PermissionGrant;
-import groupbuy.ops.domain.system.model.valobj.PermissionKind;
-import groupbuy.ops.domain.system.model.valobj.RoleCode;
+import groupbuy.ops.domain.system.adapter.port.IOpsPasswordHashPort;
+import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.system.model.valobj.PermissionKindEnum;
+import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
 import groupbuy.ops.domain.system.adapter.repository.ISystemRepository;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentity;
+import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
 import groupbuy.ops.domain.system.service.impl.SystemManagementService;
-import groupbuy.ops.types.OpsError;
+import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +41,7 @@ class SystemManagementServiceTest {
     private static final String HASH = "hash";
 
     private final ISystemRepository repository = mock(ISystemRepository.class);
-    private final PasswordHasher passwordHasher = mock(PasswordHasher.class);
+    private final IOpsPasswordHashPort passwordHasher = mock(IOpsPasswordHashPort.class);
     private AnnotationConfigApplicationContext context;
     private SystemManagementService service;
 
@@ -50,7 +50,7 @@ class SystemManagementServiceTest {
         when(passwordHasher.encode(anyString())).thenReturn("dummy-hash");
         context = new AnnotationConfigApplicationContext();
         context.registerBean("repository", ISystemRepository.class, () -> repository);
-        context.registerBean("passwordHasher", PasswordHasher.class, () -> passwordHasher);
+        context.registerBean("passwordHasher", IOpsPasswordHashPort.class, () -> passwordHasher);
         context.register(SystemManagementService.class);
         context.refresh();
         service = context.getBean(SystemManagementService.class);
@@ -68,17 +68,17 @@ class SystemManagementServiceTest {
     @Test
     void unknownAccountUsesDigestInitializedAfterInjection() {
         assertThat(assertThrows(OpsException.class, () -> service.login("unknown-user", PASSWORD)).getError())
-                .isEqualTo(OpsError.UNAUTHENTICATED);
+                .isEqualTo(OpsErrorCodeEnum.UNAUTHENTICATED);
         verify(passwordHasher).matches(PASSWORD, "dummy-hash");
     }
 
     @Test
     void superAdminUsesPermissionCatalogInsteadOfRoleBindings() {
         when(repository.permissionCatalog()).thenReturn(List.of(
-                new PermissionGrant("system:user:list", null, "查询用户", PermissionKind.ACTION, 1)));
+                new PermissionGrantVO("system:user:list", null, "查询用户", PermissionKindEnum.ACTION, 1)));
 
         assertThat(service.session(ADMIN, 3).permissions())
-                .extracting(PermissionGrant::code).containsExactly("system:user:list");
+                .extracting(PermissionGrantVO::code).containsExactly("system:user:list");
         verify(repository, never()).permissionsForRoles(any());
     }
 
@@ -88,31 +88,31 @@ class SystemManagementServiceTest {
         grant(ADMIN, "system:user:enable", "system:user:assign-role");
 
         assertThat(assertThrows(OpsException.class, () -> service.setEnabled(actor(ADMIN), ADMIN, false)).getError())
-                .isEqualTo(OpsError.CONFLICT);
+                .isEqualTo(OpsErrorCodeEnum.CONFLICT);
         assertThat(assertThrows(OpsException.class,
-                () -> service.assignRoles(actor(ADMIN), ADMIN, Set.of(RoleCode.OPERATOR))).getError())
-                .isEqualTo(OpsError.CONFLICT);
+                () -> service.assignRoles(actor(ADMIN), ADMIN, Set.of(RoleCodeEnum.OPERATOR))).getError())
+                .isEqualTo(OpsErrorCodeEnum.CONFLICT);
         verify(repository, never()).updateEnabled(any(), anyLong());
-        verify(repository, never()).replaceRoles(ADMIN, Set.of(RoleCode.OPERATOR));
+        verify(repository, never()).replaceRoles(ADMIN, Set.of(RoleCodeEnum.OPERATOR));
     }
 
     @Test
     void rechecksPermissionWhileHoldingTheAdministrationGuard() {
-        when(repository.permissionsForRoles(Set.of(RoleCode.DEVELOPER))).thenReturn(List.of());
+        when(repository.permissionsForRoles(Set.of(RoleCodeEnum.DEVELOPER))).thenReturn(List.of());
         assertThat(assertThrows(OpsException.class,
-                () -> service.setEnabled(actor(DEVELOPER), ADMIN, false)).getError()).isEqualTo(OpsError.FORBIDDEN);
+                () -> service.setEnabled(actor(DEVELOPER), ADMIN, false)).getError()).isEqualTo(OpsErrorCodeEnum.FORBIDDEN);
         InOrder order = inOrder(repository);
         order.verify(repository).lockAdministration();
-        order.verify(repository).permissionsForRoles(Set.of(RoleCode.DEVELOPER));
+        order.verify(repository).permissionsForRoles(Set.of(RoleCodeEnum.DEVELOPER));
         verify(repository, never()).updateEnabled(any(), anyLong());
     }
 
     @Test
     void rejectsConcurrentSessionRevocationWhileHoldingTheAdministrationLock() {
-        var expiredActor = new SessionIdentity(ADMIN, "admin", "管理员", 2, Set.of(RoleCode.SUPER_ADMIN), List.of());
+        var expiredActor = new SessionIdentityVO(ADMIN, "admin", "管理员", 2, Set.of(RoleCodeEnum.SUPER_ADMIN), List.of());
 
         assertThat(assertThrows(OpsException.class, () -> service.setEnabled(expiredActor, DEVELOPER, false)).getError())
-                .isEqualTo(OpsError.UNAUTHENTICATED);
+                .isEqualTo(OpsErrorCodeEnum.UNAUTHENTICATED);
         InOrder order = inOrder(repository);
         order.verify(repository).lockAdministration();
         order.verify(repository).findUser(ADMIN);
@@ -144,13 +144,13 @@ class SystemManagementServiceTest {
         when(passwordHasher.encode(minimumPassword)).thenReturn(HASH);
         when(repository.insertUser("new-operator", "新运营", HASH)).thenReturn(3L);
         when(repository.findUser(3L)).thenReturn(Optional.of(new OpsUserEntity(3L, "new-operator", "新运营",
-                HASH, true, 1, Set.of(RoleCode.OPERATOR))));
+                HASH, true, 1, Set.of(RoleCodeEnum.OPERATOR))));
 
-        assertThat(service.createUser(actor(ADMIN), "new-operator", "新运营", minimumPassword, Set.of(RoleCode.OPERATOR)).roles())
-                .containsExactly(RoleCode.OPERATOR);
+        assertThat(service.createUser(actor(ADMIN), "new-operator", "新运营", minimumPassword, Set.of(RoleCodeEnum.OPERATOR)).roles())
+                .containsExactly(RoleCodeEnum.OPERATOR);
         InOrder order = inOrder(repository);
         order.verify(repository).insertUser("new-operator", "新运营", HASH);
-        order.verify(repository).replaceRoles(3L, Set.of(RoleCode.OPERATOR));
+        order.verify(repository).replaceRoles(3L, Set.of(RoleCodeEnum.OPERATOR));
         order.verify(repository).appendAudit(ADMIN, "CREATE_USER", "3", "SUCCESS");
     }
 
@@ -163,20 +163,20 @@ class SystemManagementServiceTest {
         var identity = service.login("dev", PASSWORD);
         assertThat(identity.id()).isEqualTo(DEVELOPER);
         assertThat(identity.authVersion()).isEqualTo(5);
-        assertThat(identity.permissions()).extracting(PermissionGrant::code).containsExactly("config:list");
+        assertThat(identity.permissions()).extracting(PermissionGrantVO::code).containsExactly("config:list");
         verify(repository, never()).appendAudit(DEVELOPER, "LOGIN", "dev", "SUCCESS");
         service.recordLoginSuccess(identity);
         verify(repository).appendAudit(DEVELOPER, "LOGIN", "dev", "SUCCESS");
 
         when(repository.findUser(DEVELOPER)).thenReturn(Optional.of(developerUser(false)));
         assertThat(assertThrows(OpsException.class, () -> service.session(DEVELOPER, 5)).getError())
-                .isEqualTo(OpsError.UNAUTHENTICATED);
+                .isEqualTo(OpsErrorCodeEnum.UNAUTHENTICATED);
     }
 
     @Test
     void rejectsOldSessionVersionEvenWhenTheAccountIsEnabled() {
         assertThat(assertThrows(OpsException.class, () -> service.session(DEVELOPER, 4)).getError())
-                .isEqualTo(OpsError.UNAUTHENTICATED);
+                .isEqualTo(OpsErrorCodeEnum.UNAUTHENTICATED);
         verify(repository, never()).permissionsForRoles(any());
     }
 
@@ -184,10 +184,10 @@ class SystemManagementServiceTest {
     void sessionWithCurrentVersionQueriesCurrentPermissions() {
         grant(DEVELOPER, "config:list");
         assertThat(service.session(DEVELOPER, 5).permissions())
-                .extracting(PermissionGrant::code).containsExactly("config:list");
+                .extracting(PermissionGrantVO::code).containsExactly("config:list");
         grant(DEVELOPER, "other:list");
         assertThat(service.session(DEVELOPER, 5).permissions())
-                .extracting(PermissionGrant::code).containsExactly("other:list");
+                .extracting(PermissionGrantVO::code).containsExactly("other:list");
     }
 
     @Test
@@ -195,7 +195,7 @@ class SystemManagementServiceTest {
         when(repository.findUserByUsername("dev")).thenReturn(Optional.of(developerUser(true)));
         when(passwordHasher.matches(PASSWORD, HASH)).thenReturn(false);
         assertThat(assertThrows(OpsException.class, () -> service.login("dev", PASSWORD)).getError())
-                .isEqualTo(OpsError.UNAUTHENTICATED);
+                .isEqualTo(OpsErrorCodeEnum.UNAUTHENTICATED);
         verify(repository).appendAudit(DEVELOPER, "LOGIN", "dev", "FAILED");
         verify(repository, never()).permissionsForRoles(any());
     }
@@ -211,16 +211,16 @@ class SystemManagementServiceTest {
     @Test
     void capsPaginationAndRejectsUnrepresentableBcryptPasswords() {
         assertThat(assertThrows(OpsException.class, () -> service.listUsers(0, 101)).getError())
-                .isEqualTo(OpsError.INVALID_PARAMETER);
+                .isEqualTo(OpsErrorCodeEnum.INVALID_PARAMETER);
         assertThat(assertThrows(OpsException.class, () -> service.resetPassword(actor(ADMIN), DEVELOPER, "团".repeat(25)))
-                .getError()).isEqualTo(OpsError.INVALID_PARAMETER);
+                .getError()).isEqualTo(OpsErrorCodeEnum.INVALID_PARAMETER);
         verify(repository, never()).updatePassword(any(), anyLong());
     }
 
     @Test
     void rejectsPasswordShorterThanSixCharacters() {
         assertThat(assertThrows(OpsException.class, () -> service.resetPassword(actor(ADMIN), DEVELOPER, "Ab123"))
-                .getError()).isEqualTo(OpsError.INVALID_PARAMETER);
+                .getError()).isEqualTo(OpsErrorCodeEnum.INVALID_PARAMETER);
         verify(repository, never()).updatePassword(any(), anyLong());
     }
 
@@ -237,7 +237,7 @@ class SystemManagementServiceTest {
 
     @Test
     void builderKeepsRolesImmutableAndHidesPasswordHashInLogs() {
-        var sourceRoles = EnumSet.of(RoleCode.DEVELOPER);
+        var sourceRoles = EnumSet.of(RoleCodeEnum.DEVELOPER);
         var builder = OpsUserEntity.builder()
                 .id(DEVELOPER)
                 .username("dev")
@@ -248,34 +248,34 @@ class SystemManagementServiceTest {
                 .roles(sourceRoles);
         var account = builder.build();
 
-        sourceRoles.add(RoleCode.SUPER_ADMIN);
-        assertThat(account.roles()).containsExactly(RoleCode.DEVELOPER);
+        sourceRoles.add(RoleCodeEnum.SUPER_ADMIN);
+        assertThat(account.roles()).containsExactly(RoleCodeEnum.DEVELOPER);
         assertThat(account.enabled()).isTrue();
         assertThat(account.toString()).doesNotContain("sensitive-test-hash");
         assertThat(builder.toString()).doesNotContain("sensitive-test-hash");
     }
 
     private OpsUserEntity adminUser(boolean enabled) {
-        return new OpsUserEntity(ADMIN, "admin", "管理员", HASH, enabled, 3, Set.of(RoleCode.SUPER_ADMIN));
+        return new OpsUserEntity(ADMIN, "admin", "管理员", HASH, enabled, 3, Set.of(RoleCodeEnum.SUPER_ADMIN));
     }
 
     private OpsUserEntity developerUser(boolean enabled) {
-        return new OpsUserEntity(DEVELOPER, "dev", "开发者", HASH, enabled, 5, Set.of(RoleCode.DEVELOPER));
+        return new OpsUserEntity(DEVELOPER, "dev", "开发者", HASH, enabled, 5, Set.of(RoleCodeEnum.DEVELOPER));
     }
 
     private void grant(long id, String... codes) {
         var grants = java.util.Arrays.stream(codes)
-                .map(code -> new PermissionGrant(code, null, code, PermissionKind.ACTION, 0)).toList();
+                .map(code -> new PermissionGrantVO(code, null, code, PermissionKindEnum.ACTION, 0)).toList();
         if (id == ADMIN) {
             when(repository.permissionCatalog()).thenReturn(grants);
         } else {
-            when(repository.permissionsForRoles(Set.of(RoleCode.DEVELOPER))).thenReturn(grants);
+            when(repository.permissionsForRoles(Set.of(RoleCodeEnum.DEVELOPER))).thenReturn(grants);
         }
     }
 
-    private SessionIdentity actor(long id) {
+    private SessionIdentityVO actor(long id) {
         var user = id == ADMIN ? adminUser(true) : developerUser(true);
-        return new SessionIdentity(user.id(), user.username(), user.displayName(), user.authVersion(),
+        return new SessionIdentityVO(user.id(), user.username(), user.displayName(), user.authVersion(),
                 user.roles(), List.of());
     }
 }

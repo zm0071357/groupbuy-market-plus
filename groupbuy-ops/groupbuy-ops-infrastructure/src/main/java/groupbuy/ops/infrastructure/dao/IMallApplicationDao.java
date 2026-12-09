@@ -1,13 +1,15 @@
 package groupbuy.ops.infrastructure.dao;
 
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatus;
+import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatusEnum;
 import groupbuy.ops.infrastructure.dao.po.MallApplicationPO;
+import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.Instant;
 import java.util.List;
 
 /** 声明商城申请及审核历史的 MyBatis 映射入口。 */
+@Mapper
 public interface IMallApplicationDao {
     /** 按申请编号查询，按需限定归属并锁定该行。 */
     MallApplicationPO find(@Param("id") long id, @Param("applicantId") String applicantId, @Param("lock") boolean lock);
@@ -16,7 +18,7 @@ public interface IMallApplicationDao {
     MallApplicationPO findSubmission(@Param("applicantId") String applicantId, @Param("submissionKey") String submissionKey);
 
     /** 按申请编号分页读取。 */
-    List<MallApplicationPO> list(@Param("applicantId") String applicantId, @Param("status") MallApplicationStatus status,
+    List<MallApplicationPO> list(@Param("applicantId") String applicantId, @Param("status") MallApplicationStatusEnum status,
                                  @Param("afterId") long afterId, @Param("limit") int limit);
 
     /** 写入首次申请。 */

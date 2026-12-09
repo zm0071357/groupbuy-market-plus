@@ -1,9 +1,9 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.domain.account.adapter.port.MerchantSessionPort;
+import groupbuy.ops.domain.account.adapter.port.IMerchantSessionPort;
 import groupbuy.ops.infrastructure.redis.MerchantSessionStore;
-import groupbuy.ops.types.MerchantError;
+import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 /** 签发随机 Bearer 凭证，服务端独立存放账号和会话有效期。 */
 @MerchantFeatureComponent
 @Component
-public class RedisMerchantSessionPort implements MerchantSessionPort {
+public class RedisMerchantSessionPort implements IMerchantSessionPort {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
@@ -42,7 +42,7 @@ public class RedisMerchantSessionPort implements MerchantSessionPort {
         RANDOM.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         if (!store.save(token, accountId, Duration.ofHours(validityHours))) {
-            throw new MerchantException(MerchantError.AUTH_UNAVAILABLE);
+            throw new MerchantException(MerchantErrorCodeEnum.AUTH_UNAVAILABLE);
         }
         return token;
     }

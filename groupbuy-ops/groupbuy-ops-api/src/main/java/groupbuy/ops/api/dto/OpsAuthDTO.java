@@ -29,6 +29,6 @@ public final class OpsAuthDTO {
 
     /** 当前操作员身份、角色、权限码和可访问菜单。尚未绑定验证邮箱时，email 为空。 */
     public record CurrentUserResponseDTO(long id, String username, String displayName, List<String> roles,
-                                      List<String> permissionCodes, List<OpsSystemDTO.PermissionNode> menus, String email) {
+                                      List<String> permissionCodes, List<OpsSystemDTO.PermissionNodeResponseDTO> menus, String email) {
     }
 }

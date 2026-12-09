@@ -2,11 +2,11 @@ package groupbuy.ops.infrastructure.adapter.repository;
 
 import groupbuy.ops.domain.mall.adapter.repository.IMallApplicationRepository;
 import groupbuy.ops.domain.mall.model.entity.MallApplicationEntity;
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetails;
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatus;
+import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetailsVO;
+import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatusEnum;
 import groupbuy.ops.infrastructure.dao.IMallApplicationDao;
 import groupbuy.ops.infrastructure.dao.po.MallApplicationPO;
-import groupbuy.ops.types.OpsError;
+import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import jakarta.annotation.Resource;
 import org.springframework.dao.DuplicateKeyException;
@@ -31,7 +31,7 @@ public class MallApplicationRepository implements IMallApplicationRepository {
     }
 
     @Override
-    public List<MallApplicationEntity> list(String applicantId, MallApplicationStatus status, long afterId, int limit) {
+    public List<MallApplicationEntity> list(String applicantId, MallApplicationStatusEnum status, long afterId, int limit) {
         return dao.list(applicantId, status, afterId, limit).stream().map(this::restore).toList();
     }
 
@@ -47,19 +47,19 @@ public class MallApplicationRepository implements IMallApplicationRepository {
     @Override
     public void update(MallApplicationEntity application, long expectedVersion) {
         if (dao.update(persist(application), expectedVersion) != 1) {
-            throw new OpsException(OpsError.CONFLICT, "申请资料已变更，请刷新后重试");
+            throw new OpsException(OpsErrorCodeEnum.CONFLICT, "申请资料已变更，请刷新后重试");
         }
     }
 
     @Override
     public void appendReview(MallApplicationEntity application, long reviewerId) {
-        String decision = application.getStatus() == MallApplicationStatus.REJECTED ? "REJECTED" : "APPROVED";
+        String decision = application.getStatus() == MallApplicationStatusEnum.REJECTED ? "REJECTED" : "APPROVED";
         dao.insertReview(application.getId(), application.getVersion(), reviewerId, decision,
                 application.getRejectionReason(), application.getUpdatedAt());
     }
 
     private MallApplicationEntity restore(MallApplicationPO row) {
-        var details = new MallApplicationDetails(row.name(), row.callbackUrl(), row.contactName(), row.contactInfo());
+        var details = new MallApplicationDetailsVO(row.name(), row.callbackUrl(), row.contactName(), row.contactInfo());
         return new MallApplicationEntity(row.id(), row.registrationId(), row.applicantId(), row.submissionKey(),
                 row.submissionFingerprint(), row.mallId(), details, row.status(), row.rejectionReason(),
                 row.commissionPassed(), row.commissionNote(), row.version(), row.callbackVersion(),
@@ -67,7 +67,7 @@ public class MallApplicationRepository implements IMallApplicationRepository {
     }
 
     private MallApplicationPO persist(MallApplicationEntity application) {
-        MallApplicationDetails details = application.getDetails();
+        MallApplicationDetailsVO details = application.getDetails();
         return new MallApplicationPO(application.getId(), application.getRegistrationId(), application.getApplicantId(),
                 application.getSubmissionKey(), application.getSubmissionFingerprint(), application.getMallId(),
                 details.name(), details.callbackUrl(), details.contactName(), details.contactInfo(),

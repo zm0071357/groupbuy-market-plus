@@ -5,7 +5,7 @@ import groupbuy.ops.api.dto.OpsAuthDTO.LoginRequestDTO;
 import groupbuy.ops.api.dto.OpsAuthDTO.LoginResponseDTO;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.system.OpsAuthApi;
-import groupbuy.ops.cases.system.IOpsSystemCase;
+import groupbuy.ops.cases.IOpsSystemCaseService;
 import groupbuy.ops.trigger.http.security.BearerAuthorization;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import jakarta.annotation.Resource;
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class OpsAuthController implements OpsAuthApi {
 
     @Resource
-    private IOpsSystemCase system;
+    private IOpsSystemCaseService system;
 
     @Override
     public ResponseEntity<Response<LoginResponseDTO>> login(LoginRequestDTO request) {
