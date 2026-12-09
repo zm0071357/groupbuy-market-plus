@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import groupbuy.ops.cases.IMerchantAuthCaseService;
+import groupbuy.ops.cases.IMerchantRegistrationCaseService;
 import groupbuy.ops.domain.account.model.valobj.AccountRoleEnum;
 import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.account.service.MerchantUsernameGenerator;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.infrastructure.adapter.repository.MallApplicationRepository;
@@ -22,6 +24,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.HashSet;
 import java.util.List;
@@ -30,9 +34,12 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -81,8 +88,11 @@ class MerchantOnboardingHttpIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper mapper;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private IMerchantRegistrationCaseService registration;
+    @Autowired private PlatformTransactionManager transactionManager;
     @MockitoBean private IMerchantAuthCaseService auth;
     @MockitoSpyBean private MallApplicationRepository applications;
+    @MockitoSpyBean private MerchantUsernameGenerator usernames;
 
     @BeforeEach
     void existingSessions() {
@@ -93,6 +103,61 @@ class MerchantOnboardingHttpIntegrationTest {
                 .when(auth).current(OTHER_DEVELOPER);
         doReturn(new MerchantIdentityVO(43L, "shop@example.test", AccountRoleEnum.MERCHANT))
                 .when(auth).current(STORE);
+    }
+
+    @Test
+    void registrationRepositoryRetriesUsernameAndCommitsBeforeReturning() {
+        jdbc.update("INSERT INTO platform_login_identity (account_type, account_id, username) VALUES ('OPERATOR', ?, ?)",
+                710001L, "00007301");
+        doReturn("00007301", "00007302").when(usernames).next();
+        String email = "persisted-registration@example.test";
+
+        Long accountId = new TransactionTemplate(transactionManager).execute(outer -> {
+            var account = registration.registerMallDeveloper(email, "test-only-hash");
+            outer.setRollbackOnly();
+            return account.id();
+        });
+
+        verify(usernames, times(2)).next();
+        assertThat(jdbc.queryForObject("SELECT email FROM merchant_account WHERE id = ?", String.class, accountId))
+                .isEqualTo(email);
+        assertThat(jdbc.queryForObject("SELECT username FROM platform_login_identity WHERE account_type = 'MERCHANT' "
+                + "AND account_id = ? AND verified_email = ?", String.class, accountId, email)).isEqualTo("00007302");
+    }
+
+    @Test
+    void registrationRepositoryRollsBackAccountAndUsernameWhenVerifiedEmailConflicts() {
+        String email = "already-verified-registration@example.test";
+        jdbc.update("INSERT INTO platform_login_identity (account_type, account_id, username, verified_email) "
+                + "VALUES ('OPERATOR', ?, ?, ?)", 710002L, "registration-email-owner", email);
+
+        doReturn("00007303").when(usernames).next();
+        assertThatThrownBy(() -> registration.registerMallDeveloper(email, "test-only-hash"))
+                .isInstanceOfSatisfying(MerchantException.class,
+                        failure -> assertThat(failure.getError()).isEqualTo(MerchantErrorCodeEnum.ACCOUNT_EXISTS));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM merchant_account WHERE email = ?", Integer.class, email))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM platform_login_identity WHERE username = ?",
+                Integer.class, "00007303")).isZero();
+    }
+
+    @Test
+    void exhaustedUsernameAllocationRollsBackTheAccount() {
+        String username = "00007304";
+        String email = "exhausted-registration@example.test";
+        jdbc.update("INSERT INTO platform_login_identity (account_type, account_id, username) VALUES ('OPERATOR', ?, ?)",
+                710003L, username);
+        doReturn(username).when(usernames).next();
+
+        assertThatThrownBy(() -> registration.registerMallDeveloper(email, "test-only-hash"))
+                .isInstanceOfSatisfying(MerchantException.class,
+                        failure -> assertThat(failure.getError()).isEqualTo(MerchantErrorCodeEnum.AUTH_UNAVAILABLE));
+
+        verify(usernames, times(32)).next();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM merchant_account WHERE email = ?", Integer.class, email))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT account_type FROM platform_login_identity WHERE username = ?",
+                String.class, username)).isEqualTo("OPERATOR");
     }
 
     @Test

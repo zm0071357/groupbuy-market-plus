@@ -12,9 +12,9 @@ import groupbuy.ops.domain.account.model.entity.MerchantAccountEntity;
 import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.account.model.valobj.VerificationPurposeEnum;
 import groupbuy.ops.domain.account.service.AccountPolicy;
+import groupbuy.ops.domain.account.service.IMerchantAuthenticationService;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
-import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
 import groupbuy.ops.domain.identity.adapter.repository.IPlatformLoginRepository;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +28,8 @@ public class MerchantAuthCaseService implements IMerchantAuthCaseService {
 
     @Resource
     private IMerchantAccountRepository accounts;
+    @Resource
+    private IMerchantAuthenticationService authentication;
     @Resource
     private IMerchantRegistrationCaseService registration;
     @Resource
@@ -61,7 +63,7 @@ public class MerchantAuthCaseService implements IMerchantAuthCaseService {
             verification.welcome(account.identity(), false);
             try {
                 verification.consume(VerificationPurposeEnum.REGISTRATION, email, code);
-                return openSession(account);
+                return openSession(account.identity());
             } catch (RuntimeException failure) {
                 log.warn("商家账号已创建，建立登录态失败，账号ID={}，异常类型={}",
                         account.id(), failure.getClass().getSimpleName());
@@ -74,34 +76,25 @@ public class MerchantAuthCaseService implements IMerchantAuthCaseService {
     /** 校验旧版邮箱密码并签发独立商家会话。 */
     @Override
     public AuthSession login(String emailInput, String password) {
-        String email = AccountPolicy.normalizeEmail(emailInput);
-        return openSession(authenticate(accounts.findByEmail(email).orElse(null), password));
+        return openSession(authentication.authenticateByEmail(emailInput, password));
     }
 
     /** 使用统一入口定位的账号校验密码并签发独立商家会话。 */
     @Override
     public AuthSession loginByUsername(long accountId, String password) {
-        return openSession(authenticate(accounts.findById(accountId).orElse(null), password));
+        return openSession(authentication.authenticateByAccountId(accountId, password));
     }
 
     /** 平台校验邮箱验证码后为该账号签发商家会话。 */
     @Override
     public AuthSession loginWithVerifiedEmail(long accountId) {
-        return openSession(accounts.findById(accountId).filter(MerchantAccountEntity::enabled)
-                .orElseThrow(() -> new MerchantException(MerchantErrorCodeEnum.INVALID_CREDENTIALS)));
+        return openSession(authentication.authenticateVerifiedEmail(accountId));
     }
 
     /** 校验凭据后重发当前账号的注册成功通知。 */
     @Override
     public void resendRegistrationNotice(String emailInput, String password) {
-        String email = AccountPolicy.normalizeEmail(emailInput);
-        MerchantIdentityVO identity = authenticate(accounts.findByEmail(email).orElse(null), password).identity();
-        if (!identity.role().canApplyForMallOnboarding() || identity.username() == null
-                || identities.findByEmail(email).filter(login -> login.accountType()
-                        == AccountTypeEnum.MERCHANT
-                        && login.accountId() == identity.accountId()).isEmpty()) {
-            throw new MerchantException(MerchantErrorCodeEnum.FORBIDDEN);
-        }
+        MerchantIdentityVO identity = authentication.requireRegistrationNoticeRecipient(emailInput, password);
         verification.welcome(identity, true);
     }
 
@@ -110,8 +103,7 @@ public class MerchantAuthCaseService implements IMerchantAuthCaseService {
     public MerchantIdentityVO current(String token) {
         long accountId = sessions.accountId(token)
                 .orElseThrow(() -> new MerchantException(MerchantErrorCodeEnum.UNAUTHENTICATED));
-        return accounts.findById(accountId).filter(MerchantAccountEntity::enabled).map(MerchantAccountEntity::identity)
-                .orElseThrow(() -> new MerchantException(MerchantErrorCodeEnum.UNAUTHENTICATED));
+        return authentication.requireActiveSessionAccount(accountId);
     }
 
     /** 撤销本次登录凭证。 */
@@ -120,22 +112,11 @@ public class MerchantAuthCaseService implements IMerchantAuthCaseService {
         sessions.revoke(token);
     }
 
-    private MerchantAccountEntity authenticate(MerchantAccountEntity account, String password) {
-        if (!AccountPolicy.acceptsLoginPassword(password)) {
-            throw new MerchantException(MerchantErrorCodeEnum.INVALID_CREDENTIALS);
-        }
-        boolean matches = passwords.matches(password, account == null ? null : account.passwordHash());
-        if (!matches || account == null || !account.enabled()) {
-            throw new MerchantException(MerchantErrorCodeEnum.INVALID_CREDENTIALS);
-        }
-        return account;
-    }
-
     private boolean emailTaken(String email) {
         return identities.findByEmail(email).isPresent() || accounts.findByEmail(email).isPresent();
     }
 
-    private AuthSession openSession(MerchantAccountEntity account) {
-        return new AuthSession(sessions.issue(account.id()), account.identity());
+    private AuthSession openSession(MerchantIdentityVO identity) {
+        return new AuthSession(sessions.issue(identity.accountId()), identity);
     }
 }

@@ -54,14 +54,16 @@ class OpsSystemCaseServiceTest {
     @Test
     void roleChangeKeepsSessionAndNextRequestUsesNewGrants() {
         givenIssuedSession();
-        when(domain.session(USER_ID, 8))
-                .thenReturn(identity(8, RoleCodeEnum.SUPER_ADMIN, "system:user:list"),
-                        identity(8, RoleCodeEnum.OPERATOR, "activity:read"));
+        SessionIdentityVO administrator = identity(8, RoleCodeEnum.SUPER_ADMIN, "system:user:list");
+        SessionIdentityVO operator = identity(8, RoleCodeEnum.OPERATOR, "activity:read");
+        when(domain.session(USER_ID, 8)).thenReturn(administrator, operator);
+        when(domain.listUsers(operator, 0, 10)).thenThrow(new OpsException(OpsErrorCodeEnum.FORBIDDEN));
 
         useCases.users(useCases.current(TOKEN), 0, 10);
         assertEquals(OpsErrorCodeEnum.FORBIDDEN,
                 assertThrows(OpsException.class, () -> useCases.users(useCases.current(TOKEN), 0, 10)).getError());
-        verify(domain).listUsers(0, 10);
+        verify(domain).listUsers(administrator, 0, 10);
+        verify(domain).listUsers(operator, 0, 10);
         verify(sessions, times(2)).touch(TOKEN);
         verify(sessions, never()).revoke(TOKEN);
     }

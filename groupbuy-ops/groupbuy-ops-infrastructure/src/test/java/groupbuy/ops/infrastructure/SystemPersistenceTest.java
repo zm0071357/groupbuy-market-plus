@@ -2,22 +2,30 @@ package groupbuy.ops.infrastructure;
 
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
+import groupbuy.ops.domain.system.adapter.port.IOpsPasswordHashPort;
+import groupbuy.ops.domain.system.adapter.repository.ISystemRepository;
 import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
+import groupbuy.ops.domain.system.service.impl.SystemManagementService;
 import groupbuy.ops.infrastructure.adapter.repository.PlatformLoginRepository;
 import groupbuy.ops.infrastructure.adapter.repository.SystemRepository;
 import groupbuy.ops.infrastructure.dao.IOpsSystemDao;
 import groupbuy.ops.infrastructure.dao.IPlatformLoginDao;
+import groupbuy.ops.types.OpsErrorCodeEnum;
+import groupbuy.ops.types.OpsException;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.mybatis.spring.SqlSessionFactoryBean;
 import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
@@ -32,9 +40,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** 加载应用的真实 Mapper XML 并验证系统管理的数据库契约。 */
 class SystemPersistenceTest {
 
-    private SystemRepository repository;
+    private ISystemRepository repository;
     private PlatformLoginRepository loginIdentities;
     private TransactionTemplate transaction;
+    private SystemManagementService service;
     private JdbcTemplate jdbc;
 
     @BeforeEach
@@ -48,19 +57,37 @@ class SystemPersistenceTest {
         factory.setDataSource(dataSource);
         factory.setMapperLocations(new ClassPathResource("mybatis/mapper/ops_system_mapper.xml"),
                 new ClassPathResource("mybatis/mapper/platform_login_mapper.xml"));
-        repository = new SystemRepository();
+        var systemRepository = new SystemRepository();
         var session = new SqlSessionTemplate(factory.getObject());
+        var platformLoginDao = session.getMapper(IPlatformLoginDao.class);
         loginIdentities = new PlatformLoginRepository();
-        ReflectionTestUtils.setField(loginIdentities, "dao", session.getMapper(IPlatformLoginDao.class));
-        ReflectionTestUtils.setField(repository, "dao", session.getMapper(IOpsSystemDao.class));
-        transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        ReflectionTestUtils.setField(loginIdentities, "dao", platformLoginDao);
+        ReflectionTestUtils.setField(systemRepository, "dao", session.getMapper(IOpsSystemDao.class));
+        ReflectionTestUtils.setField(systemRepository, "platformLoginDao", platformLoginDao);
+        var transactionManager = new DataSourceTransactionManager(dataSource);
+        transaction = new TransactionTemplate(transactionManager);
+        var proxyFactory = new ProxyFactory(systemRepository);
+        proxyFactory.addAdvice(new TransactionInterceptor(transactionManager, new AnnotationTransactionAttributeSource()));
+        repository = (ISystemRepository) proxyFactory.getProxy();
+        service = new SystemManagementService();
+        ReflectionTestUtils.setField(service, "repository", repository);
+        ReflectionTestUtils.setField(service, "passwordHasher", new IOpsPasswordHashPort() {
+            @Override
+            public String encode(String password) {
+                return "test-hash";
+            }
+
+            @Override
+            public boolean matches(String password, String hash) {
+                return false;
+            }
+        });
         jdbc = new JdbcTemplate(dataSource);
     }
 
     @Test
     void changesVersionForPasswordAndStatusButNotForRoles() {
-        long userId = transaction.execute(status -> {
-            repository.lockAdministration();
+        long userId = repository.withAdministrationLock(() -> {
             long id = repository.insertUser("version-test", "会话测试", "old-hash");
             repository.replaceRoles(id, Set.of(RoleCodeEnum.DEVELOPER));
             return id;
@@ -68,9 +95,9 @@ class SystemPersistenceTest {
         var original = repository.findUserByUsername("version-test").orElseThrow();
         assertEquals(userId, original.id());
 
-        transaction.executeWithoutResult(status -> {
-            repository.lockAdministration();
+        repository.withAdministrationLock(() -> {
             repository.replaceRoles(userId, Set.of(RoleCodeEnum.OPERATOR));
+            return null;
         });
         var roleChanged = repository.findUser(userId).orElseThrow();
         assertEquals(Set.of(RoleCodeEnum.OPERATOR), roleChanged.roles());
@@ -110,7 +137,7 @@ class SystemPersistenceTest {
     }
 
     @Test
-    void insertingOperatorLeavesPlatformLoginRegistrationToUseCase() {
+    void insertingOperatorRowLeavesPlatformLoginRegistrationToDomainOperation() {
         long userId = transaction.execute(status -> repository.insertUser("local-operator", "本地账号", "hash"));
 
         assertEquals("local-operator", repository.findUser(userId).orElseThrow().username());
@@ -128,6 +155,21 @@ class SystemPersistenceTest {
         var expected = new PlatformLoginIdentityVO(AccountTypeEnum.MERCHANT, 27L, "00000027", "merchant@example.test");
         assertEquals(expected, loginIdentities.findByAccount(AccountTypeEnum.MERCHANT, 27L).orElseThrow());
         assertEquals(expected, loginIdentities.findByEmail("merchant@example.test").orElseThrow());
+    }
+
+    @Test
+    void accountCreationRollsBackWhenTheSharedLoginNameIsTaken() {
+        var admin = service.bootstrap("initial-admin", "admin-test-password").orElseThrow();
+        assertEquals(AccountTypeEnum.OPERATOR, loginIdentities.findByUsername(admin.username()).orElseThrow().accountType());
+        assertTrue(loginIdentities.reserveUsername(AccountTypeEnum.MERCHANT, 27L, "shared-name"));
+        var actor = service.session(admin.id(), repository.findUser(admin.id()).orElseThrow().authVersion());
+
+        var failure = assertThrows(OpsException.class,
+                () -> service.createUser(actor, "shared-name", "登录名重复", "operator-test-password", Set.of(RoleCodeEnum.OPERATOR)));
+
+        assertEquals(OpsErrorCodeEnum.CONFLICT, failure.getError());
+        assertTrue(repository.findUserByUsername("shared-name").isEmpty());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM ops_audit_log WHERE action = 'CREATE_USER'", Integer.class));
     }
 
     private void bindRole(String role, String permission) {

@@ -1,10 +1,10 @@
 package groupbuy.ops.cases.system;
 
-import groupbuy.ops.cases.mall.MallOnboardingCaseService;
 import groupbuy.ops.cases.IOpsSystemCaseService;
 import groupbuy.ops.domain.identity.adapter.repository.IPlatformLoginRepository;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
+import groupbuy.ops.domain.mall.model.valobj.MallOnboardingPermissionEnum;
 import groupbuy.ops.domain.system.model.valobj.AuditEntryVO;
 import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
@@ -66,9 +66,12 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
 
     @Override
     public SessionIdentityVO sessionView(SessionIdentityVO actor) {
-        Set<String> onboardingPermissions = actor.permissions().stream().anyMatch(grant -> MallOnboardingCaseService.LIST.equals(grant.code()))
-                ? Set.of(MallOnboardingCaseService.DIRECTORY, MallOnboardingCaseService.MENU, MallOnboardingCaseService.LIST,
-                        MallOnboardingCaseService.REVIEW, MallOnboardingCaseService.OPEN) : Set.of();
+        boolean canListOnboarding = actor.permissions().stream()
+                .anyMatch(grant -> MallOnboardingPermissionEnum.LIST.code().equals(grant.code()));
+        Set<String> onboardingPermissions = canListOnboarding ? Set.of(
+                MallOnboardingPermissionEnum.DIRECTORY.code(), MallOnboardingPermissionEnum.MENU.code(),
+                MallOnboardingPermissionEnum.LIST.code(), MallOnboardingPermissionEnum.REVIEW.code(),
+                MallOnboardingPermissionEnum.OPEN.code()) : Set.of();
         List<PermissionGrantVO> visiblePermissions = actor.permissions().stream()
                 .filter(permission -> "system".equals(permission.code()) || permission.code().startsWith("system:")
                         || onboardingPermissions.contains(permission.code()))
@@ -91,67 +94,51 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
     }
 
     @Override
-    @Transactional
     public void bootstrap(String username, String password) {
-        system.bootstrap(username, password).ifPresent(this::reserveLoginName);
+        system.bootstrap(username, password);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<UserSummaryVO> users(SessionIdentityVO actor, long afterId, int limit) {
-        actor.requirePermission("system:user:list");
-        return system.listUsers(afterId, limit);
+        return system.listUsers(actor, afterId, limit);
     }
 
     @Override
-    @Transactional
     public UserSummaryVO create(SessionIdentityVO actor, String username, String displayName, String password, Set<RoleCodeEnum> roles) {
-        actor.requirePermission("system:user:create");
-        actor.requirePermission("system:user:assign-role");
-        UserSummaryVO user = system.createUser(actor, username, displayName, password, roles);
-        reserveLoginName(user);
-        return user;
+        return system.createUser(actor, username, displayName, password, roles);
     }
 
     @Override
-    @Transactional
     public void setEnabled(SessionIdentityVO actor, long userId, boolean enabled) {
-        actor.requirePermission("system:user:enable");
         system.setEnabled(actor, userId, enabled);
     }
 
     @Override
-    @Transactional
     public void resetPassword(SessionIdentityVO actor, long userId, String password) {
-        actor.requirePermission("system:user:reset-password");
         system.resetPassword(actor, userId, password);
     }
 
     @Override
-    @Transactional
     public void assignRoles(SessionIdentityVO actor, long userId, Set<RoleCodeEnum> roles) {
-        actor.requirePermission("system:user:assign-role");
         system.assignRoles(actor, userId, roles);
     }
 
     @Override
     public List<RoleCodeEnum> roles(SessionIdentityVO actor) {
-        actor.requirePermission("system:role:list");
-        return system.listRoles();
+        return system.listRoles(actor);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<PermissionGrantVO> permissions(SessionIdentityVO actor) {
-        actor.requirePermission("system:role:list");
         return system.listPermissions(actor);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<AuditEntryVO> auditLogs(SessionIdentityVO actor, long afterId, int limit) {
-        actor.requirePermission("system:audit:list");
-        return system.listAudits(afterId, limit);
+        return system.listAudits(actor, afterId, limit);
     }
 
     private SessionIdentityVO identify(String token) {
@@ -167,13 +154,6 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
                 revokePreservingFailure(token, failure);
             }
             throw failure;
-        }
-    }
-
-    private void reserveLoginName(UserSummaryVO user) {
-        // 登录名冲突时，账号、角色和审计随用例事务一并回滚。
-        if (!loginIdentities.reserveUsername(AccountTypeEnum.OPERATOR, user.id(), user.username())) {
-            throw new OpsException(OpsErrorCodeEnum.CONFLICT, "登录名已存在");
         }
     }
 
