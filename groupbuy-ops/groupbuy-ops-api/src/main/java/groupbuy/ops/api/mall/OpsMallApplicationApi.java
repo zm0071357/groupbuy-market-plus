@@ -8,6 +8,10 @@ import groupbuy.ops.api.dto.MallApplicationDTO.RejectRequestDTO;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.system.OpsAuthApi;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,27 +29,36 @@ public interface OpsMallApplicationApi {
 
     /** 按指定状态和编号分页，省略状态时查询全部。 */
     @GetMapping
-    Response<List<ApplicationResponseDTO>> list(@RequestParam(value = "status", required = false) String status,
-                                     @RequestParam(value = "afterId", defaultValue = "0") long afterId,
-                                     @RequestParam(value = "limit", defaultValue = "20") int limit);
+    Response<List<ApplicationResponseDTO>> list(
+            @RequestParam(value = "status", required = false) String status,
+            @PositiveOrZero @RequestParam(value = "afterId", defaultValue = "0") long afterId,
+            @Min(1) @Max(100) @RequestParam(value = "limit", defaultValue = "20") int limit);
 
     /** 查询指定申请的完整资料及审核进度。 */
     @GetMapping("/{id}")
-    Response<ApplicationResponseDTO> detail(@PathVariable("id") long id);
+    Response<ApplicationResponseDTO> detail(@Positive @PathVariable("id") long id);
 
     /** 审核通过并分配商城编号。 */
     @PostMapping("/{id}/approve")
-    Response<ApplicationResponseDTO> approve(@PathVariable("id") long id, @Valid @RequestBody ChangeRequestDTO request);
+    Response<ApplicationResponseDTO> approve(
+            @Positive @PathVariable("id") long id,
+            @Valid @RequestBody ChangeRequestDTO request);
 
     /** 审核驳回并记录可公开原因。 */
     @PostMapping("/{id}/reject")
-    Response<ApplicationResponseDTO> reject(@PathVariable("id") long id, @Valid @RequestBody RejectRequestDTO request);
+    Response<ApplicationResponseDTO> reject(
+            @Positive @PathVariable("id") long id,
+            @Valid @RequestBody RejectRequestDTO request);
 
     /** 记录当前地址对应的联调情况。 */
     @PostMapping("/{id}/commission")
-    Response<ApplicationResponseDTO> commission(@PathVariable("id") long id, @Valid @RequestBody CommissionRequestDTO request);
+    Response<ApplicationResponseDTO> commission(
+            @Positive @PathVariable("id") long id,
+            @Valid @RequestBody CommissionRequestDTO request);
 
     /** 超管正式开通或重试确认已有开通结果。 */
     @PostMapping("/{id}/open")
-    ResponseEntity<Response<CredentialResponseDTO>> open(@PathVariable("id") long id, @Valid @RequestBody ChangeRequestDTO request);
+    ResponseEntity<Response<CredentialResponseDTO>> open(
+            @Positive @PathVariable("id") long id,
+            @Valid @RequestBody ChangeRequestDTO request);
 }

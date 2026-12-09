@@ -16,9 +16,9 @@ public final class OpsSystemDTO {
 
     /** 创建内部操作员。密码以字节计的限制由后端校验。 */
     public record CreateUserRequestDTO(@NotBlank @Size(max = 64) String username,
-                                    @NotBlank @Size(max = 64) String displayName,
-                                    @NotBlank @Size(max = 72) String password,
-                                    @NotEmpty @Size(max = 3) Set<@NotBlank @Size(max = 32) String> roles) {
+                                       @NotBlank @Size(max = 64) String displayName,
+                                       @NotBlank @Size(max = 72) String password,
+                                       @NotEmpty @Size(max = 3) Set<@NotBlank @Size(max = 32) String> roles) {
         @Override
         public String toString() {
             return "CreateUserRequestDTO";
@@ -50,7 +50,8 @@ public final class OpsSystemDTO {
     }
 
     /** 目录、菜单或操作权限，叶节点的 children 为空列表。 */
-    public record PermissionNodeResponseDTO(String code, String label, String kind, List<PermissionNodeResponseDTO> children) {
+    public record PermissionNodeResponseDTO(String code, String label, String kind,
+                                            List<PermissionNodeResponseDTO> children) {
     }
 
     /** 审计记录，createdAt 使用 ISO 8601 UTC 时间。 */

@@ -32,6 +32,11 @@ public final class OpsSessionInterceptor implements HandlerInterceptor {
         return true;
     }
 
+    /** 返回已认证的操作员 ID，供日志关联，未认证时为空。 */
+    public static Long authenticatedActorId(HttpServletRequest request) {
+        return request.getAttribute(IDENTITY_ATTRIBUTE) instanceof SessionIdentityVO identity ? identity.id() : null;
+    }
+
     /** 读取本次请求在参数绑定前校验通过的操作员身份。 */
     public static SessionIdentityVO requireIdentity() {
         RequestAttributes attributes = RequestContextHolder.getRequestAttributes();

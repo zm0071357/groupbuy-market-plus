@@ -6,6 +6,10 @@ import groupbuy.ops.api.dto.MerchantOnboardingDTO.CallbackRequestDTO;
 import groupbuy.ops.api.dto.MerchantOnboardingDTO.ResubmitRequestDTO;
 import groupbuy.ops.api.response.Response;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,24 +32,31 @@ public interface MerchantOnboardingApi {
     /** 首次提交资料，重试时携带同一个页面提交标识。 */
     @PostMapping
     Response<ApplicationResponseDTO> submit(@RequestHeader(name = "X-Submission-Id", required = false) String submissionId,
-                                            @Valid @RequestBody ApplicationRequestDTO request, BindingResult validation);
+            @Valid @RequestBody ApplicationRequestDTO request, BindingResult validation);
 
     /** 按申请编号升序分页查看本人申请，单页最多 100 条。 */
     @GetMapping
-    Response<List<ApplicationResponseDTO>> list(@RequestParam(name = "afterId", defaultValue = "0") long afterId,
-                                                 @RequestParam(name = "limit", defaultValue = "20") int limit);
+    Response<List<ApplicationResponseDTO>> list(
+            @PositiveOrZero(message = "分页参数不正确")
+            @RequestParam(name = "afterId", defaultValue = "0") long afterId,
+            @Min(value = 1, message = "分页参数不正确") @Max(value = 100, message = "分页参数不正确")
+            @RequestParam(name = "limit", defaultValue = "20") int limit);
 
     /** 查询本人申请详情。 */
     @GetMapping("/{id}")
-    Response<ApplicationResponseDTO> detail(@PathVariable("id") long id);
+    Response<ApplicationResponseDTO> detail(@Positive(message = "申请编号不正确") @PathVariable("id") long id);
 
     /** 驳回后沿用原申请编号和当前版本补交资料。 */
     @PostMapping("/{id}/resubmit")
-    Response<ApplicationResponseDTO> resubmit(@PathVariable("id") long id, @Valid @RequestBody ResubmitRequestDTO request,
-                                              BindingResult validation);
+    Response<ApplicationResponseDTO> resubmit(
+            @Positive(message = "申请编号不正确") @PathVariable("id") long id,
+            @Valid @RequestBody ResubmitRequestDTO request,
+            BindingResult validation);
 
     /** 按当前版本修改本人待开通申请的回调地址。 */
     @PutMapping("/{id}/callback")
-    Response<ApplicationResponseDTO> updateCallback(@PathVariable("id") long id, @Valid @RequestBody CallbackRequestDTO request,
-                                                    BindingResult validation);
+    Response<ApplicationResponseDTO> updateCallback(
+            @Positive(message = "申请编号不正确") @PathVariable("id") long id,
+            @Valid @RequestBody CallbackRequestDTO request,
+            BindingResult validation);
 }
