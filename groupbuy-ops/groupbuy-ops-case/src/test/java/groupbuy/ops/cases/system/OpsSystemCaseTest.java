@@ -6,6 +6,7 @@ import groupbuy.ops.domain.system.model.valobj.PermissionKind;
 import groupbuy.ops.domain.system.model.valobj.RoleCode;
 import groupbuy.ops.domain.system.model.valobj.SessionIdentity;
 import groupbuy.ops.domain.system.adapter.port.SessionPort;
+import groupbuy.ops.domain.identity.adapter.repository.PlatformLoginRepository;
 import groupbuy.ops.domain.system.service.ISystemManagementService;
 import groupbuy.ops.types.OpsError;
 import groupbuy.ops.types.OpsException;
@@ -37,6 +38,7 @@ class OpsSystemCaseTest {
     void injectDependencies() {
         ReflectionTestUtils.setField(useCases, "system", domain);
         ReflectionTestUtils.setField(useCases, "sessions", sessions);
+        ReflectionTestUtils.setField(useCases, "loginIdentities", mock(PlatformLoginRepository.class));
     }
 
     @Test

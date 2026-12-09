@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -60,6 +61,13 @@ public class SystemManagementService implements ISystemManagementService {
             throw authenticationFailed();
         }
         return identity(user);
+    }
+
+    /** 邮箱验证成功后读取启用账号及当前权限。 */
+    @Override
+    public SessionIdentity loginWithVerifiedEmail(long userId) {
+        return repository.findUser(userId).filter(OpsUserEntity::enabled).map(this::identity)
+                .orElseThrow(this::authenticationFailed);
     }
 
     /** 会话签发成功后记录登录审计。 */
@@ -156,22 +164,25 @@ public class SystemManagementService implements ISystemManagementService {
 
     /** 首次初始化时使用部署侧显式提供的账号创建超级管理员。 */
     @Override
-    public void bootstrap(String username, String password) {
+    public Optional<UserSummary> bootstrap(String username, String password) {
         if ((username == null || username.isBlank()) && (password == null || password.isBlank())) {
-            return;
+            return Optional.empty();
         }
         repository.lockAdministration();
         if (repository.countEnabledSuperAdmins() > 0) {
-            return;
+            return Optional.empty();
         }
         String name = requireUsername(username);
         validatePassword(password);
         if (repository.findUserByUsername(name).isPresent()) {
             throw new OpsException(OpsError.CONFLICT, "初始化账号已存在，请核对账号状态");
         }
-        long id = repository.insertUser(name, "超级管理员", passwordHasher.encode(password));
-        repository.replaceRoles(id, Set.of(RoleCode.SUPER_ADMIN));
+        String displayName = "超级管理员";
+        Set<RoleCode> roles = Set.of(RoleCode.SUPER_ADMIN);
+        long id = repository.insertUser(name, displayName, passwordHasher.encode(password));
+        repository.replaceRoles(id, roles);
         repository.appendAudit(0L, "BOOTSTRAP_ADMIN", Long.toString(id), SUCCESS);
+        return Optional.of(new UserSummary(id, name, displayName, true, roles));
     }
 
     /** 查询系统预置角色。 */

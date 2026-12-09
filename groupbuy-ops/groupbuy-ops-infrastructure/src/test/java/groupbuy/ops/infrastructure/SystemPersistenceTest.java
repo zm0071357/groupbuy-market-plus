@@ -1,9 +1,13 @@
 package groupbuy.ops.infrastructure;
 
+import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentity;
+import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentity.AccountType;
 import groupbuy.ops.domain.system.model.valobj.PermissionGrant;
 import groupbuy.ops.domain.system.model.valobj.RoleCode;
+import groupbuy.ops.infrastructure.adapter.repository.PlatformLoginRepositoryImpl;
 import groupbuy.ops.infrastructure.adapter.repository.SystemRepository;
 import groupbuy.ops.infrastructure.dao.IOpsSystemDao;
+import groupbuy.ops.infrastructure.dao.PlatformLoginDao;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,11 +27,13 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** 加载应用的真实 Mapper XML 并验证系统管理的数据库契约。 */
 class SystemPersistenceTest {
 
     private SystemRepository repository;
+    private PlatformLoginRepositoryImpl loginIdentities;
     private TransactionTemplate transaction;
     private JdbcTemplate jdbc;
 
@@ -35,13 +41,18 @@ class SystemPersistenceTest {
     void setUp() throws Exception {
         var dataSource = new JdbcDataSource();
         dataSource.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/2026-12-04-1-ops-system.sql"))
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/2026-12-04-1-ops-system.sql"),
+                new ClassPathResource("db/migration/2026-12-09-1-platform-login-identity.sql"))
                 .execute(dataSource);
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(dataSource);
-        factory.setMapperLocations(new ClassPathResource("mybatis/mapper/ops_system_mapper.xml"));
+        factory.setMapperLocations(new ClassPathResource("mybatis/mapper/ops_system_mapper.xml"),
+                new ClassPathResource("mybatis/mapper/platform_login_mapper.xml"));
         repository = new SystemRepository();
-        ReflectionTestUtils.setField(repository, "dao", new SqlSessionTemplate(factory.getObject()).getMapper(IOpsSystemDao.class));
+        var session = new SqlSessionTemplate(factory.getObject());
+        loginIdentities = new PlatformLoginRepositoryImpl();
+        ReflectionTestUtils.setField(loginIdentities, "dao", session.getMapper(PlatformLoginDao.class));
+        ReflectionTestUtils.setField(repository, "dao", session.getMapper(IOpsSystemDao.class));
         transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         jdbc = new JdbcTemplate(dataSource);
     }
@@ -96,6 +107,27 @@ class SystemPersistenceTest {
                 repository.permissionsForRoles(Set.of(RoleCode.DEVELOPER, RoleCode.OPERATOR))
                         .stream().map(PermissionGrant::code).toList());
         assertEquals("system", repository.permissionCatalog().get(0).code());
+    }
+
+    @Test
+    void insertingOperatorLeavesPlatformLoginRegistrationToUseCase() {
+        long userId = transaction.execute(status -> repository.insertUser("local-operator", "本地账号", "hash"));
+
+        assertEquals("local-operator", repository.findUser(userId).orElseThrow().username());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM platform_login_identity WHERE username = ?",
+                Integer.class, "local-operator"));
+    }
+
+    @Test
+    void mapsPlatformLoginTypeUsernameAndOptionalVerifiedEmail() {
+        assertTrue(loginIdentities.reserveUsername(AccountType.MERCHANT, 27L, "00000027"));
+        assertEquals(new PlatformLoginIdentity(AccountType.MERCHANT, 27L, "00000027", null),
+                loginIdentities.findByUsername("00000027").orElseThrow());
+
+        assertTrue(loginIdentities.verifyMerchantEmail(27L, "merchant@example.test"));
+        var expected = new PlatformLoginIdentity(AccountType.MERCHANT, 27L, "00000027", "merchant@example.test");
+        assertEquals(expected, loginIdentities.findByAccount(AccountType.MERCHANT, 27L).orElseThrow());
+        assertEquals(expected, loginIdentities.findByEmail("merchant@example.test").orElseThrow());
     }
 
     private void bindRole(String role, String permission) {

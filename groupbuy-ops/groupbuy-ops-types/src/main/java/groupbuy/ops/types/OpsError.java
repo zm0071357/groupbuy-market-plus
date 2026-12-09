@@ -1,6 +1,11 @@
 package groupbuy.ops.types;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+
 /** 运营服务对调用方公开的业务错误。 */
+@Getter
+@AllArgsConstructor
 public enum OpsError {
     INVALID_PARAMETER("E1001", "请求参数不合法"),
     UNAUTHENTICATED("E1002", "登录凭证无效或会话已失效"),
@@ -14,19 +19,4 @@ public enum OpsError {
 
     private final String code;
     private final String message;
-
-    OpsError(String code, String message) {
-        this.code = code;
-        this.message = message;
-    }
-
-    /** 返回稳定的业务错误码。 */
-    public String getCode() {
-        return code;
-    }
-
-    /** 返回可显示给调用方的默认描述。 */
-    public String getMessage() {
-        return message;
-    }
 }

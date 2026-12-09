@@ -1,4 +1,4 @@
--- MySQL 8 首次部署脚本，核心与运营服务使用共享库，商家服务可在本地连接该库。
+-- MySQL 8 首次部署脚本，核心与开放平台使用共享库。
 -- 仅在全新或已确认无表的目标库执行。已部署环境按 README 应用所需迁移。
 SET NAMES utf8mb4;
 
@@ -612,7 +612,7 @@ SELECT a.id, a.version,
         ORDER BY h.id DESC LIMIT 1), 'REJECTED', a.rejection_reason, a.updated_at
 FROM ops_mall_application a WHERE a.status = 'REJECTED';
 
--- groupbuy-merchant/db/migration/2026-12-08-1-merchant-account.sql
+-- groupbuy-ops/db/migration/legacy-merchant/2026-12-08-1-merchant-account.sql
 -- 在团一团共享 MySQL 8 库执行。商城开发者与商家账号均由商家服务管理。
 CREATE TABLE IF NOT EXISTS merchant_account (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '商家平台账号 ID',
@@ -626,7 +626,7 @@ CREATE TABLE IF NOT EXISTS merchant_account (
     UNIQUE KEY uk_merchant_account_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='团一团商家平台账号';
 
--- groupbuy-merchant/db/migration/2026-12-08-2-onboarding-submission.sql
+-- groupbuy-ops/db/migration/legacy-merchant/2026-12-08-2-onboarding-submission.sql
 -- 在商家平台数据库执行。商家后端为同一页面提交保存唯一的运营幂等键。
 CREATE TABLE merchant_onboarding_submission (
     applicant_id BIGINT UNSIGNED NOT NULL COMMENT '商家平台申请人账号 ID',
@@ -636,3 +636,15 @@ CREATE TABLE merchant_onboarding_submission (
     PRIMARY KEY (applicant_id, submission_id),
     UNIQUE KEY uk_merchant_onboarding_idempotency (idempotency_key)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4;
+
+-- groupbuy-ops/db/migration/2026-12-09-1-platform-login-identity.sql
+-- 团一团共享 MySQL 8。账户密码、状态和权限继续由各自账户表持有。
+CREATE TABLE IF NOT EXISTS platform_login_identity (
+    account_type VARCHAR(16) NOT NULL COMMENT 'OPERATOR 运营账号或 MERCHANT 商家账号',
+    account_id BIGINT NOT NULL COMMENT '账号在所属空间的编号',
+    username VARCHAR(64) NOT NULL COMMENT '唯一登录名，商家账号保留前导零',
+    verified_email VARCHAR(254) NULL COMMENT '已验证的规范化邮箱，未绑定时为空',
+    PRIMARY KEY (account_type, account_id),
+    CONSTRAINT uk_platform_login_username UNIQUE (username),
+    CONSTRAINT uk_platform_login_email UNIQUE (verified_email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='开放平台唯一登录标识';

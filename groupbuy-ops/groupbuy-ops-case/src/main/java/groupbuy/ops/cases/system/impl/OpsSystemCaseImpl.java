@@ -2,6 +2,9 @@ package groupbuy.ops.cases.system.impl;
 
 import groupbuy.ops.cases.mall.MallOnboardingCase;
 import groupbuy.ops.cases.system.IOpsSystemCase;
+import groupbuy.ops.domain.identity.adapter.repository.PlatformLoginRepository;
+import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentity;
+import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentity.AccountType;
 import groupbuy.ops.domain.system.model.valobj.AuditEntry;
 import groupbuy.ops.domain.system.model.valobj.PermissionGrant;
 import groupbuy.ops.domain.system.model.valobj.RoleCode;
@@ -27,9 +30,21 @@ public class OpsSystemCaseImpl implements IOpsSystemCase {
     @Resource
     private SessionPort sessions;
 
+    @Resource
+    private PlatformLoginRepository loginIdentities;
+
     @Override
     public Login login(String username, String password) {
-        SessionIdentity identity = system.login(username, password);
+        return openSession(system.login(username, password));
+    }
+
+    @Override
+    public Login loginWithVerifiedEmail(long userId) {
+        return openSession(system.loginWithVerifiedEmail(userId));
+    }
+
+    private Login openSession(SessionIdentity identity) {
+        SessionAccount account = sessionAccount(identity);
         String token = sessions.issue(identity.id(), identity.authVersion());
         try {
             system.recordLoginSuccess(identity);
@@ -38,7 +53,7 @@ public class OpsSystemCaseImpl implements IOpsSystemCase {
             revokePreservingFailure(token, failure);
             throw failure;
         }
-        return new Login(token, sessionView(identity));
+        return new Login(token, account.user(), account.verifiedEmail());
     }
 
     @Override
@@ -63,6 +78,13 @@ public class OpsSystemCaseImpl implements IOpsSystemCase {
     }
 
     @Override
+    public SessionAccount sessionAccount(SessionIdentity actor) {
+        String email = loginIdentities.findByAccount(AccountType.OPERATOR, actor.id())
+                .map(PlatformLoginIdentity::verifiedEmail).orElse(null);
+        return new SessionAccount(sessionView(actor), email);
+    }
+
+    @Override
     public void logout(String token, SessionIdentity actor) {
         sessions.revoke(token);
         system.logout(actor.id());
@@ -71,7 +93,7 @@ public class OpsSystemCaseImpl implements IOpsSystemCase {
     @Override
     @Transactional
     public void bootstrap(String username, String password) {
-        system.bootstrap(username, password);
+        system.bootstrap(username, password).ifPresent(this::reserveLoginName);
     }
 
     @Override
@@ -86,7 +108,9 @@ public class OpsSystemCaseImpl implements IOpsSystemCase {
     public UserSummary create(SessionIdentity actor, String username, String displayName, String password, Set<RoleCode> roles) {
         actor.requirePermission("system:user:create");
         actor.requirePermission("system:user:assign-role");
-        return system.createUser(actor, username, displayName, password, roles);
+        UserSummary user = system.createUser(actor, username, displayName, password, roles);
+        reserveLoginName(user);
+        return user;
     }
 
     @Override
@@ -143,6 +167,13 @@ public class OpsSystemCaseImpl implements IOpsSystemCase {
                 revokePreservingFailure(token, failure);
             }
             throw failure;
+        }
+    }
+
+    private void reserveLoginName(UserSummary user) {
+        // 登录名冲突时，账号、角色和审计随用例事务一并回滚。
+        if (!loginIdentities.reserveUsername(AccountType.OPERATOR, user.id(), user.username())) {
+            throw new OpsException(OpsError.CONFLICT, "登录名已存在");
         }
     }
 

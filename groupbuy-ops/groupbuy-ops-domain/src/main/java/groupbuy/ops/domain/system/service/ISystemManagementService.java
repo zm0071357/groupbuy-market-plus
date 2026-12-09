@@ -7,6 +7,7 @@ import groupbuy.ops.domain.system.model.valobj.SessionIdentity;
 import groupbuy.ops.domain.system.model.valobj.UserSummary;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /** 运营身份、用户管理及授权查询的领域能力。 */
@@ -14,6 +15,9 @@ public interface ISystemManagementService {
 
     /** 校验本地账号，记录失败的认证并返回权限和会话版本。 */
     SessionIdentity login(String username, String password);
+
+    /** 邮箱验证成功后读取启用账号及当前权限。 */
+    SessionIdentity loginWithVerifiedEmail(long userId);
 
     /** 会话签发成功后记录登录审计。 */
     void recordLoginSuccess(SessionIdentity identity);
@@ -39,8 +43,8 @@ public interface ISystemManagementService {
     /** 管理员重置账号密码并使既有会话失效。 */
     void resetPassword(SessionIdentity actor, long userId, String password);
 
-    /** 首次初始化时使用部署侧显式提供的账号创建超级管理员。 */
-    void bootstrap(String username, String password);
+    /** 使用部署侧提供的账号初始化超级管理员；已有启用超管或未配置时返回空。 */
+    Optional<UserSummary> bootstrap(String username, String password);
 
     /** 查询系统预置角色。 */
     List<RoleCode> listRoles();

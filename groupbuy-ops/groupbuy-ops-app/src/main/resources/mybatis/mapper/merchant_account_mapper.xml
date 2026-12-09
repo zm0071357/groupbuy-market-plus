@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.merchant.infrastructure.dao.IMerchantAccountDao">
+
+    <resultMap id="account" type="groupbuy.merchant.infrastructure.dao.po.MerchantAccountPO">
+        <constructor>
+            <idArg column="id" javaType="java.lang.Long"/>
+            <arg column="email" javaType="java.lang.String"/>
+            <arg column="password_hash" javaType="java.lang.String"/>
+            <arg column="role" javaType="java.lang.String"/>
+            <arg column="enabled" javaType="_boolean"/>
+            <arg column="username" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="selectByEmail" resultMap="account">
+        SELECT a.id, a.email, a.password_hash, a.role, a.enabled, i.username
+        FROM merchant_account a
+        LEFT JOIN platform_login_identity i ON i.account_type = 'MERCHANT' AND i.account_id = a.id
+        WHERE a.email = #{email}
+    </select>
+
+    <select id="selectById" resultMap="account">
+        SELECT a.id, a.email, a.password_hash, a.role, a.enabled, i.username
+        FROM merchant_account a
+        LEFT JOIN platform_login_identity i ON i.account_type = 'MERCHANT' AND i.account_id = a.id
+        WHERE a.id = #{id}
+    </select>
+
+    <!-- 数据库唯一键为同一规范化邮箱提供写入兜底。 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO merchant_account (email, password_hash, role, enabled)
+        VALUES (#{email}, #{passwordHash}, #{role}, #{enabled})
+    </insert>
+</mapper>

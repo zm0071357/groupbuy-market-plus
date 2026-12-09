@@ -1,0 +1,50 @@
+package groupbuy.ops.trigger.http;
+
+import groupbuy.merchant.trigger.http.exception.MerchantApiController;
+import groupbuy.ops.api.dto.OpsAuthDTO.LoginRequestDTO;
+import groupbuy.ops.api.dto.PlatformAuthDTO.CodeResponseDTO;
+import groupbuy.ops.api.dto.PlatformAuthDTO.EmailCodeRequestDTO;
+import groupbuy.ops.api.dto.PlatformAuthDTO.EmailRequestDTO;
+import groupbuy.ops.api.dto.PlatformAuthDTO.LoginResponseDTO;
+import groupbuy.ops.api.identity.PlatformAuthApi;
+import groupbuy.ops.api.response.Response;
+import groupbuy.ops.cases.identity.IPlatformAuthCase;
+import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RestController;
+
+/** 提供统一登录，按账号归属返回既有工作区会话。 */
+@MerchantApiController
+@RestController
+public class PlatformAuthController implements PlatformAuthApi {
+
+    @Resource
+    private IPlatformAuthCase auth;
+    @Resource
+    private HttpServletRequest request;
+
+    @Override
+    public ResponseEntity<Response<LoginResponseDTO>> login(LoginRequestDTO request) {
+        return response(loginResponse(auth.login(request.username(), request.password())));
+    }
+
+    @Override
+    public ResponseEntity<Response<CodeResponseDTO>> sendLoginCode(EmailRequestDTO emailRequest) {
+        return response(new CodeResponseDTO(auth.sendLoginCode(emailRequest.email(), request.getRemoteAddr())));
+    }
+
+    @Override
+    public ResponseEntity<Response<LoginResponseDTO>> loginByEmail(EmailCodeRequestDTO request) {
+        return response(loginResponse(auth.loginByEmail(request.email(), request.code())));
+    }
+
+    private static LoginResponseDTO loginResponse(IPlatformAuthCase.Login login) {
+        return new LoginResponseDTO(login.accountType().name(), login.token(), login.username(), login.email());
+    }
+
+    private static <T> ResponseEntity<Response<T>> response(T data) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Response.success(data));
+    }
+}

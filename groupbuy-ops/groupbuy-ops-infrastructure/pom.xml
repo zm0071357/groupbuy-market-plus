@@ -15,6 +15,15 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.redisson</groupId>
+            <artifactId>redisson</artifactId>
+            <version>3.26.0</version>
+        </dependency>
+        <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
         </dependency>
@@ -84,6 +93,7 @@
                 <directory>${project.basedir}/../groupbuy-ops-app/src/main/resources</directory>
                 <includes>
                     <include>mybatis/mapper/ops_system_mapper.xml</include>
+                    <include>mybatis/mapper/platform_login_mapper.xml</include>
                 </includes>
             </testResource>
         </testResources>

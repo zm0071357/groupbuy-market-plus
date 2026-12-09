@@ -59,7 +59,8 @@ class OpsSystemHttpTest {
                 new PermissionGrant("system", null, "系统管理", PermissionKind.DIRECTORY, 1),
                 new PermissionGrant("system:user", "system", "用户管理", PermissionKind.MENU, 1),
                 new PermissionGrant("system:user:list", "system:user", "查看用户", PermissionKind.ACTION, 1)));
-        when(system.login("root", "example-password")).thenReturn(new IOpsSystemCase.Login("sample-token", user));
+        when(system.login("root", "example-password"))
+                .thenReturn(new IOpsSystemCase.Login("sample-token", user, "root@example.test"));
 
         mvc.perform(post("/ops/api/v1/auth/login").contentType(APPLICATION_JSON)
                         .content("{\"username\":\"root\",\"password\":\"example-password\"}"))
@@ -68,6 +69,7 @@ class OpsSystemHttpTest {
                 .andExpect(jsonPath("$.code").value("0000"))
                 .andExpect(jsonPath("$.data.token").value("sample-token"))
                 .andExpect(jsonPath("$.data.user.id").value(17))
+                .andExpect(jsonPath("$.data.user.email").value("root@example.test"))
                 .andExpect(jsonPath("$.data.user.authVersion").doesNotExist())
                 .andExpect(jsonPath("$.data.user.permissionCodes.length()").value(3))
                 .andExpect(jsonPath("$.data.user.menus[0].children[0].code").value("system:user"))

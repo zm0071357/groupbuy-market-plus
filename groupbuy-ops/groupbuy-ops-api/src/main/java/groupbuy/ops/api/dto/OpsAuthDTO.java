@@ -11,24 +11,24 @@ public final class OpsAuthDTO {
     }
 
     /** 账号和密码，密码仅在认证请求中使用。 */
-    public record LoginRequest(@NotBlank @Size(max = 64) String username,
+    public record LoginRequestDTO(@NotBlank @Size(max = 64) String username,
                                @NotBlank @Size(max = 72) String password) {
         @Override
         public String toString() {
-            return "LoginRequest";
+            return "LoginRequestDTO";
         }
     }
 
     /** 仅登录成功时返回会话令牌，后续通过 Authorization Bearer 传入。 */
-    public record LoginResponse(String token, CurrentUserResponse user) {
+    public record LoginResponseDTO(String token, CurrentUserResponseDTO user) {
         @Override
         public String toString() {
-            return "LoginResponse";
+            return "LoginResponseDTO";
         }
     }
 
-    /** 当前操作员身份、角色、权限码和可访问菜单。 */
-    public record CurrentUserResponse(long id, String username, String displayName, List<String> roles,
-                                      List<String> permissionCodes, List<OpsSystemDTO.PermissionNode> menus) {
+    /** 当前操作员身份、角色、权限码和可访问菜单。尚未绑定验证邮箱时，email 为空。 */
+    public record CurrentUserResponseDTO(long id, String username, String displayName, List<String> roles,
+                                      List<String> permissionCodes, List<OpsSystemDTO.PermissionNode> menus, String email) {
     }
 }

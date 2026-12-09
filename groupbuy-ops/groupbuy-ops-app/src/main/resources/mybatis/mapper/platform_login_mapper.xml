@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.PlatformLoginDao">
+    <resultMap id="identity" type="groupbuy.ops.infrastructure.dao.po.PlatformLoginPO">
+        <constructor>
+            <arg column="account_type" javaType="java.lang.String"/>
+            <arg column="account_id" javaType="_long"/>
+            <arg column="username" javaType="java.lang.String"/>
+            <arg column="verified_email" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findByUsername" resultMap="identity">
+        SELECT account_type, account_id, username, verified_email
+        FROM platform_login_identity WHERE username = #{username}
+    </select>
+
+    <select id="findByEmail" resultMap="identity">
+        SELECT account_type, account_id, username, verified_email
+        FROM platform_login_identity WHERE verified_email = #{email}
+    </select>
+
+    <select id="findByAccount" resultMap="identity">
+        SELECT account_type, account_id, username, verified_email
+        FROM platform_login_identity WHERE account_type = #{type} AND account_id = #{id}
+    </select>
+
+    <insert id="reserveUsername">
+        INSERT INTO platform_login_identity (account_type, account_id, username)
+        VALUES (#{type}, #{id}, #{username})
+    </insert>
+
+    <update id="verifyMerchantEmail">
+        UPDATE platform_login_identity SET verified_email = #{email}
+        WHERE account_type = 'MERCHANT' AND account_id = #{id} AND verified_email IS NULL
+    </update>
+
+    <!-- 更新时再次校验会话版本和启用状态，防止停用或重置密码后仍能完成绑定。 -->
+    <update id="bindOperatorEmail">
+        UPDATE platform_login_identity SET verified_email = #{email}
+        WHERE account_type = 'OPERATOR' AND account_id = #{id} AND verified_email IS NULL
+          AND EXISTS (
+              SELECT 1 FROM ops_user WHERE id = #{id} AND enabled = TRUE AND auth_version = #{authVersion}
+          )
+    </update>
+</mapper>
