@@ -43,6 +43,10 @@ sa-token:
 
 groupbuy:
   ops:
+    merchant-service-token: ${GROUPBUY_OPS_MERCHANT_SERVICE_TOKEN:}
+    core:
+      base-url: ${GROUPBUY_CORE_BASE_URL:http://127.0.0.1:8091}
+      admin-token: ${GROUPBUY_CORE_ADMIN_TOKEN:}
     bootstrap:
       username: ${GROUPBUY_OPS_BOOTSTRAP_USERNAME:}
       password: ${GROUPBUY_OPS_BOOTSTRAP_PASSWORD:}

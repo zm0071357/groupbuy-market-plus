@@ -9,7 +9,7 @@ public enum OpsError {
     CONFLICT("E1005", "记录状态冲突"),
     CORE_UNAVAILABLE("E1006", "暂时无法读取拼团核心服务"),
     CORE_WRITE_UNCERTAIN("E1007", "写入结果待确认，请先刷新并核对状态"),
-    MALL_IDENTIFIER_TAKEN("E1008", "商城标识已被占用，请使用其他标识重新申请"),
+    MALL_IDENTIFIER_TAKEN("E1008", "商城编号已被占用，请联系运营核对登记结果"),
     INTERNAL_ERROR("E1000", "系统处理失败");
 
     private final String code;

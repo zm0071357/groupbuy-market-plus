@@ -1,5 +1,6 @@
 package groupbuy.ops.cases.system.impl;
 
+import groupbuy.ops.cases.mall.MallOnboardingCase;
 import groupbuy.ops.cases.system.IOpsSystemCase;
 import groupbuy.ops.domain.system.model.valobj.AuditEntry;
 import groupbuy.ops.domain.system.model.valobj.PermissionGrant;
@@ -50,9 +51,12 @@ public class OpsSystemCaseImpl implements IOpsSystemCase {
 
     @Override
     public SessionIdentity sessionView(SessionIdentity actor) {
-        // 当前只发布系统管理能力，数据库中的角色与授权仍按原配置校验。
+        Set<String> onboardingPermissions = actor.permissions().stream().anyMatch(grant -> MallOnboardingCase.LIST.equals(grant.code()))
+                ? Set.of(MallOnboardingCase.DIRECTORY, MallOnboardingCase.MENU, MallOnboardingCase.LIST,
+                        MallOnboardingCase.REVIEW, MallOnboardingCase.OPEN) : Set.of();
         List<PermissionGrant> visiblePermissions = actor.permissions().stream()
-                .filter(permission -> "system".equals(permission.code()) || permission.code().startsWith("system:"))
+                .filter(permission -> "system".equals(permission.code()) || permission.code().startsWith("system:")
+                        || onboardingPermissions.contains(permission.code()))
                 .toList();
         return new SessionIdentity(actor.id(), actor.username(), actor.displayName(), actor.authVersion(),
                 actor.roles(), visiblePermissions);

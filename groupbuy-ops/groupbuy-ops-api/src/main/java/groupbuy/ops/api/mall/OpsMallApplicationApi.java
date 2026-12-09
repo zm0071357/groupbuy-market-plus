@@ -1,0 +1,51 @@
+package groupbuy.ops.api.mall;
+
+import groupbuy.ops.api.dto.MallApplicationDTO.Application;
+import groupbuy.ops.api.dto.MallApplicationDTO.Change;
+import groupbuy.ops.api.dto.MallApplicationDTO.Commission;
+import groupbuy.ops.api.dto.MallApplicationDTO.CredentialResponse;
+import groupbuy.ops.api.dto.MallApplicationDTO.Reject;
+import groupbuy.ops.api.response.Response;
+import groupbuy.ops.api.system.OpsAuthApi;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import java.util.List;
+
+/** 运营人员处理商城申请的 HTTP 接口。 */
+@RequestMapping(OpsMallApplicationApi.BASE)
+public interface OpsMallApplicationApi {
+    String BASE = OpsAuthApi.API_BASE + "/onboarding/applications";
+
+    /** 按指定状态和编号分页，省略状态时查询全部。 */
+    @GetMapping
+    Response<List<Application>> list(@RequestParam(value = "status", required = false) String status,
+                                     @RequestParam(value = "afterId", defaultValue = "0") long afterId,
+                                     @RequestParam(value = "limit", defaultValue = "20") int limit);
+
+    /** 查询指定申请的完整资料及审核进度。 */
+    @GetMapping("/{id}")
+    Response<Application> detail(@PathVariable("id") long id);
+
+    /** 审核通过并分配商城编号。 */
+    @PostMapping("/{id}/approve")
+    Response<Application> approve(@PathVariable("id") long id, @Valid @RequestBody Change request);
+
+    /** 审核驳回并记录可公开原因。 */
+    @PostMapping("/{id}/reject")
+    Response<Application> reject(@PathVariable("id") long id, @Valid @RequestBody Reject request);
+
+    /** 记录当前地址对应的联调情况。 */
+    @PostMapping("/{id}/commission")
+    Response<Application> commission(@PathVariable("id") long id, @Valid @RequestBody Commission request);
+
+    /** 超管正式开通或重试确认已有开通结果。 */
+    @PostMapping("/{id}/open")
+    ResponseEntity<Response<CredentialResponse>> open(@PathVariable("id") long id, @Valid @RequestBody Change request);
+}
