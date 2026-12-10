@@ -11,7 +11,7 @@ import Button from '../components/ui/Button.vue'
 import { useSessionStore } from '../stores/session'
 import { validEmail, validEmailCode } from '../api/email'
 import { MerchantApiError, merchantApi } from '../api/merchant'
-import { OpsApiError, platformApi } from '../api/ops'
+import { OpsApiError, platformApi, type PlatformActivationChallenge } from '../api/ops'
 
 const router = useRouter()
 const route = useRoute()
@@ -24,6 +24,8 @@ const username = ref('')
 const email = ref('')
 const code = ref('')
 const password = ref('')
+const confirmation = ref('')
+const activation = ref<PlatformActivationChallenge | null>(null)
 const revealed = ref(false)
 const sending = ref(false)
 const busy = ref(false)
@@ -33,7 +35,57 @@ const registered = ref<{ username: string; email: string } | null>(null)
 const normalizedEmail = computed(() => email.value.trim().toLowerCase())
 const needsEmail = computed(() => registering.value || method.value === 'email')
 const needsPassword = computed(() => registering.value || method.value === 'password')
-const title = computed(() => registered.value ? '注册成功' : registering.value ? '商城开发者注册' : '登录')
+const title = computed(() => {
+  if (activation.value) return '设置登录密码'
+  if (registered.value) return '注册成功'
+  return registering.value ? '商城开发者注册' : '登录'
+})
+
+function resetActivation() {
+  activation.value = null
+  password.value = ''
+  confirmation.value = ''
+  revealed.value = false
+  error.value = ''
+  void nextTick(() => heading.value?.focus())
+}
+
+function validNewPassword(value: string) {
+  const bytes = new TextEncoder().encode(value).length
+  return value.trim().length > 0 && !value.includes('\0') && bytes >= 8 && bytes <= 72
+}
+
+async function activate() {
+  const challenge = activation.value
+  if (!challenge || busy.value) return
+  error.value = ''
+  if (!validNewPassword(password.value)) {
+    error.value = '请输入 8 至 72 个 UTF-8 字节的有效密码。'
+    return
+  }
+  if (password.value !== confirmation.value) {
+    error.value = '两次输入的密码不一致。'
+    return
+  }
+  busy.value = true
+  try {
+    await session.activate(challenge, password.value)
+    resetActivation()
+    await router.replace({ name: 'merchant-shops' })
+  } catch (failure) {
+    if (failure instanceof OpsApiError && failure.code === 'E2012') {
+      resetActivation()
+      error.value = '密码已设置，请重新登录。'
+    } else if (failure instanceof OpsApiError && failure.status === 401) {
+      resetActivation()
+      error.value = '激活会话已失效，请重新验证邮箱。'
+    } else {
+      error.value = failure instanceof OpsApiError ? failure.message : '密码设置失败，请重试。'
+    }
+  } finally {
+    busy.value = false
+  }
+}
 
 function showRegistered(newUsername: string, newEmail: string) {
   registered.value = { username: newUsername, email: newEmail }
@@ -81,8 +133,7 @@ async function submit() {
     return
   }
   if (registering.value) {
-    const passwordBytes = new TextEncoder().encode(password.value).length
-    if (passwordBytes < 8 || passwordBytes > 72) {
+    if (!validNewPassword(password.value)) {
       error.value = '密码长度须为 8 至 72 个 UTF-8 字节。'
       return
     }
@@ -98,10 +149,16 @@ async function submit() {
       const input = method.value === 'password'
         ? { username: username.value.trim(), password: password.value }
         : { email: normalizedEmail.value, code: code.value }
-      await session.login(input)
+      const challenge = await session.login(input)
       password.value = ''
       code.value = ''
-      await router.replace({ name: 'home', query: query.value })
+      if (challenge) {
+        activation.value = challenge
+        revealed.value = false
+        await nextTick(() => heading.value?.focus())
+      } else {
+        await router.replace({ name: 'home', query: query.value })
+      }
     }
   } catch (failure) {
     const fallback = registering.value ? '注册失败，请稍后重试。' : '登录失败，请稍后重试。'
@@ -142,8 +199,53 @@ watch(registering, (value) => {
           <p v-if="registering && !registered">注册后即可提交和查看商城入驻申请。</p>
         </div>
 
+        <form v-if="activation" class="login-fields" @submit.prevent="activate">
+          <p class="login-hint">邮箱 {{ activation.email }} 已验证。请记下用户名，设置密码后即可查看商铺。</p>
+          <div class="login-field">
+            <label for="activation-username" class="field-label">平台分配的用户名</label>
+            <input
+              id="activation-username" :value="activation.username" class="field-input technical-id"
+              name="username" autocomplete="username" readonly
+            />
+          </div>
+          <div class="login-field">
+            <label for="activation-password" class="field-label">登录密码</label>
+            <div class="password-field">
+              <input
+                id="activation-password" v-model="password" class="field-input" :type="revealed ? 'text' : 'password'"
+                name="password" autocomplete="new-password" aria-describedby="activation-password-hint"
+                maxlength="72" required :disabled="busy"
+              />
+              <button
+                class="icon-button password-toggle" type="button" :aria-pressed="revealed"
+                :aria-label="revealed ? '隐藏密码' : '显示密码'" @click="revealed = !revealed"
+              >
+                <EyeOff v-if="revealed" :size="17" aria-hidden="true" />
+                <Eye v-else :size="17" aria-hidden="true" />
+              </button>
+            </div>
+            <p id="activation-password-hint" class="login-hint">密码长度为 8 至 72 个 UTF-8 字节。</p>
+          </div>
+          <div class="login-field">
+            <label for="activation-confirmation" class="field-label">确认密码</label>
+            <input
+              id="activation-confirmation" v-model="confirmation" class="field-input" type="password"
+              name="confirmation" autocomplete="new-password" maxlength="72" required :disabled="busy"
+            />
+          </div>
+          <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+          <Button class="login-submit" type="submit" :disabled="busy">
+            {{ busy ? '正在设置…' : '设置密码并登录' }}
+            <LoaderCircle v-if="busy" class="spinner" :size="17" aria-hidden="true" />
+            <ArrowRight v-else :size="17" aria-hidden="true" />
+          </Button>
+          <button type="button" class="login-switch activation-back" :disabled="busy" @click="resetActivation">
+            返回邮箱登录
+          </button>
+        </form>
+
         <RegistrationSuccess
-          v-if="registered" :username="registered.username" :email="registered.email"
+          v-else-if="registered" :username="registered.username" :email="registered.email"
           :signed-in="Boolean(session.merchant)" :redirect="redirect"
         />
         <template v-else>
@@ -224,3 +326,7 @@ watch(registering, (value) => {
     </section>
   </main>
 </template>
+
+<style scoped>
+.activation-back { justify-self: center; padding: .375rem .75rem; text-decoration: underline; }
+</style>

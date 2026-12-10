@@ -10,14 +10,19 @@ import RolesView from './views/RolesView.vue'
 import PermissionsView from './views/PermissionsView.vue'
 import MenusView from './views/MenusView.vue'
 import ApplicationsView from './views/ApplicationsView.vue'
+import ShopApplicationsView from './views/shop-onboarding/ShopApplicationsView.vue'
+import ShopApplicationView from './views/shop-onboarding/ShopApplicationView.vue'
+import MerchantShopsView from './views/merchant/ShopsView.vue'
+import MerchantShopView from './views/merchant/ShopView.vue'
 import MerchantApplicationCreateView from './views/merchant/ApplicationCreateView.vue'
 import MerchantApplicationView from './views/merchant/ApplicationView.vue'
 import MerchantApplicationsView from './views/merchant/ApplicationsView.vue'
+import { WORKFLOW_PERMISSIONS } from './api/ops'
 import { ALL_NAVIGATION, canAccessNavigation } from './system-navigation'
 
 const workbenchViews = {
   users: UsersView, roles: RolesView, permissions: PermissionsView, menus: MenusView,
-  applications: ApplicationsView,
+  applications: ApplicationsView, 'shop-applications': ShopApplicationsView,
 }
 
 export function createOpsRouter(pinia: Pinia) {
@@ -47,11 +52,26 @@ export function createOpsRouter(pinia: Pinia) {
             path: 'onboarding/:id(\\d+)', name: 'merchant-application', component: MerchantApplicationView,
             meta: { title: '申请详情', section: '商城接入', merchantOnboarding: true },
           },
+          {
+            path: 'onboarding/shop-applications/:id(\\d+)', name: 'shop-application', component: ShopApplicationView,
+            meta: {
+              title: '商铺申请详情', section: '商城接入', shopApplication: true,
+              permission: WORKFLOW_PERMISSIONS.shopApplications,
+            },
+          },
+          {
+            path: 'shops', name: 'merchant-shops', component: MerchantShopsView,
+            meta: { title: '我的商铺', section: '商铺经营', merchantShops: true },
+          },
+          {
+            path: 'shops/:id(\\d+)', name: 'merchant-shop', component: MerchantShopView,
+            meta: { title: '商铺工作区', section: '商铺经营', merchantShops: true },
+          },
           ...ALL_NAVIGATION.map(item => ({
             name: item.name,
             path: item.path,
             component: workbenchViews[item.name],
-            meta: { title: item.label, section: item.section },
+            meta: { title: item.label, section: item.section, shopApplication: item.name === 'shop-applications' },
           })),
         ],
       },
@@ -85,10 +105,15 @@ export function createOpsRouter(pinia: Pinia) {
     if (to.name === 'home' || to.name === 'login' || to.name === 'register') {
       if (redirect) return redirect
       if (session.canApply) return { name: 'merchant-applications' }
+      if (session.merchant?.landingPath === '/shops') return { name: 'merchant-shops' }
       return { name: ALL_NAVIGATION.find(item => canAccessNavigation(item, session.hasPermission))?.name ?? 'account' }
     }
 
     if (to.meta.merchantOnboarding && !session.canApply) return { name: 'account' }
+    if (to.meta.merchantShops && !session.merchant) return { name: 'account' }
+    if (typeof to.meta.permission === 'string' && !session.hasPermission(to.meta.permission)) {
+      return { name: 'account' }
+    }
 
     const target = ALL_NAVIGATION.find(item => item.name === to.name)
     if (target && !canAccessNavigation(target, session.hasPermission)) {

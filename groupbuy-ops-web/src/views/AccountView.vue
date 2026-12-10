@@ -7,7 +7,7 @@ import { OpsApiError, ROLE_LABELS, opsApi } from '../api/ops'
 import { ALL_NAVIGATION, canAccessNavigation } from '../system-navigation'
 
 const session = useSessionStore()
-const canAccessWorkbench = computed(() => session.canApply
+const canAccessWorkbench = computed(() => Boolean(session.merchant)
   || ALL_NAVIGATION.some(link => canAccessNavigation(link, session.hasPermission)))
 const email = ref('')
 const code = ref('')
@@ -56,6 +56,7 @@ async function bindEmail() {
       <div><dt>用户名</dt><dd class="technical-id">{{ session.merchant.username }}</dd></div>
       <div><dt>登录邮箱</dt><dd>{{ session.merchant.email }}</dd></div>
       <div v-if="session.merchant.role === 'MALL_DEVELOPER'"><dt>账号类型</dt><dd>商城开发者</dd></div>
+      <div v-else-if="session.merchant.role === 'MERCHANT'"><dt>账号类型</dt><dd>商铺联系人</dd></div>
     </dl>
 
     <p v-if="bound" class="account-note" role="status">邮箱绑定成功，可以使用邮箱验证码登录。</p>

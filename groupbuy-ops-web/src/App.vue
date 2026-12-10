@@ -14,7 +14,8 @@ watch(() => session.expired, (expired) => {
 })
 
 watch(() => router.currentRoute.value.path, async () => {
-  if (!router.currentRoute.value.meta.merchantOnboarding) return
+  const meta = router.currentRoute.value.meta
+  if (!(meta.merchantOnboarding || meta.merchantShops || meta.shopApplication)) return
   await nextTick()
   document.querySelector<HTMLElement>('#content h1')?.focus()
 })
