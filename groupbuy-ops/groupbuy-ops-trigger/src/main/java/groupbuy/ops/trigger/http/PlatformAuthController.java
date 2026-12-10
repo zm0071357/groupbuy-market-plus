@@ -2,6 +2,7 @@ package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
 import groupbuy.ops.api.dto.OpsAuthDTO.LoginRequestDTO;
+import groupbuy.ops.api.dto.PlatformAuthDTO.ActivateRequestDTO;
 import groupbuy.ops.api.dto.PlatformAuthDTO.CodeResponseDTO;
 import groupbuy.ops.api.dto.PlatformAuthDTO.EmailCodeRequestDTO;
 import groupbuy.ops.api.dto.PlatformAuthDTO.EmailRequestDTO;
@@ -9,6 +10,7 @@ import groupbuy.ops.api.dto.PlatformAuthDTO.LoginResponseDTO;
 import groupbuy.ops.api.identity.PlatformAuthApi;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.IPlatformAuthCaseService;
+import groupbuy.ops.trigger.http.security.BearerAuthorization;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
@@ -40,8 +42,14 @@ public class PlatformAuthController implements PlatformAuthApi {
         return response(loginResponse(auth.loginByEmail(request.email(), request.code())));
     }
 
+    @Override
+    public ResponseEntity<Response<LoginResponseDTO>> activate(String authorization, ActivateRequestDTO request) {
+        return response(loginResponse(auth.activate(BearerAuthorization.token(authorization), request.password())));
+    }
+
     private static LoginResponseDTO loginResponse(IPlatformAuthCaseService.Login login) {
-        return new LoginResponseDTO(login.accountType().name(), login.token(), login.username(), login.email());
+        return new LoginResponseDTO(login.accountType().name(), login.token(), login.username(), login.email(),
+                login.activationToken(), login.shopAccessToken());
     }
 
     private static <T> ResponseEntity<Response<T>> response(T data) {

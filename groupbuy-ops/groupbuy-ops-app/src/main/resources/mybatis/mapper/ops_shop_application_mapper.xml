@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.IShopApplicationDao">
+    <resultMap id="shopApplication" type="groupbuy.ops.infrastructure.dao.po.ShopApplicationPO">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="mall_id" javaType="string"/>
+            <arg column="external_shop_id" javaType="string"/>
+            <arg column="submission_fingerprint" javaType="string"/>
+            <arg column="shop_name" javaType="string"/>
+            <arg column="phone" javaType="string"/>
+            <arg column="email" javaType="string"/>
+            <arg column="status" javaType="groupbuy.ops.domain.shop.model.valobj.ShopApplicationStatusEnum"/>
+            <arg column="version" javaType="_long"/>
+            <arg column="rejection_reason" javaType="string"/>
+            <arg column="shop_account_id" javaType="long"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="updated_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="applicationColumns">
+        id, mall_id, external_shop_id, submission_fingerprint, shop_name, phone, email,
+        status, version, rejection_reason, shop_account_id, created_at, updated_at
+    </sql>
+
+    <select id="findSubmission" resultMap="shopApplication">
+        SELECT <include refid="applicationColumns"/> FROM ops_shop_application
+        WHERE mall_id = #{mallId} AND submission_key = #{key}
+    </select>
+
+    <!-- 商城只能读写本商城的申请，运营审核时按申请编号持有行锁。 -->
+    <select id="find" resultMap="shopApplication">
+        SELECT <include refid="applicationColumns"/> FROM ops_shop_application WHERE id = #{id}
+        <if test="mallId != null">AND mall_id = #{mallId}</if>
+        <if test="lock">FOR UPDATE</if>
+    </select>
+
+    <select id="list" resultMap="shopApplication">
+        SELECT <include refid="applicationColumns"/> FROM ops_shop_application WHERE id &gt; #{afterId}
+        <if test="status != null">AND status = #{status}</if>
+        ORDER BY id LIMIT #{limit}
+    </select>
+
+    <!-- 两组唯一约束分别保护首次提交键和同一商城的店铺。 -->
+    <insert id="insert">
+        INSERT INTO ops_shop_application (mall_id, external_shop_id, submission_key, submission_fingerprint,
+            shop_name, phone, email, status, created_at, updated_at)
+        VALUES (#{row.mallId}, #{row.externalShopId}, #{key}, #{row.submissionFingerprint},
+            #{row.shopName}, #{row.phone}, #{row.email}, #{row.status}, #{row.createdAt}, #{row.updatedAt})
+    </insert>
+
+    <!-- 限定归属、原版本及原状态，首次提交指纹和商城店铺标识不可修改。 -->
+    <update id="update">
+        UPDATE ops_shop_application
+        SET shop_name = #{row.shopName}, phone = #{row.phone}, email = #{row.email}, status = #{row.status},
+            version = #{row.version}, rejection_reason = #{row.rejectionReason,jdbcType=VARCHAR},
+            shop_account_id = #{row.shopAccountId,jdbcType=BIGINT}, updated_at = #{row.updatedAt}
+        WHERE id = #{row.id} AND mall_id = #{row.mallId} AND version = #{expectedVersion}
+            AND status = #{expectedStatus}
+    </update>
+
+    <insert id="insertShopAccount" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO ops_shop_account (mall_id, external_shop_id, shop_name, created_at, updated_at)
+        VALUES (#{mallId}, #{externalShopId}, #{shopName}, #{openedAt}, #{openedAt})
+    </insert>
+
+    <insert id="insertReview">
+        INSERT INTO ops_shop_application_review (application_id, application_version, reviewer_id, decision, reason, reviewed_at)
+        VALUES (#{row.id}, #{row.version}, #{reviewerId}, #{decision}, #{row.rejectionReason,jdbcType=VARCHAR}, #{row.updatedAt})
+    </insert>
+</mapper>

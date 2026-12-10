@@ -27,8 +27,17 @@ public final class PlatformAuthDTO {
     public record CodeResponseDTO(int retryAfterSeconds) {
     }
 
-    /** 平台账号所在工作区和对应的 Bearer 会话。尚未绑定验证邮箱时，email 为空。 */
-    public record LoginResponseDTO(String accountType, String token, String username, String email) {
+    /** 待激活联系人初次设置密码。 */
+    public record ActivateRequestDTO(@NotBlank @Size(max = 72) String password) {
+        @Override
+        public String toString() {
+            return "ActivateRequestDTO";
+        }
+    }
+
+    /** 平台账号所属工作区和会话。首次设置密码前只返回激活凭证。 */
+    public record LoginResponseDTO(String accountType, String token, String username, String email,
+                                   String activationToken, String shopAccessToken) {
         @Override
         public String toString() {
             return "PlatformLoginResponseDTO[" + accountType + "]";

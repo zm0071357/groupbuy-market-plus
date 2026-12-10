@@ -61,14 +61,14 @@ public class MerchantAuthenticationService implements IMerchantAuthenticationSer
         }
         // 未找到账号时也让密码端口执行等价的哈希验证。
         boolean matches = passwords.matches(password, account == null ? null : account.passwordHash());
-        if (!matches || account == null || !account.enabled()) {
+        if (!matches || account == null || !account.canAuthenticate()) {
             throw new MerchantException(MerchantErrorCodeEnum.INVALID_CREDENTIALS);
         }
         return account.identity();
     }
 
     private MerchantIdentityVO requireEnabledAccount(long accountId, MerchantErrorCodeEnum error) {
-        return accounts.findById(accountId).filter(MerchantAccountEntity::enabled).map(MerchantAccountEntity::identity)
+        return accounts.findById(accountId).filter(MerchantAccountEntity::canAuthenticate).map(MerchantAccountEntity::identity)
                 .orElseThrow(() -> new MerchantException(error));
     }
 }

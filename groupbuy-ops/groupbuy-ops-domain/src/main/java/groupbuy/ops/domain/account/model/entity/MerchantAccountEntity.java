@@ -34,6 +34,11 @@ public final class MerchantAccountEntity {
         }
     }
 
+    /** 已启用且设置密码的账号才可以获得或继续使用普通会话。 */
+    public boolean canAuthenticate() {
+        return enabled && passwordHash != null;
+    }
+
     /** 返回不携带密码哈希的账号身份。 */
     public MerchantIdentityVO identity() {
         return new MerchantIdentityVO(id, email, role, username);

@@ -4,6 +4,7 @@ import groupbuy.ops.cases.IPlatformAuthCaseService;
 
 import groupbuy.ops.cases.IEmailVerificationCaseService;
 import groupbuy.ops.cases.IMerchantAuthCaseService;
+import groupbuy.ops.cases.IShopContactAuthCaseService;
 import groupbuy.ops.domain.account.model.valobj.VerificationPurposeEnum;
 import groupbuy.ops.domain.account.service.AccountPolicy;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
@@ -34,6 +35,8 @@ public class PlatformAuthCaseService implements IPlatformAuthCaseService {
     private ObjectProvider<IMerchantAuthCaseService> merchants;
     @Resource
     private ObjectProvider<IEmailVerificationCaseService> mail;
+    @Resource
+    private ObjectProvider<IShopContactAuthCaseService> shopContacts;
 
     /** 统一账号密码入口，运营账号继续使用原有身份校验与审计。 */
     @Override
@@ -57,13 +60,13 @@ public class PlatformAuthCaseService implements IPlatformAuthCaseService {
         }
     }
 
-    /** 向已验证邮箱发送一次性登录验证码。 */
+    /** 向已验证或等待首次激活的邮箱发送一次性登录验证码。 */
     @Override
     public int sendLoginCode(String emailInput, String clientIp) {
         IEmailVerificationCaseService verification = requireEmailVerification();
         String email = AccountPolicy.normalizeEmail(emailInput);
         return verification.send(VerificationPurposeEnum.LOGIN, email, "", clientIp,
-                () -> identities.findByEmail(email).isPresent());
+                () -> identities.findByClaimedEmail(email).isPresent());
     }
 
     /** 消费一次性登录验证码后按已验证邮箱归属签发会话。 */
@@ -73,13 +76,20 @@ public class PlatformAuthCaseService implements IPlatformAuthCaseService {
         String email = AccountPolicy.normalizeEmail(emailInput);
         return verification.withVerifiedCode(VerificationPurposeEnum.LOGIN, email, "", plaintext, code -> {
             verification.consume(VerificationPurposeEnum.LOGIN, email, code);
-            PlatformLoginIdentityVO identity = identities.findByEmail(email)
+            PlatformLoginIdentityVO identity = identities.findByClaimedEmail(email)
                     .orElseThrow(() -> new MerchantException(MerchantErrorCodeEnum.INVALID_VERIFICATION_CODE));
             return switch (identity.accountType()) {
                 case OPERATOR -> operatorLogin(() -> operators.loginWithVerifiedEmail(identity.accountId()));
-                case MERCHANT -> merchantLogin(merchants.getObject().loginWithVerifiedEmail(identity.accountId()), email);
+                case MERCHANT -> merchantEmailLogin(identity, email);
             };
         });
+    }
+
+    /** 使用已验证邮箱换取的专用凭证完成首次设置密码。 */
+    @Override
+    public Login activate(String activationToken, String password) {
+        var activated = requireShopContactAuth().activate(activationToken, password);
+        return merchantLogin(activated, activated.identity().email());
     }
 
     /** 为当前运营会话申请用于首次绑定的验证码。 */
@@ -88,7 +98,7 @@ public class PlatformAuthCaseService implements IPlatformAuthCaseService {
         IEmailVerificationCaseService verification = requireEmailVerification();
         String email = AccountPolicy.normalizeEmail(emailInput);
         return verification.send(VerificationPurposeEnum.OPERATOR_BINDING, email, scope(actor), clientIp,
-                () -> identities.findByEmail(email).isEmpty() && operatorEmail(actor.id()) == null);
+                () -> identities.findByClaimedEmail(email).isEmpty() && operatorEmail(actor.id()) == null);
     }
 
     /** 确认验证码归属后将邮箱与当前操作员绑定。 */
@@ -104,6 +114,25 @@ public class PlatformAuthCaseService implements IPlatformAuthCaseService {
             verification.consume(VerificationPurposeEnum.OPERATOR_BINDING, email, code);
             return null;
         });
+    }
+
+    private Login merchantEmailLogin(PlatformLoginIdentityVO identity, String email) {
+        var shopAuth = requireShopContactAuth();
+        if (identity.verifiedEmail() == null) {
+            String token = shopAuth.issueActivation(identity.accountId(), email);
+            return new Login(AccountTypeEnum.MERCHANT, null, identity.username(), email, token, null);
+        }
+        var session = merchants.getObject().loginWithVerifiedEmail(identity.accountId());
+        String proof = shopAuth.issueConfirmationIfPending(identity.accountId(), email);
+        return new Login(AccountTypeEnum.MERCHANT, session.token(), session.identity().username(), email, null, proof);
+    }
+
+    private IShopContactAuthCaseService requireShopContactAuth() {
+        var auth = shopContacts.getIfAvailable();
+        if (auth == null) {
+            throw new MerchantException(MerchantErrorCodeEnum.AUTH_UNAVAILABLE);
+        }
+        return auth;
     }
 
     /** 返回在当前账号上确认过的邮箱。 */

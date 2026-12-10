@@ -14,6 +14,9 @@ public interface IPlatformLoginRepository {
     /** 按规范化且已验证的邮箱定位登录账号。 */
     Optional<PlatformLoginIdentityVO> findByEmail(String email);
 
+    /** 按规范化邮箱查询已验证或已预留的登录标识。 */
+    Optional<PlatformLoginIdentityVO> findByClaimedEmail(String email);
+
     /** 按业务归属获取当前登录标识。 */
     Optional<PlatformLoginIdentityVO> findByAccount(AccountTypeEnum accountType, long accountId);
 

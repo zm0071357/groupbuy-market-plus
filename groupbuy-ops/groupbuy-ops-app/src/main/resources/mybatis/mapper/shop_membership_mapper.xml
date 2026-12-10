@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.IShopMembershipDao">
+    <resultMap id="shop" type="groupbuy.ops.infrastructure.dao.po.ShopMembershipPO">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="mall_id" javaType="java.lang.String"/>
+            <arg column="external_shop_id" javaType="java.lang.String"/>
+            <arg column="shop_name" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <insert id="insert">
+        INSERT INTO ops_shop_membership (shop_account_id, merchant_account_id, status)
+        VALUES (#{shopAccountId}, #{accountId}, #{status})
+    </insert>
+
+    <!-- 首次设置密码只激活开户时的初始授权。 -->
+    <update id="activateInitial">
+        UPDATE ops_shop_membership SET status = 'ACTIVE'
+        WHERE merchant_account_id = #{accountId} AND status = 'PENDING_ACTIVATION'
+    </update>
+
+    <select id="hasPendingConfirmation" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM ops_shop_membership
+            WHERE merchant_account_id = #{accountId} AND status = 'PENDING_CONFIRMATION')
+    </select>
+
+    <select id="list" resultMap="shop">
+        SELECT s.id, s.mall_id, s.external_shop_id, s.shop_name
+        FROM ops_shop_membership m JOIN ops_shop_account s ON s.id = m.shop_account_id
+        WHERE m.merchant_account_id = #{accountId} AND m.status = #{status} AND m.shop_account_id &gt; #{after}
+        ORDER BY m.shop_account_id LIMIT #{limit}
+    </select>
+
+    <select id="find" resultMap="shop">
+        SELECT s.id, s.mall_id, s.external_shop_id, s.shop_name
+        FROM ops_shop_membership m JOIN ops_shop_account s ON s.id = m.shop_account_id
+        WHERE m.merchant_account_id = #{accountId} AND m.shop_account_id = #{shopAccountId} AND m.status = #{status}
+    </select>
+
+    <!-- 并发撤销后不允许通过旧的读取结果重新启用授权。 -->
+    <update id="confirm">
+        UPDATE ops_shop_membership SET status = 'ACTIVE'
+        WHERE merchant_account_id = #{accountId} AND shop_account_id = #{shopAccountId}
+          AND status = 'PENDING_CONFIRMATION'
+    </update>
+</mapper>

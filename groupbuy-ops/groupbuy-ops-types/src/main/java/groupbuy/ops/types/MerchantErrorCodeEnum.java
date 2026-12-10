@@ -19,7 +19,8 @@ public enum MerchantErrorCodeEnum {
     ACCOUNT_EXISTS("E2011", "该邮箱已有账号，请直接登录"),
     ACCOUNT_CREATED("E2012", "账号已注册，请使用邮箱和密码登录"),
     INVALID_CREDENTIALS("E2013", "邮箱或密码错误"),
-    AUTH_UNAVAILABLE("E2014", "认证服务暂时不可用，请稍后重试");
+    AUTH_UNAVAILABLE("E2014", "认证服务暂时不可用，请稍后重试"),
+    EMAIL_PROOF_REQUIRED("E2015", "请重新验证邮箱后确认商铺授权");
 
     private final String code;
     private final String message;
