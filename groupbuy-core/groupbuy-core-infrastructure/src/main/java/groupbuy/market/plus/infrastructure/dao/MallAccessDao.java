@@ -20,6 +20,9 @@ public interface MallAccessDao {
     /** 根据申请标识读取已登记商城，包含停用状态。 */
     MallConnection findByOnboardingId(@Param("onboardingId") String onboardingId);
 
+    /** 按商城标识读取当前配置，包含停用状态。 */
+    MallConnection findByMallId(@Param("mallId") String mallId);
+
     /** 按商城主键分页读取配置。 */
     List<MallConnection> list(@Param("afterMallId") String afterMallId, @Param("limit") int limit);
 

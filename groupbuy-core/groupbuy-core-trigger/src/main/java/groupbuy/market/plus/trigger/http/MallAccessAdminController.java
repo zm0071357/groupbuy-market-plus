@@ -37,6 +37,16 @@ public class MallAccessAdminController {
                 new MallAccessDTO.Mall(mall.mallId(), mall.name(), mall.enabled(), mall.callbackUrl())).toList());
     }
 
+    /** 查询指定商城的当前配置，供开放平台审核和通知任务使用。 */
+    @GetMapping("/{mallId}")
+    public ResponseEntity<Response<MallAccessDTO.Mall>> detail(@PathVariable("mallId") String mallId) {
+        var mall = service.find(mallId);
+        if (mall == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(success(new MallAccessDTO.Mall(mall.mallId(), mall.name(), mall.enabled(), mall.callbackUrl())));
+    }
+
     /** 登记商城并返回其首次凭证明文。 */
     @PostMapping
     public ResponseEntity<Response<MallAccessDTO.Credential>> register(@RequestBody MallAccessDTO.Register request) {
