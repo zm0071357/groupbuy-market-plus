@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { MerchantApiError, merchantApi, setMerchantToken, type MerchantUser } from '../api/merchant'
-import { OpsApiError, opsApi, platformApi, setApiSession, type AccountType, type CurrentUser } from '../api/ops'
+import { OpsApiError, opsApi, platformApi, setApiSession, type AccountType, type CurrentUser, type PlatformActivationChallenge } from '../api/ops'
 
 const STORAGE_KEY = 'groupbuy-platform.session'
 const LEGACY_OPERATOR_KEY = 'groupbuy-ops.session'
@@ -56,6 +56,8 @@ export const useSessionStore = defineStore('session', () => {
   const operator = computed(() => user.value?.accountType === 'OPERATOR' ? user.value : null)
   const merchant = computed(() => user.value?.accountType === 'MERCHANT' ? user.value : null)
   const expired = ref(false)
+  const shopAccessToken = ref<string | null>(null)
+  const canConfirmShopAccess = computed(() => Boolean(shopAccessToken.value))
   const canApply = computed(() => merchant.value?.role === 'MALL_DEVELOPER'
     && merchant.value.landingPath === '/onboarding')
 
@@ -72,6 +74,7 @@ export const useSessionStore = defineStore('session', () => {
     credentials.value = session
     user.value = currentUser
     expired.value = wasExpired
+    shopAccessToken.value = null
     saveSession(session)
     configureApi(session)
   }
@@ -91,7 +94,46 @@ export const useSessionStore = defineStore('session', () => {
       : await platformApi.loginByEmail(input.email, input.code)
     if (revision !== requestedRevision) throw new DOMException('登录请求已失效', 'AbortError')
 
+    if (result.token === null) return result
+
     updateSession({ token: result.token, accountType: result.accountType }, null)
+    if (result.accountType === 'MERCHANT') shopAccessToken.value = result.shopAccessToken ?? null
+    return null
+  }
+
+  async function activate(challenge: PlatformActivationChallenge, password: string) {
+    const requestedRevision = revision
+    const result = await platformApi.activate(challenge.activationToken, password)
+    if (revision !== requestedRevision) throw new DOMException('激活请求已失效', 'AbortError')
+    updateSession({ token: result.token, accountType: 'MERCHANT' }, null)
+    shopAccessToken.value = result.shopAccessToken ?? null
+  }
+
+  async function verifyShopAccess(code: string) {
+    const current = merchant.value
+    if (!current) throw new MerchantApiError('会话已失效，请重新登录。', 401, 'E2002')
+    const requestedRevision = revision
+    const result = await platformApi.loginByEmail(current.email.trim().toLowerCase(), code)
+    if (revision !== requestedRevision) throw new DOMException('验证请求已失效', 'AbortError')
+    if (result.token === null || result.accountType !== 'MERCHANT') {
+      throw new MerchantApiError('账号状态已变化，请重新登录后查看商铺。', 403, 'SHOP_ACCESS_UNAVAILABLE')
+    }
+    updateSession({ token: result.token, accountType: 'MERCHANT' }, current)
+    shopAccessToken.value = result.shopAccessToken ?? null
+    return canConfirmShopAccess.value
+  }
+
+  async function acceptShop(shopAccountId: string) {
+    const proof = shopAccessToken.value
+    if (!proof) throw new MerchantApiError('请先验证邮箱，再确认商铺关联。', 403, 'E2015')
+    try {
+      return await merchantApi.acceptShop(shopAccountId, proof)
+    } catch (failure) {
+      if (failure instanceof MerchantApiError && failure.code === 'E2015' && shopAccessToken.value === proof) {
+        shopAccessToken.value = null
+      }
+      throw failure
+    }
   }
 
   function establishMerchant(token: string, merchant: MerchantUser) {
@@ -150,5 +192,8 @@ export const useSessionStore = defineStore('session', () => {
     return operator.value?.permissionCodes.includes(code) ?? false
   }
 
-  return { token, user, operator, merchant, expired, canApply, restore, refresh, login, establishMerchant, logout, hasPermission }
+  return {
+    token, user, operator, merchant, expired, canApply, canConfirmShopAccess, restore, refresh,
+    login, activate, verifyShopAccess, acceptShop, establishMerchant, logout, hasPermission,
+  }
 })

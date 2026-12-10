@@ -1,8 +1,14 @@
-import type { ApplicationStatus, CampaignStatus, SubmissionStatus } from '../../api/ops'
+import type { ApplicationStatus, CampaignStatus, ShopApplicationStatus, SubmissionStatus } from '../../api/ops'
 
 export const applicationLabels: Record<ApplicationStatus, string> = {
   PENDING_REVIEW: '待审核',
   PENDING_OPEN: '待开通',
+  REJECTED: '已驳回',
+  OPENED: '已开通',
+}
+
+export const shopApplicationLabels: Record<ShopApplicationStatus, string> = {
+  PENDING_REVIEW: '待审核',
   REJECTED: '已驳回',
   OPENED: '已开通',
 }

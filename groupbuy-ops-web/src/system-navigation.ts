@@ -1,4 +1,4 @@
-import { ClipboardList, KeyRound, ListTree, Shield, Users } from 'lucide-vue-next'
+import { ClipboardList, KeyRound, ListTree, Shield, Store, Users } from 'lucide-vue-next'
 import { USER_PERMISSIONS, WORKFLOW_PERMISSIONS } from './api/ops'
 
 export const SYSTEM_NAVIGATION = [
@@ -24,6 +24,10 @@ const ONBOARDING_NAVIGATION = [
   {
     name: 'applications', path: 'onboarding/applications', label: '入驻申请', icon: ClipboardList,
     permission: WORKFLOW_PERMISSIONS.applications, menuCode: 'onboarding:application',
+  },
+  {
+    name: 'shop-applications', path: 'onboarding/shop-applications', label: '商铺入驻', icon: Store,
+    permission: WORKFLOW_PERMISSIONS.shopApplications, menuCode: 'onboarding:shop-application',
   },
 ] as const
 

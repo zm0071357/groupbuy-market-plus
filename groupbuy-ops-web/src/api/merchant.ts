@@ -32,6 +32,18 @@ export interface MallApplication extends ApplicationInput {
   updatedAt: string
 }
 
+export interface Shop {
+  shopAccountId: string
+  mallId: string
+  externalShopId: string
+  shopName: string
+}
+
+export interface ShopPage {
+  items: Shop[]
+  nextAfter: string | null
+}
+
 export class MerchantApiError extends Error {
   constructor(message: string, readonly status: number, readonly code: string, readonly data?: unknown) {
     super(message)
@@ -41,6 +53,7 @@ export class MerchantApiError extends Error {
 
 const BASE = '/merchant/api/v1'
 const APPLICATIONS = '/onboarding/applications'
+const SHOPS = '/shops'
 let token: string | null = null
 let expireSession: (() => void) | undefined
 
@@ -107,6 +120,40 @@ export function errorMessage(failure: unknown, fallback: string) {
   return failure instanceof MerchantApiError ? failure.message : fallback
 }
 
+function isShopId(value: unknown): value is string {
+  return typeof value === 'string' && /^[1-9][0-9]*$/.test(value)
+}
+
+function isShop(value: Shop | null): value is Shop {
+  return Boolean(value && isShopId(value.shopAccountId)
+    && typeof value.mallId === 'string' && typeof value.externalShopId === 'string'
+    && typeof value.shopName === 'string')
+}
+
+function invalidShopResponse() {
+  return new MerchantApiError('开放平台返回的商铺信息异常，请稍后重试。', 200, 'INVALID_RESPONSE')
+}
+
+async function fetchShops(path: string, after: string | null, signal?: AbortSignal) {
+  const query = after ? `?${new URLSearchParams({ after })}` : ''
+  const page = await request<ShopPage>(path + query, { signal })
+  if (!page || !Array.isArray(page.items) || !page.items.every(isShop)
+    || (page.nextAfter !== null && (!isShopId(page.nextAfter) || page.nextAfter === after))) {
+    throw invalidShopResponse()
+  }
+  return page
+}
+
+async function fetchShop(shopAccountId: string, options?: RequestOptions, accept = false) {
+  if (!isShopId(shopAccountId)) {
+    throw new MerchantApiError('商铺账号编号无效。', 400, 'INVALID_SHOP_ID')
+  }
+  const path = `${SHOPS}/${shopAccountId}${accept ? '/accept' : ''}`
+  const shop = await request<Shop>(path, options)
+  if (!isShop(shop) || shop.shopAccountId !== shopAccountId) throw invalidShopResponse()
+  return shop
+}
+
 export const merchantApi = {
   sendCode(email: string) {
     return request<{ retryAfterSeconds: number }>('/auth/registration-code', {
@@ -133,6 +180,18 @@ export const merchantApi = {
   },
   logout() {
     return request<null>('/auth/logout', { method: 'POST' })
+  },
+  listShops(after: string | null, signal?: AbortSignal) {
+    return fetchShops(SHOPS, after, signal)
+  },
+  listPendingShops(after: string | null, signal?: AbortSignal) {
+    return fetchShops(`${SHOPS}/pending`, after, signal)
+  },
+  getShop(shopAccountId: string, signal?: AbortSignal) {
+    return fetchShop(shopAccountId, { signal })
+  },
+  acceptShop(shopAccountId: string, shopAccessToken: string) {
+    return fetchShop(shopAccountId, { method: 'POST', body: { shopAccessToken } }, true)
   },
   listApplications(afterId: number, limit: number, signal?: AbortSignal) {
     const query = new URLSearchParams({ afterId: String(afterId), limit: String(limit) })

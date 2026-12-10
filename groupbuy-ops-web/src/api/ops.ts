@@ -28,6 +28,8 @@ export const CONFIG_PERMISSIONS = {
 export const WORKFLOW_PERMISSIONS = {
   applications: 'onboarding:application:list',
   reviewApplications: 'onboarding:application:review',
+  shopApplications: 'onboarding:shop-application:list',
+  reviewShopApplications: 'onboarding:shop-application:review',
   openMall: 'onboarding:application:commission',
   campaigns: 'campaign:list',
   writeCampaigns: 'campaign:write',
@@ -49,6 +51,23 @@ export interface MallApplication {
   rejectionReason: string | null
   commissionPassed: boolean | null
   commissionNote: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type ShopApplicationStatus = 'PENDING_REVIEW' | 'REJECTED' | 'OPENED'
+
+export interface ShopApplication {
+  applicationId: number
+  mallId: string
+  externalShopId: string
+  shopName: string
+  phone: string
+  email: string
+  status: ShopApplicationStatus
+  version: number
+  rejectionReason: string | null
+  shopAccountId: number | null
   createdAt: string
   updatedAt: string
 }
@@ -157,6 +176,15 @@ export type AccountType = 'OPERATOR' | 'MERCHANT'
 interface PlatformLoginResult {
   token: string
   accountType: AccountType
+  shopAccessToken?: string | null
+}
+
+export interface PlatformActivationChallenge {
+  accountType: 'MERCHANT'
+  token: null
+  activationToken: string
+  username: string
+  email: string
 }
 
 interface OpsResponse<T> {
@@ -179,6 +207,7 @@ export class OpsApiError extends Error {
 
 const BASE_URL = '/ops/api/v1'
 const PLATFORM_AUTH_URL = '/platform/api/v1/auth'
+const SHOP_APPLICATIONS = '/shop-onboarding/applications'
 const REQUEST_TIMEOUT_MS = 15_000
 
 let bearerToken: string | null = null
@@ -193,6 +222,7 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT'
   body?: unknown
   anonymous?: boolean
+  authorizationToken?: string
   signal?: AbortSignal
 }
 
@@ -222,7 +252,8 @@ function isPermissionTree(value: unknown): value is PermissionNode[] {
 async function request<T>(path: string, options: RequestOptions = {}, baseUrl = BASE_URL): Promise<T> {
   const tokenUsed = options.anonymous ? null : bearerToken
   const headers = new Headers({ Accept: 'application/json' })
-  if (tokenUsed) headers.set('Authorization', `Bearer ${tokenUsed}`)
+  const authorizationToken = options.authorizationToken ?? tokenUsed
+  if (authorizationToken) headers.set('Authorization', `Bearer ${authorizationToken}`)
   if (options.body !== undefined) headers.set('Content-Type', 'application/json')
 
   const controller = new AbortController()
@@ -429,6 +460,28 @@ export const opsApi = {
     })
   },
 
+  async listShopApplications(afterId: number, limit: number, status?: ShopApplicationStatus, signal?: AbortSignal) {
+    const query = new URLSearchParams({ afterId: String(afterId), limit: String(limit) })
+    if (status) query.set('status', status)
+    const rows = await request<ShopApplication[]>(`${SHOP_APPLICATIONS}?${query}`, { signal })
+    if (!Array.isArray(rows) || rows.some(row => !row || !isSafeId(row.applicationId))) throw invalidResponse()
+    return rows
+  },
+
+  getShopApplication(id: number, signal?: AbortSignal) {
+    return request<ShopApplication>(workflowPath(SHOP_APPLICATIONS, id), { signal })
+  },
+
+  async reviewShopApplication(id: number, action: 'approve' | 'reject', version: number, reason?: string) {
+    const result = await request<ShopApplication>(workflowPath(SHOP_APPLICATIONS, id, action), {
+      method: 'POST', body: action === 'reject' ? { reason, version } : { version },
+    })
+    if (result?.applicationId !== id || result.status !== (action === 'approve' ? 'OPENED' : 'REJECTED')) {
+      throw new OpsApiError('审核结果暂未确认，请核对最新申请状态。', 0, 'INVALID_RESPONSE')
+    }
+    return result
+  },
+
   listCampaigns(afterId: number, limit: number, signal?: AbortSignal) {
     return workflowList<Campaign>('/campaigns', afterId, limit, {}, signal)
   },
@@ -480,10 +533,7 @@ export const opsApi = {
   },
 }
 
-async function authenticate(path: string, body: Record<string, string>) {
-  const result = await request<PlatformLoginResult | null>(path, {
-    method: 'POST', anonymous: true, body,
-  }, PLATFORM_AUTH_URL)
+function checkPlatformLogin(result: PlatformLoginResult | PlatformActivationChallenge | null): PlatformLoginResult {
   if (!result || typeof result.token !== 'string' || !result.token.trim()
     || (result.accountType !== 'OPERATOR' && result.accountType !== 'MERCHANT')) {
     throw invalidResponse()
@@ -492,16 +542,35 @@ async function authenticate(path: string, body: Record<string, string>) {
 }
 
 export const platformApi = {
-  login(username: string, password: string) {
-    return authenticate('/login', { username, password })
+  async login(username: string, password: string) {
+    const result = await request<PlatformLoginResult | null>('/login', {
+      method: 'POST', anonymous: true, body: { username, password },
+    }, PLATFORM_AUTH_URL)
+    return checkPlatformLogin(result)
   },
   sendLoginCode(email: string) {
     return request<{ retryAfterSeconds: number }>('/login-code', {
       method: 'POST', anonymous: true, body: { email },
     }, PLATFORM_AUTH_URL)
   },
-  loginByEmail(email: string, code: string) {
-    return authenticate('/login-by-email', { email, code })
+  async loginByEmail(email: string, code: string): Promise<PlatformLoginResult | PlatformActivationChallenge> {
+    const result = await request<PlatformLoginResult | PlatformActivationChallenge | null>('/login-by-email', {
+      method: 'POST', anonymous: true, body: { email, code },
+    }, PLATFORM_AUTH_URL)
+    if (result?.token === null && result.accountType === 'MERCHANT'
+      && typeof result.activationToken === 'string' && result.activationToken.trim()
+      && typeof result.username === 'string' && /^[0-9]{8}$/.test(result.username)
+      && typeof result.email === 'string' && result.email === email) {
+      return result
+    }
+    return checkPlatformLogin(result)
+  },
+  async activate(token: string, password: string) {
+    const result = checkPlatformLogin(await request<PlatformLoginResult | null>('/activate', {
+      method: 'POST', anonymous: true, authorizationToken: token, body: { password },
+    }, PLATFORM_AUTH_URL))
+    if (result.accountType !== 'MERCHANT') throw invalidResponse()
+    return result
   },
 }
 
