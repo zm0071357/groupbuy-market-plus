@@ -16,6 +16,9 @@ public interface MallAccessRepository {
     /** 根据入驻申请标识查找已登记商城。 */
     MallConnectionEntity findByOnboardingId(String onboardingId);
 
+    /** 查询当前登记的商城资料。 */
+    MallConnectionEntity findByMallId(String mallId);
+
     /** 按商城 ID 正序查询，游标为空字符串时从头开始。 */
     List<MallConnectionEntity> list(String afterMallId, int limit);
 

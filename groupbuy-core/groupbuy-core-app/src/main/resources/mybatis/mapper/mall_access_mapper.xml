@@ -27,6 +27,12 @@
         where onboarding_id = #{onboardingId}
     </select>
 
+    <select id="findByMallId" resultMap="mallConnection">
+        select mall_id, name, enabled, callback_url
+        from group_buy_mall
+        where mall_id = #{mallId}
+    </select>
+
     <select id="list" resultMap="mallConnection">
         select mall_id, name, enabled, callback_url
         from group_buy_mall

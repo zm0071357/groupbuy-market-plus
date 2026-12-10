@@ -116,6 +116,14 @@ public class MallAccessService {
         return new IssuedMallCredentialVO(mallId, token);
     }
 
+    /** 查询商城当下的启用状态与回调配置。 */
+    public MallConnectionEntity find(String mallId) {
+        if (!validMallId(mallId)) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        }
+        return repository.findByMallId(mallId);
+    }
+
     /** 识别启用且持有有效凭证的商城。 */
     public String authenticate(String token) {
         if (token == null || !TOKEN.matcher(token).matches()) {

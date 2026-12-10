@@ -74,6 +74,7 @@ public enum ResponseCodeEnum {
     E0052("E0052", "实付金额与锁定金额不一致"),
     E0053("E0053", "参数已保存，刷新通知发送失败，请重试"),
     E0054("E0054", "商城标识已被其他接入占用"),
+    E0055("E0055", "暂时无法确认商铺入驻请求结果，请查单或使用原提交标识重试"),
     ;
     private String code;
     private String info;

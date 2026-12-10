@@ -46,6 +46,13 @@ public class MallAccessRepositoryImpl implements MallAccessRepository {
         return row == null ? null : new MallConnectionEntity(row.mallId(), row.name(), row.enabled(), row.callbackUrl());
     }
 
+    /** 按商城标识读取当前登记资料。 */
+    @Override
+    public MallConnectionEntity findByMallId(String mallId) {
+        MallConnection row = dao.findByMallId(mallId);
+        return row == null ? null : new MallConnectionEntity(row.mallId(), row.name(), row.enabled(), row.callbackUrl());
+    }
+
     /** 查询一页接入配置。 */
     @Override
     public List<MallConnectionEntity> list(String afterMallId, int limit) {
