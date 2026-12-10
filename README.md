@@ -37,3 +37,25 @@ npm --prefix groupbuy-ops-web run dev
 商城开发者进入「商城入驻」查看本人申请。运营审核通过时分配 `mallId`，运营确认当前回调地址联调结果后，由超级管理员开通。变更回调地址会使旧联调结果失效。开通结果待确认期间，平台冻结本次开通使用的资料并按原登记标识重试。
 
 升级前核实原商家账号库、Redis 剩余会话、邮件发信服务和旧站点转发。统一站点可接管旧商家页面，回滚窗口仍可恢复旧页面及独立后端发布版本。 [合并迁移与回滚方案](docs/superpowers/plans/2026-12-09-merge-merchant-into-ops.md)
+
+## 第三批商铺入驻
+
+商城服务端使用核心已开通的商城 Bearer 凭证访问商铺申请开放接口
+`/open/v1/group-buy/shop-onboarding/applications`。同一申请使用原 `Idempotency-Key` 重试。审核由团一团运营在开放平台办理。申请及账户以可信商城和商城侧店铺编号隔离。
+
+已有库按编号执行 `groupbuy-ops/db/migration/2026-12-10-*.sql`，依次部署运营服务、核心服务和开放平台前端。新库执行 `db/init.sql`。关停第三批开放入口时撤下核心的入驻内网地址或更换独立中转凭证。历史商铺账号、申请和通知任务留作对账，回滚应用时保留增量表。
+
+| 配置 | 作用 |
+| --- | --- |
+| `GROUPBUY_SHOP_OPS_BASE_URL` | 核心到运营的内网基址。 |
+| `GROUPBUY_SHOP_INTAKE_SERVICE_TOKEN` | 核心和运营两端一致的独立中转凭证，至少 32 个可打印非空格 ASCII 字符。 |
+| `GROUPBUY_CORE_BASE_URL`、`GROUPBUY_CORE_ADMIN_TOKEN` | 运营通过核心管理接口查询商城启用状态和已登记回调地址，沿用已有配置。 |
+| `GROUPBUY_MERCHANT_ENABLED` | 启用已有邮箱验证码、商家会话和邮件能力，沿用同一组工作环境配置。 |
+| `GROUPBUY_SHOP_NOTIFICATION_ENABLED` | 启用运营通知扫描，默认关闭；完成迁移及邮件、回调配置后启用。 |
+| `GROUPBUY_SHOP_PLATFORM_LOGIN_URL` | 开户邮件中的开放平台登录地址，可使用 `/login?redirect=%2Fshops` 跳转到商铺列表。 |
+| `GROUPBUY_SHOP_CALLBACK_ALLOWED_URLS` | 部署侧批准的完整 HTTPS 回调地址，逗号分隔，与核心登记地址精确匹配。 |
+| `GROUPBUY_SHOP_CALLBACK_SIGNING_KEY`、`GROUPBUY_SHOP_CALLBACK_KEY_ID` | 通知签名使用的 PKCS#8 Ed25519 私钥 Base64 和密钥编号，私钥通过部署环境注入。 |
+
+商城实现 `SHOP_ONBOARDING_REVIEWED` 回调，使用平台公钥验证 `X-Tuan-Timestamp`、一个点和请求原始 JSON 字节拼接后的 Ed25519 签名。`X-Tuan-Signature` 为 Base64，密钥由 `X-Tuan-Key-Id` 选择。商城按 `eventId` 去重，持久化成功后返回 HTTP 2xx 与响应体 `success`。同一审核事件重试沿用 `eventId`，接收侧同时比较申请版本防止旧事件覆盖更新的进度。
+
+[第三批开发方案](docs/superpowers/plans/2026-12-09-shop-onboarding-phase-three.md)
