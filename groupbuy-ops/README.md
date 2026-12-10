@@ -16,13 +16,31 @@
 | 路由 | 用途 |
 | --- | --- |
 | `POST /platform/api/v1/auth/login` | 用户名和密码登录。 |
-| `POST /platform/api/v1/auth/login-code` | 请求已绑定邮箱的登录验证码。 |
-| `POST /platform/api/v1/auth/login-by-email` | 使用邮箱验证码登录。 |
+| `POST /platform/api/v1/auth/login-code` | 请求已绑定邮箱或待激活邮箱的登录验证码。 |
+| `POST /platform/api/v1/auth/login-by-email` | 已激活账号使用邮箱验证码登录。新商铺联系人收到账号名和首次设置密码所需的凭证。 |
+| `POST /platform/api/v1/auth/activate` | 新联系人携带激活凭证和 `password` 设置密码，随后获得普通会话。 |
 | `POST /ops/api/v1/auth/email/code`、`/email/bind` | 已登录的内部账号获取绑定验证码并确认邮箱绑定。 |
 | `POST /merchant/api/v1/auth/registration-code`、`/register` | 商城开发者申请注册验证码并完成注册，账号保存后通知 8 位数字用户名。 |
 | `POST /merchant/api/v1/auth/registration-notice` | 账号已创建时，凭注册邮箱和密码重发用户名通知。 |
 
-运营和商城申请人会话分别使用原有 `/ops/api/v1/auth/me`、`/merchant/api/v1/auth/me` 及各自的退出接口。一个已验证邮箱只能绑定一个账号。用户名按字符串保存，前导零是用户名的一部分。
+运营和外部账号会话分别使用原有 `/ops/api/v1/auth/me`、`/merchant/api/v1/auth/me` 及各自的退出接口。待激活邮箱和已验证邮箱共用全平台唯一索引。用户名按字符串保存，前导零是用户名的一部分。
+
+### 首次激活和商铺授权
+
+审核开户时，平台为新联系人预留邮箱并分配 8 位数字用户名。联系人首次验证邮箱后，从登录响应读取 `username` 和 `activationToken`。将激活凭证放在 `Authorization: Bearer <activationToken>`，请求 `/platform/api/v1/auth/activate`，请求体包含 `password`。密码须为 8 至 72 个 UTF-8 字节。凭证有效期为 10 分钟，密码初始化和首次开户授权在同一事务生效。已使用或过期的激活凭证返回 HTTP 401 和 `E2002`，联系人可重新获取邮箱验证码。
+
+商铺审批使用已有的已验证外部账号时，现有角色、用户名和密码继续有效。每家新商铺须由本人确认。通过邮箱验证码登录且有待确认授权时，响应同时提供 `shopAccessToken`。该凭证有效期为 10 分钟，可在有效期内逐项确认本人授权。缺失有效邮箱证明时返回 HTTP 403 和 `E2015`。邮箱已归属于内部账号、未核实的历史商家账号或停用账号时，运营审批返回冲突，经核实后可沿原申请重试。
+
+下列接口使用普通商家会话的 Bearer 凭证。分页以 `after` 为游标，默认值为 0。列表返回 `items` 和 `nextAfter`，其中商铺账号编号和游标均使用字符串。游标为空时已到最后一页。一页最多返回 100 家商铺，所属商城停用的商铺会从当前页过滤。
+
+| 路由 | 用途 |
+| --- | --- |
+| `GET /merchant/api/v1/shops` | 读取本人有效的商铺授权。 |
+| `GET /merchant/api/v1/shops/pending` | 读取待本人确认的商铺。 |
+| `GET /merchant/api/v1/shops/{shopAccountId}` | 校验当前授权与商城状态后读取商铺。 |
+| `POST /merchant/api/v1/shops/{shopAccountId}/accept` | 携带请求体中的 `shopAccessToken` 确认该商铺授权。 |
+
+已撤销授权的商铺在账号的下一次请求中不可见。直接请求未获授权的商铺返回 HTTP 404，已获授权的商铺所属商城停用时返回 HTTP 403。
 
 ## 系统管理
 
@@ -52,6 +70,8 @@
 
 升级前备份运营数据，登录标识迁移完成后执行[运营退出任务迁移](db/migration/2026-12-09-3-ops-logout-task.sql)。服务回滚时保留任务表和对应的密钥，确认待处理任务已经执行，或者在重新部署支持任务的版本后继续处理。
 
+已有库继续按编号执行 [商铺入驻](db/migration/2026-12-10-1-shop-onboarding.sql)、[联系人激活](db/migration/2026-12-10-2-shop-contact-activation.sql)和[开户通知](db/migration/2026-12-10-3-shop-onboarding-notification.sql)迁移。前滚和回滚应用均保留这些增量数据。恢复旧版本时，待激活联系人仍由停用状态保护，重新部署支持激活的版本后即可继续处理。
+
 ## 启动与测试
 
 已有运营库沿用现有迁移和账号数据。历史建表脚本中的 `auth_version` 注释仍记录旧流程，当前运行规则以本页所述为准。新环境先按仓库初始化说明初始化数据库。服务默认使用 `8092`，启动时不执行数据库迁移。
@@ -70,4 +90,4 @@ mvn -f groupbuy-ops/pom.xml clean verify
 java -jar groupbuy-ops/groupbuy-ops-app/target/groupbuy-ops.jar
 ```
 
-HTTP 回归使用 H2 的 MySQL 兼容模式和独立内存会话适配，覆盖会话规则、申请归属、状态变更、并发首次提交与开通结果重试。生产会话使用 Redis。
+HTTP 回归使用 H2 的 MySQL 兼容模式和独立内存会话适配，覆盖会话规则、申请归属、状态变更、并发首次提交与开通结果重试。生产会话使用 Redis。设置 `GROUPBUY_MERCHANT_TEST_REDIS_ADDRESS` 指向独立的 Redis 实例可运行 `MerchantAuthHttpIntegrationTest`，验证真实会话和验证码的生命周期。
