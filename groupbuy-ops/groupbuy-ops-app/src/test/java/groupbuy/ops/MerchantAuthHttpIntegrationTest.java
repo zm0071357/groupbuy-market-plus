@@ -5,6 +5,10 @@ import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.domain.account.adapter.port.IMerchantSessionPort;
 import groupbuy.ops.domain.account.service.MerchantUsernameGenerator;
+import groupbuy.ops.domain.shop.adapter.port.IShopContactEnrollmentPort;
+import groupbuy.ops.domain.shop.adapter.port.IShopMallStatusPort;
+import groupbuy.ops.types.OpsErrorCodeEnum;
+import groupbuy.ops.types.OpsException;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +35,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -51,10 +56,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -87,6 +94,7 @@ class MerchantAuthHttpIntegrationTest {
     private static final String PLATFORM_AUTH = "/platform/api/v1/auth";
     private static final String OPS_AUTH = "/ops/api/v1/auth";
     private static final String AUTH = "/merchant/api/v1/auth";
+    private static final String SHOPS = "/merchant/api/v1/shops";
     private static final String ONBOARDING = "/merchant/api/v1/onboarding/applications";
     private static final String PASSWORD = "A-good-password-2026";
     private static final Pattern EMAIL_CODE = Pattern.compile("<div[^>]*>([0-9]{6})</div>");
@@ -99,6 +107,12 @@ class MerchantAuthHttpIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private RedissonClient redis;
+    @Autowired
+    private TransactionTemplate transaction;
+    @Autowired
+    private IShopContactEnrollmentPort contacts;
+    @MockitoBean
+    private IShopMallStatusPort malls;
     @MockitoBean
     private JavaMailSender mail;
     @MockitoSpyBean
@@ -121,11 +135,34 @@ class MerchantAuthHttpIntegrationTest {
                 CREATE TABLE IF NOT EXISTS merchant_account (
                     id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
                     email VARCHAR(254) NOT NULL UNIQUE,
-                    password_hash VARCHAR(72) NOT NULL,
+                    password_hash VARCHAR(72) NULL,
                     role VARCHAR(32) NOT NULL,
                     enabled BOOLEAN NOT NULL
                 )
                 """);
+        jdbc.execute("ALTER TABLE platform_login_identity ADD COLUMN IF NOT EXISTS pending_email VARCHAR(254)");
+        jdbc.execute("""
+                ALTER TABLE platform_login_identity ADD COLUMN IF NOT EXISTS claimed_email VARCHAR(254)
+                    GENERATED ALWAYS AS (COALESCE(verified_email, pending_email))
+                """);
+        jdbc.execute("CREATE UNIQUE INDEX IF NOT EXISTS uk_platform_login_claimed_email ON platform_login_identity (claimed_email)");
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS ops_shop_account (
+                    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    mall_id VARCHAR(32) NOT NULL,
+                    external_shop_id VARCHAR(64) NOT NULL,
+                    shop_name VARCHAR(120) NOT NULL
+                )
+                """);
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS ops_shop_membership (
+                    shop_account_id BIGINT NOT NULL,
+                    merchant_account_id BIGINT NOT NULL,
+                    status VARCHAR(32) NOT NULL,
+                    PRIMARY KEY (shop_account_id, merchant_account_id)
+                )
+                """);
+        when(malls.isEnabled(any())).thenReturn(true);
         when(mail.createMimeMessage()).thenAnswer(ignored -> new MimeMessage(Session.getInstance(new Properties())));
         doAnswer(call -> {
             delivered.add(call.getArgument(0));
@@ -433,7 +470,7 @@ class MerchantAuthHttpIntegrationTest {
     @Test
     void verifiedHistoricalMerchantCanUseEmailLoginWithoutChangingItsPassword() throws Exception {
         String email = email();
-        long id = 2147483191L;
+        long id = 2147483290L;
         String hash = new BCryptPasswordEncoder().encode(PASSWORD);
         jdbc.update("INSERT INTO merchant_account (id, email, password_hash, role, enabled) VALUES (?, ?, ?, ?, true)",
                 id, email, hash, "MALL_DEVELOPER");
@@ -447,6 +484,166 @@ class MerchantAuthHttpIntegrationTest {
         token(login(email));
         assertThat(jdbc.queryForObject("SELECT password_hash FROM merchant_account WHERE id = ?", String.class, id))
                 .isEqualTo(hash);
+    }
+
+    @Test
+    void pendingShopContactUsesEmailForSinglePurposeActivationBeforeRegularLogin() throws Exception {
+        String email = email();
+        insertShop(803, "MALL-A", "店铺一");
+        insertShop(804, "MALL-B", "店铺二");
+        jdbc.update("INSERT INTO platform_login_identity (account_type, account_id, username) VALUES ('OPERATOR', 98031, '00008030')");
+        doReturn("00008030", "00008031").when(usernames).next();
+        prepareShop(803, email.toUpperCase(Locale.ROOT));
+        prepareShop(804, email);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM merchant_account WHERE email = ?", Integer.class, email))
+                .isEqualTo(1);
+        login(email).andExpect(status().isUnauthorized());
+        jsonPostAbsolute(PLATFORM_AUTH + "/login", Map.of("username", "00008031", "password", PASSWORD), null)
+                .andExpect(status().isUnauthorized());
+
+        jsonPostAbsolute(PLATFORM_AUTH + "/login-code", Map.of("email", email), null).andExpect(status().isOk());
+        String code = readCode("团一团开放平台登录验证码");
+        var challenged = jsonPostAbsolute(PLATFORM_AUTH + "/login-by-email", Map.of("email", email, "code", code), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username").value("00008031"))
+                .andExpect(jsonPath("$.data.token").doesNotExist());
+        String grant = json.readTree(challenged.andReturn().getResponse().getContentAsByteArray())
+                .at("/data/activationToken").asText();
+        assertThat(grant).hasSize(43);
+        mvc.perform(get(AUTH + "/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + grant))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(SHOPS).header(HttpHeaders.AUTHORIZATION, "Bearer " + grant))
+                .andExpect(status().isUnauthorized());
+        jsonPostAbsolute(PLATFORM_AUTH + "/login-by-email", Map.of("email", email, "code", code), null)
+                .andExpect(status().isBadRequest());
+        jsonPostAbsolute(PLATFORM_AUTH + "/activate", Map.of("password", "short"), grant)
+                .andExpect(status().isBadRequest());
+
+        String token = token(jsonPostAbsolute(PLATFORM_AUTH + "/activate", Map.of("password", PASSWORD), grant));
+        mvc.perform(get(AUTH + "/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username").value("00008031"))
+                .andExpect(jsonPath("$.data.landingPath").value("/shops"));
+        mvc.perform(get(SHOPS).header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(2))
+                .andExpect(jsonPath("$.data.items[0].shopAccountId").value("803"))
+                .andExpect(jsonPath("$.data.items[1].shopAccountId").value("804"));
+        assertThat(jdbc.queryForObject("SELECT verified_email FROM platform_login_identity WHERE username = ?",
+                String.class, "00008031")).isEqualTo(email);
+        jsonPostAbsolute(PLATFORM_AUTH + "/activate", Map.of("password", "Other-password-1"), grant)
+                .andExpect(status().isUnauthorized());
+        token(jsonPostAbsolute(PLATFORM_AUTH + "/login", Map.of("username", "00008031", "password", PASSWORD), null));
+    }
+
+    @Test
+    void verifiedDeveloperExplicitlyConfirmsShopAndLosesAccessAfterRevocation() throws Exception {
+        String email = email();
+        String username = "00008051";
+        String hash = new BCryptPasswordEncoder().encode(PASSWORD);
+        jdbc.update("INSERT INTO merchant_account (email, password_hash, role, enabled) VALUES (?, ?, 'MALL_DEVELOPER', true)", email, hash);
+        long accountId = jdbc.queryForObject("SELECT id FROM merchant_account WHERE email = ?", Long.class, email);
+        jdbc.update("INSERT INTO platform_login_identity (account_type, account_id, username, verified_email) "
+                + "VALUES ('MERCHANT', ?, ?, ?)", accountId, username, email);
+        String passwordSession = token(login(email));
+        insertShop(805, "MALL-C", "目标商铺");
+        insertShop(806, "MALL-D", "同编号另一商铺");
+        prepareShop(805, email);
+        mvc.perform(get(SHOPS + "/pending").header(HttpHeaders.AUTHORIZATION, "Bearer " + passwordSession))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].shopAccountId").value("805"));
+        mvc.perform(get(SHOPS + "/805").header(HttpHeaders.AUTHORIZATION, "Bearer " + passwordSession))
+                .andExpect(status().isNotFound());
+        jsonPostAbsolute(SHOPS + "/805/accept", Map.of("shopAccessToken", passwordSession), passwordSession)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("E2015"));
+
+        jsonPostAbsolute(PLATFORM_AUTH + "/login-code", Map.of("email", email), null).andExpect(status().isOk());
+        String code = readCode("团一团开放平台登录验证码");
+        var verified = jsonPostAbsolute(PLATFORM_AUTH + "/login-by-email", Map.of("email", email, "code", code), null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.username").value(username));
+        String providerProof = json.readTree(verified.andReturn().getResponse().getContentAsByteArray())
+                .at("/data/shopAccessToken").asText();
+        assertThat(providerProof).hasSize(43);
+
+        jsonPostAbsolute(SHOPS + "/806/accept", Map.of("shopAccessToken", providerProof), passwordSession)
+                .andExpect(status().isNotFound());
+        jsonPostAbsolute(PLATFORM_AUTH + "/activate", Map.of("password", "Other-password-1"), providerProof)
+                .andExpect(status().isUnauthorized());
+        when(malls.isEnabled("MALL-C")).thenReturn(false);
+        jsonPostAbsolute(SHOPS + "/805/accept", Map.of("shopAccessToken", providerProof), passwordSession)
+                .andExpect(status().isForbidden());
+        when(malls.isEnabled("MALL-C")).thenReturn(true);
+        jsonPostAbsolute(SHOPS + "/805/accept", Map.of("shopAccessToken", providerProof), passwordSession)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.mallId").value("MALL-C"));
+        mvc.perform(get(SHOPS + "/805").header(HttpHeaders.AUTHORIZATION, "Bearer " + passwordSession))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT password_hash FROM merchant_account WHERE email = ?", String.class, email))
+                .isEqualTo(hash);
+        assertThat(jdbc.queryForObject("SELECT role FROM merchant_account WHERE email = ?", String.class, email))
+                .isEqualTo("MALL_DEVELOPER");
+
+        when(malls.isEnabled("MALL-C")).thenReturn(false);
+        mvc.perform(get(SHOPS).header(HttpHeaders.AUTHORIZATION, "Bearer " + passwordSession))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isEmpty());
+        mvc.perform(get(SHOPS + "/805").header(HttpHeaders.AUTHORIZATION, "Bearer " + passwordSession))
+                .andExpect(status().isForbidden());
+        when(malls.isEnabled("MALL-C")).thenReturn(true);
+        jdbc.update("UPDATE ops_shop_membership SET status = 'REVOKED' WHERE shop_account_id = 805");
+        mvc.perform(get(SHOPS + "/805").header(HttpHeaders.AUTHORIZATION, "Bearer " + passwordSession))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void internalMailboxConflictRollsBackTheMerchantAccount() {
+        String email = email();
+        jdbc.update("INSERT INTO platform_login_identity (account_type, account_id, username, verified_email) "
+                + "VALUES ('OPERATOR', 98507, 'shop-internal-test-operator', ?)", email);
+        insertShop(807, "MALL-E", "邮箱冲突商铺");
+
+        assertThatThrownBy(() -> prepareShop(807, email)).isInstanceOfSatisfying(OpsException.class,
+                failure -> assertThat(failure.getError()).isEqualTo(OpsErrorCodeEnum.CONFLICT));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM merchant_account WHERE email = ?", Integer.class, email))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ops_shop_membership WHERE shop_account_id = 807",
+                Integer.class)).isZero();
+    }
+
+    @Test
+    void concurrentApprovalsReuseOnePendingContactAccount() throws Exception {
+        String email = email();
+        insertShop(808, "MALL-F", "同联系人商铺一");
+        insertShop(809, "MALL-G", "同联系人商铺二");
+        var start = new CountDownLatch(1);
+        var first = CompletableFuture.runAsync(() -> prepareAfter(start, 808, email));
+        var second = CompletableFuture.runAsync(() -> prepareAfter(start, 809, email.toUpperCase(Locale.ROOT)));
+        start.countDown();
+        CompletableFuture.allOf(first, second).get(10, TimeUnit.SECONDS);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM merchant_account WHERE email = ?", Integer.class, email)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM platform_login_identity WHERE pending_email = ?", Integer.class, email))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForList("""
+                SELECT shop_account_id FROM ops_shop_membership
+                WHERE merchant_account_id = (SELECT id FROM merchant_account WHERE email = ?)
+                  AND status = 'PENDING_ACTIVATION' ORDER BY shop_account_id
+                """, Long.class, email)).containsExactly(808L, 809L);
+    }
+
+    private void prepareAfter(CountDownLatch start, long shopId, String email) {
+        try {
+            assertThat(start.await(3, TimeUnit.SECONDS)).isTrue();
+            prepareShop(shopId, email);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
+    }
+
+    private void insertShop(long id, String mall, String name) {
+        jdbc.update("INSERT INTO ops_shop_account (id, mall_id, external_shop_id, shop_name) VALUES (?, ?, ?, ?)",
+                id, mall, "shared-external-id", name);
+    }
+
+    private void prepareShop(long id, String email) {
+        transaction.executeWithoutResult(status -> contacts.prepareAccess(id, email));
     }
 
     private String operatorLogin() throws Exception {

@@ -29,6 +29,11 @@ public class PlatformLoginRepository implements IPlatformLoginRepository {
     }
 
     @Override
+    public Optional<PlatformLoginIdentityVO> findByClaimedEmail(String email) {
+        return Optional.ofNullable(dao.findByClaimedEmail(email)).map(PlatformLoginRepository::toDomain);
+    }
+
+    @Override
     public Optional<PlatformLoginIdentityVO> findByAccount(AccountTypeEnum type, long id) {
         return Optional.ofNullable(dao.findByAccount(type.name(), id)).map(PlatformLoginRepository::toDomain);
     }

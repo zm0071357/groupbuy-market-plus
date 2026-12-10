@@ -2,6 +2,7 @@ package groupbuy.ops.config;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import groupbuy.ops.api.onboarding.MerchantOnboardingApi;
+import groupbuy.ops.api.shop.ShopMembershipApi;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
 import jakarta.annotation.Resource;
 import org.springframework.context.annotation.Configuration;
@@ -20,6 +21,7 @@ public class MerchantWebConfiguration implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(sessionInterceptor)
                 .addPathPatterns("/merchant/api/v1/auth/me", "/merchant/api/v1/auth/logout",
-                        MerchantOnboardingApi.BASE, MerchantOnboardingApi.ONBOARDING_BASE + "/**");
+                        MerchantOnboardingApi.BASE, MerchantOnboardingApi.ONBOARDING_BASE + "/**",
+                        ShopMembershipApi.BASE, ShopMembershipApi.BASE + "/**");
     }
 }

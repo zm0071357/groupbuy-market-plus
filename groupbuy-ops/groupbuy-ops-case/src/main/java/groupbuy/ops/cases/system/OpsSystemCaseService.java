@@ -6,6 +6,7 @@ import groupbuy.ops.domain.identity.adapter.repository.IPlatformLoginRepository;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
 import groupbuy.ops.domain.mall.model.valobj.MallOnboardingPermissionEnum;
+import groupbuy.ops.domain.shop.model.valobj.ShopOnboardingPermissionEnum;
 import groupbuy.ops.domain.system.model.valobj.AuditEntryVO;
 import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
@@ -19,6 +20,7 @@ import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -70,12 +72,19 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
 
     @Override
     public SessionIdentityVO sessionView(SessionIdentityVO actor) {
-        boolean canListOnboarding = actor.permissions().stream()
-                .anyMatch(grant -> MallOnboardingPermissionEnum.LIST.code().equals(grant.code()));
-        Set<String> onboardingPermissions = canListOnboarding ? Set.of(
-                MallOnboardingPermissionEnum.DIRECTORY.code(), MallOnboardingPermissionEnum.MENU.code(),
-                MallOnboardingPermissionEnum.LIST.code(), MallOnboardingPermissionEnum.REVIEW.code(),
-                MallOnboardingPermissionEnum.OPEN.code()) : Set.of();
+        Set<String> granted = new HashSet<>();
+        actor.permissions().forEach(permission -> granted.add(permission.code()));
+        Set<String> onboardingPermissions = new HashSet<>();
+        if (granted.contains(MallOnboardingPermissionEnum.LIST.code())) {
+            onboardingPermissions.addAll(Set.of(MallOnboardingPermissionEnum.DIRECTORY.code(),
+                    MallOnboardingPermissionEnum.MENU.code(), MallOnboardingPermissionEnum.LIST.code(),
+                    MallOnboardingPermissionEnum.REVIEW.code(), MallOnboardingPermissionEnum.OPEN.code()));
+        }
+        if (granted.contains(ShopOnboardingPermissionEnum.LIST.code())) {
+            onboardingPermissions.addAll(Set.of(MallOnboardingPermissionEnum.DIRECTORY.code(),
+                    ShopOnboardingPermissionEnum.MENU.code(), ShopOnboardingPermissionEnum.LIST.code(),
+                    ShopOnboardingPermissionEnum.REVIEW.code()));
+        }
         List<PermissionGrantVO> visiblePermissions = actor.permissions().stream()
                 .filter(permission -> "system".equals(permission.code()) || permission.code().startsWith("system:")
                         || onboardingPermissions.contains(permission.code()))

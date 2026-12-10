@@ -114,7 +114,7 @@ public class MerchantExceptionAdvice {
         HttpStatus status = switch (error) {
             case INVALID_PARAMETER, INVALID_VERIFICATION_CODE -> HttpStatus.BAD_REQUEST;
             case UNAUTHENTICATED, INVALID_CREDENTIALS -> HttpStatus.UNAUTHORIZED;
-            case FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case FORBIDDEN, EMAIL_PROOF_REQUIRED -> HttpStatus.FORBIDDEN;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CONFLICT, ACCOUNT_EXISTS, ACCOUNT_CREATED -> HttpStatus.CONFLICT;
             case OPS_UNAVAILABLE -> HttpStatus.BAD_GATEWAY;

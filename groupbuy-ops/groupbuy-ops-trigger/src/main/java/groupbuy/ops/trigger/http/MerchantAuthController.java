@@ -67,7 +67,7 @@ public class MerchantAuthController implements MerchantAuthApi {
     }
 
     private static CurrentUserResponseDTO currentUser(MerchantIdentityVO identity) {
-        String landingPath = identity.role().canApplyForMallOnboarding() ? "/onboarding" : "/";
+        String landingPath = identity.role().canApplyForMallOnboarding() ? "/onboarding" : "/shops";
         return new CurrentUserResponseDTO(identity.accountId(), identity.email(), identity.role().name(), landingPath, identity.username());
     }
 

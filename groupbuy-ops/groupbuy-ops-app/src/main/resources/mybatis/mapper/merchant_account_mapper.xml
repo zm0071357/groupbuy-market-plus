@@ -32,4 +32,21 @@
         INSERT INTO merchant_account (email, password_hash, role, enabled)
         VALUES (#{email}, #{passwordHash}, #{role}, #{enabled})
     </insert>
+
+    <!-- 不修改现有账号，使用独占锁串行化同一联系邮箱的开户与激活。 -->
+    <insert id="ensureShopContact">
+        INSERT INTO merchant_account (email, password_hash, role, enabled)
+        VALUES (#{email}, NULL, 'MERCHANT', FALSE)
+        ON DUPLICATE KEY UPDATE id = id
+    </insert>
+
+    <select id="selectByEmailForUpdate" resultMap="account">
+        SELECT id, email, password_hash, role, enabled, NULL AS username
+        FROM merchant_account WHERE email = #{email} FOR UPDATE
+    </select>
+
+    <update id="activateShopContact">
+        UPDATE merchant_account SET password_hash = #{passwordHash}, enabled = TRUE
+        WHERE id = #{id} AND email = #{email} AND role = 'MERCHANT' AND enabled = FALSE AND password_hash IS NULL
+    </update>
 </mapper>

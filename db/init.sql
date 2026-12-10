@@ -658,3 +658,115 @@ CREATE TABLE IF NOT EXISTS platform_login_identity (
     CONSTRAINT uk_platform_login_username UNIQUE (username),
     CONSTRAINT uk_platform_login_email UNIQUE (verified_email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='开放平台唯一登录标识';
+
+-- groupbuy-ops/db/migration/2026-12-10-1-shop-onboarding.sql
+-- 在 2026-12-07-3 运营权限迁移后执行。新增商铺经营关系及申请审核，历史商城申请不迁移。
+CREATE TABLE ops_shop_account (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    external_shop_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    shop_name VARCHAR(120) NOT NULL,
+    created_at DATETIME(3) NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ops_shop_account_mall_shop UNIQUE (mall_id, external_shop_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE ops_shop_application (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    external_shop_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    submission_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    submission_fingerprint CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    shop_name VARCHAR(120) NOT NULL,
+    phone VARCHAR(32) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING_REVIEW',
+    version BIGINT NOT NULL DEFAULT 0,
+    rejection_reason VARCHAR(500),
+    shop_account_id BIGINT,
+    created_at DATETIME(3) NOT NULL,
+    updated_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_ops_shop_application_mall_shop UNIQUE (mall_id, external_shop_id),
+    CONSTRAINT uk_ops_shop_application_submission UNIQUE (mall_id, submission_key),
+    CONSTRAINT uk_ops_shop_application_account UNIQUE (shop_account_id),
+    CONSTRAINT fk_ops_shop_application_account FOREIGN KEY (shop_account_id) REFERENCES ops_shop_account (id),
+    KEY idx_ops_shop_application_status_id (status, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE ops_shop_application_review (
+    application_id BIGINT NOT NULL,
+    application_version BIGINT NOT NULL,
+    reviewer_id BIGINT NOT NULL,
+    decision VARCHAR(20) NOT NULL,
+    reason VARCHAR(500),
+    reviewed_at DATETIME(3) NOT NULL,
+    PRIMARY KEY (application_id, application_version),
+    CONSTRAINT fk_ops_shop_application_review FOREIGN KEY (application_id) REFERENCES ops_shop_application (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+INSERT INTO ops_permission (code, parent_code, label, permission_kind, sort_order) VALUES
+    ('onboarding:shop-application', 'onboarding', '商铺入驻审核', 'MENU', 85),
+    ('onboarding:shop-application:list', 'onboarding:shop-application', '查看商铺申请', 'ACTION', 86),
+    ('onboarding:shop-application:review', 'onboarding:shop-application', '审核商铺申请', 'ACTION', 87);
+
+INSERT INTO ops_role_permission (role_code, permission_code) VALUES
+    ('OPERATOR', 'onboarding:shop-application'),
+    ('OPERATOR', 'onboarding:shop-application:list'),
+    ('OPERATOR', 'onboarding:shop-application:review');
+
+-- groupbuy-ops/db/migration/2026-12-10-2-shop-contact-activation.sql
+-- 在商铺入驻表迁移后执行。新联系人开户时预留邮箱，首次设置密码前禁止普通登录。
+ALTER TABLE merchant_account
+    MODIFY COLUMN password_hash VARCHAR(72) CHARACTER SET ascii COLLATE ascii_bin NULL
+        COMMENT 'BCrypt 密码哈希，待激活联系人为空';
+
+ALTER TABLE platform_login_identity
+    ADD COLUMN pending_email VARCHAR(254) NULL COMMENT '开户时预留的规范化邮箱',
+    ADD COLUMN claimed_email VARCHAR(254) GENERATED ALWAYS AS (COALESCE(verified_email, pending_email)) STORED
+        COMMENT '横跨待激活和已验证状态的全局唯一邮箱',
+    ADD CONSTRAINT uk_platform_login_claimed_email UNIQUE (claimed_email),
+    ADD CONSTRAINT ck_platform_login_pending_email CHECK (
+        pending_email IS NULL OR (account_type = 'MERCHANT' AND verified_email IS NULL)
+    );
+
+CREATE TABLE IF NOT EXISTS ops_shop_membership (
+    shop_account_id BIGINT NOT NULL COMMENT '平台商铺经营账号 ID',
+    merchant_account_id BIGINT UNSIGNED NOT NULL COMMENT '外部联系人登录账号 ID',
+    status VARCHAR(32) NOT NULL COMMENT '待激活、待确认、有效或已撤销',
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (shop_account_id, merchant_account_id),
+    KEY idx_ops_shop_membership_owner (merchant_account_id, status, shop_account_id),
+    CONSTRAINT fk_ops_shop_membership_shop FOREIGN KEY (shop_account_id) REFERENCES ops_shop_account (id),
+    CONSTRAINT fk_ops_shop_membership_merchant FOREIGN KEY (merchant_account_id) REFERENCES merchant_account (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='开放平台商铺授权';
+
+-- groupbuy-ops/db/migration/2026-12-10-3-shop-onboarding-notification.sql
+-- 审核事务内创建，与已开户记录一起提交。邮件和商城回调独立重试。
+CREATE TABLE ops_shop_notification (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    event_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    application_id BIGINT NOT NULL,
+    application_version BIGINT NOT NULL,
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    external_shop_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    shop_account_id BIGINT NULL,
+    shop_name VARCHAR(120) NOT NULL,
+    email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    result VARCHAR(24) NOT NULL,
+    rejection_reason VARCHAR(500) NULL,
+    channel VARCHAR(16) NOT NULL,
+    delivery_status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    attempts INT NOT NULL DEFAULT 0,
+    next_attempt_at DATETIME(3) NOT NULL,
+    lease_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    lease_until DATETIME(3) NULL,
+    occurred_at DATETIME(3) NOT NULL,
+    finished_at DATETIME(3) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_shop_notice_review (application_id, application_version, channel),
+    UNIQUE KEY uk_shop_notice_event (event_id, channel),
+    KEY idx_shop_notice_retry (delivery_status, next_attempt_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商铺审核结果通知任务';

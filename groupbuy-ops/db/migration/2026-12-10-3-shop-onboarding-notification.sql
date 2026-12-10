@@ -1,0 +1,26 @@
+-- 审核事务内创建，与已开户记录一起提交。邮件和商城回调独立重试。
+CREATE TABLE ops_shop_notification (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    event_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    application_id BIGINT NOT NULL,
+    application_version BIGINT NOT NULL,
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    external_shop_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    shop_account_id BIGINT NULL,
+    shop_name VARCHAR(120) NOT NULL,
+    email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    result VARCHAR(24) NOT NULL,
+    rejection_reason VARCHAR(500) NULL,
+    channel VARCHAR(16) NOT NULL,
+    delivery_status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    attempts INT NOT NULL DEFAULT 0,
+    next_attempt_at DATETIME(3) NOT NULL,
+    lease_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    lease_until DATETIME(3) NULL,
+    occurred_at DATETIME(3) NOT NULL,
+    finished_at DATETIME(3) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_shop_notice_review (application_id, application_version, channel),
+    UNIQUE KEY uk_shop_notice_event (event_id, channel),
+    KEY idx_shop_notice_retry (delivery_status, next_attempt_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商铺审核结果通知任务';

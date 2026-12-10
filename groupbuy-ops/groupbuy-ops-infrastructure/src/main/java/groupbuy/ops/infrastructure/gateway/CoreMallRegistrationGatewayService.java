@@ -3,6 +3,7 @@ package groupbuy.ops.infrastructure.gateway;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.infrastructure.gateway.dto.CoreMallRegistrationRequestDTO;
+import groupbuy.ops.infrastructure.gateway.dto.CoreMallProfileResponseDTO;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import jakarta.annotation.Resource;
@@ -13,6 +14,7 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URI;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /** 调用拼团核心的幂等商城登记接口并校验确认结果。 */
@@ -79,6 +81,50 @@ public class CoreMallRegistrationGatewayService {
             if (connection != null) {
                 connection.disconnect();
             }
+        }
+    }
+
+    /** 按商城编号读取当前启用状态及已登记的回调地址。 */
+    public Optional<CoreMallProfileResponseDTO> findProfile(String mallId) {
+        if (baseUrl == null || token.length() < 32 || !token.chars().allMatch(ch -> ch >= 33 && ch <= 126)
+                || mallId == null || !mallId.matches("[a-z0-9][a-z0-9_-]{0,31}")) {
+            throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+        }
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) baseUrl.resolve("admin/group-buy/malls/" + mallId).toURL().openConnection(Proxy.NO_PROXY);
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
+            connection.setReadTimeout(IO_TIMEOUT_MILLIS);
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            int status = connection.getResponseCode();
+            if (status == 404) {
+                return Optional.empty();
+            }
+            if (status != 200) {
+                throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+            }
+            try (var input = connection.getInputStream()) {
+                byte[] body = input.readNBytes(MAX_RESPONSE_BYTES + 1);
+                if (body.length > MAX_RESPONSE_BYTES) {
+                    throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+                }
+                JsonNode response = mapper.readTree(body);
+                if (response == null || !"0000".equals(response.path("code").asText())) {
+                    throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+                }
+                JsonNode data = response.path("data");
+                if (!mallId.equals(data.path("mallId").asText()) || !data.path("enabled").isBoolean()
+                        || !data.path("callbackUrl").isTextual()) {
+                    throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+                }
+                return Optional.of(new CoreMallProfileResponseDTO(mallId, data.path("enabled").asBoolean(),
+                        data.path("callbackUrl").asText()));
+            }
+        } catch (IOException failure) {
+            throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+        } finally {
+            if (connection != null) connection.disconnect();
         }
     }
 

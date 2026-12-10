@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.IShopNotificationDao">
+    <resultMap id="notice" type="groupbuy.ops.infrastructure.dao.po.ShopNotificationPO">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="event_id" javaType="java.lang.String"/>
+            <arg column="application_id" javaType="_long"/>
+            <arg column="application_version" javaType="_long"/>
+            <arg column="mall_id" javaType="java.lang.String"/>
+            <arg column="external_shop_id" javaType="java.lang.String"/>
+            <arg column="shop_account_id" javaType="java.lang.Long"/>
+            <arg column="shop_name" javaType="java.lang.String"/>
+            <arg column="email" javaType="java.lang.String"/>
+            <arg column="result" javaType="java.lang.String"/>
+            <arg column="rejection_reason" javaType="java.lang.String"/>
+            <arg column="channel" javaType="java.lang.String"/>
+            <arg column="attempts" javaType="_int"/>
+            <arg column="occurred_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <insert id="insert">
+        INSERT INTO ops_shop_notification
+          (event_id, application_id, application_version, mall_id, external_shop_id, shop_account_id,
+           shop_name, email, result, rejection_reason, channel, next_attempt_at, occurred_at)
+        VALUES (#{eventId}, #{applicationId}, #{applicationVersion}, #{mallId}, #{externalShopId}, #{shopAccountId},
+                #{shopName}, #{email}, #{result}, #{rejectionReason}, #{channel}, #{occurredAt}, #{occurredAt})
+    </insert>
+    <sql id="isDue">
+        delivery_status = 'PENDING' AND attempts &lt; #{maxAttempts} AND next_attempt_at &lt;= #{now}
+          AND (lease_until IS NULL OR lease_until &lt;= #{now})
+    </sql>
+    <select id="due" resultMap="notice">
+        SELECT id, event_id, application_id, application_version, mall_id, external_shop_id, shop_account_id,
+               shop_name, email, result, rejection_reason, channel, attempts, occurred_at
+        FROM ops_shop_notification WHERE <include refid="isDue"/>
+        ORDER BY next_attempt_at, id LIMIT #{limit}
+    </select>
+    <!-- 先认领再发信，版本通过租约 ID 表达，过期实例无法覆盖当前结果。 -->
+    <update id="claim">
+        UPDATE ops_shop_notification SET lease_id = #{leaseId}, lease_until = #{leaseUntil}
+        WHERE id = #{id} AND attempts = #{expectedAttempts} AND <include refid="isDue"/>
+    </update>
+    <update id="succeed">
+        UPDATE ops_shop_notification SET delivery_status = 'SENT', finished_at = #{now}, lease_id = NULL, lease_until = NULL
+        WHERE id = #{id} AND delivery_status = 'PENDING' AND lease_id = #{leaseId}
+    </update>
+    <update id="fail">
+        UPDATE ops_shop_notification
+        SET lease_id = NULL, lease_until = NULL, next_attempt_at = #{nextAttempt}, attempts = attempts + 1
+        <if test="terminal">, delivery_status = 'FAILED', finished_at = #{now}</if>
+        WHERE id = #{id} AND delivery_status = 'PENDING' AND lease_id = #{leaseId}
+    </update>
+</mapper>

@@ -20,6 +20,11 @@
         FROM platform_login_identity WHERE verified_email = #{email}
     </select>
 
+    <select id="findByClaimedEmail" resultMap="identity">
+        SELECT account_type, account_id, username, verified_email
+        FROM platform_login_identity WHERE claimed_email = #{email}
+    </select>
+
     <select id="findByAccount" resultMap="identity">
         SELECT account_type, account_id, username, verified_email
         FROM platform_login_identity WHERE account_type = #{type} AND account_id = #{id}
@@ -29,6 +34,18 @@
         INSERT INTO platform_login_identity (account_type, account_id, username)
         VALUES (#{type}, #{id}, #{username})
     </insert>
+
+    <!-- 预留邮箱和用户名同时插入，以同一个唯一键跨登录状态保护邮箱归属。 -->
+    <insert id="reserveShopContact">
+        INSERT INTO platform_login_identity (account_type, account_id, username, pending_email)
+        VALUES ('MERCHANT', #{id}, #{username}, #{email})
+    </insert>
+
+    <update id="verifyShopContactEmail">
+        UPDATE platform_login_identity SET verified_email = #{email}, pending_email = NULL
+        WHERE account_type = 'MERCHANT' AND account_id = #{id}
+          AND pending_email = #{email} AND verified_email IS NULL
+    </update>
 
     <update id="verifyMerchantEmail">
         UPDATE platform_login_identity SET verified_email = #{email}
