@@ -31,10 +31,10 @@ public class MallAccessAdminController {
 
     /** 按商城 ID 分页查询登记信息。 */
     @GetMapping
-    public Response<List<MallAccessDTO.Mall>> list(@RequestParam(defaultValue = "") String afterMallId,
-                                                   @RequestParam(defaultValue = "20") int limit) {
+    public Response<List<MallAccessDTO.MallSummary>> list(@RequestParam(defaultValue = "") String afterMallId,
+                                                          @RequestParam(defaultValue = "20") int limit) {
         return success(service.list(afterMallId, limit).stream().map(mall ->
-                new MallAccessDTO.Mall(mall.mallId(), mall.name(), mall.enabled(), mall.callbackUrl())).toList());
+                new MallAccessDTO.MallSummary(mall.mallId(), mall.name(), mall.enabled())).toList());
     }
 
     /** 查询指定商城的当前配置，供开放平台审核和通知任务使用。 */
@@ -50,27 +50,27 @@ public class MallAccessAdminController {
     /** 登记商城并返回其首次凭证明文。 */
     @PostMapping
     public ResponseEntity<Response<MallAccessDTO.Credential>> register(@RequestBody MallAccessDTO.Register request) {
-        return credential(service.register(request.mallId(), request.name(), request.callbackUrl()));
+        return credential(service.register(request.mallId(), request.name()));
     }
 
     /** 正式开通指定入驻申请，重复请求只返回商城标识。 */
     @PutMapping("/onboarding/{onboardingId}")
     public ResponseEntity<Response<MallAccessDTO.Credential>> registerOnboarding(
-            @PathVariable String onboardingId, @RequestBody MallAccessDTO.Register request) {
+            @PathVariable String onboardingId, @RequestBody MallAccessDTO.RegisterOnboarding request) {
         return credential(service.registerOnboarding(onboardingId, request.mallId(), request.name(), request.callbackUrl()));
     }
 
-    /** 修改商城名称、启用状态与回调地址。 */
+    /** 更新商城名称和启用状态。 */
     @PutMapping("/{mallId}")
     public Response<Void> update(@PathVariable String mallId, @RequestBody MallAccessDTO.Update request) {
-        service.update(mallId, request.name(), request.enabled(), request.callbackUrl());
+        service.update(mallId, request.name(), request.enabled());
         return success(null);
     }
 
-    /** 修改商城名称及回调地址。 */
+    /** 仅修改商城名称。 */
     @PutMapping("/{mallId}/profile")
     public Response<Void> updateProfile(@PathVariable String mallId, @RequestBody MallAccessDTO.UpdateProfileRequestDTO request) {
-        service.updateProfile(mallId, request.name(), request.callbackUrl());
+        service.updateProfile(mallId, request.name());
         return success(null);
     }
 

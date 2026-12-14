@@ -23,16 +23,19 @@ public interface MallAccessRepository {
     List<MallConnectionEntity> list(String afterMallId, int limit);
 
     /** 更新商城配置，记录不存在时返回 false。 */
-    boolean update(MallConnectionEntity mall);
+    boolean update(String mallId, String name, boolean enabled);
 
-    /** 更新商城名称和回调地址。 */
-    boolean updateProfile(String mallId, String name, String callbackUrl);
+    /** 仅更新商城名称。 */
+    boolean updateProfile(String mallId, String name);
 
     /** 更新商城接入状态。 */
     boolean updateEnabled(String mallId, boolean enabled);
 
     /** 替换凭证摘要，记录不存在时返回 false。 */
     boolean rotateCredential(String mallId, String credentialHash);
+
+    /** 返回凭证摘要匹配的商城 ID，供在途订单使用。 */
+    String findMallIdByCredentialHash(String credentialHash);
 
     /** 仅返回启用且凭证摘要匹配的商城 ID。 */
     String findActiveMallIdByCredentialHash(String credentialHash);

@@ -124,7 +124,6 @@ watch(canList, (allowed) => {
     <header class="mall-heading">
       <div>
         <h1 id="mall-heading" ref="pageTitle" tabindex="-1">已接入商城</h1>
-        <p>查看商城接入状态，维护商城资料和 HTTPS 回调地址。</p>
       </div>
       <div v-if="canList" class="heading-actions">
         <Button variant="secondary" :disabled="loading" @click="loadPage()">
@@ -158,10 +157,10 @@ watch(canList, (allowed) => {
       </div>
       <template v-else-if="loaded">
         <table v-if="malls.length" class="mall-table">
-          <caption class="sr-only">拼团商城接入配置</caption>
-          <colgroup><col class="mall-identity-col" /><col /><col class="mall-status-col" /><col v-if="hasActions" class="mall-action-col" /></colgroup>
+          <caption class="sr-only">已接入商城</caption>
+          <colgroup><col /><col class="mall-status-col" /><col v-if="hasActions" class="mall-action-col" /></colgroup>
           <thead>
-            <tr><th scope="col">商城</th><th scope="col">HTTPS 回调地址</th><th scope="col">接入状态</th>
+            <tr><th scope="col">商城</th><th scope="col">接入状态</th>
               <th v-if="hasActions" scope="col" class="mall-operation">操作</th></tr>
           </thead>
           <tbody>
@@ -170,7 +169,6 @@ watch(canList, (allowed) => {
                 <span class="mall-name" :title="mall.name">{{ mall.name }}</span>
                 <code class="mall-id technical-id">{{ mall.mallId }}</code>
               </th>
-              <td><span class="mobile-callback-label">HTTPS 回调地址</span><code class="technical-id callback-url" :title="mall.callbackUrl">{{ mall.callbackUrl }}</code></td>
               <td>
                 <span class="mall-status" :class="{ 'mall-status-enabled': mall.enabled }">
                   <span class="status-dot" aria-hidden="true"></span>{{ mall.enabled ? '启用' : '停用' }}
@@ -189,7 +187,7 @@ watch(canList, (allowed) => {
                   <DropdownMenuPortal>
                     <DropdownMenuContent class="mall-menu" align="end" :side-offset="5" @close-auto-focus="event => action && event.preventDefault()">
                       <DropdownMenuItem v-if="canEdit" class="mall-menu-item" @select="openAction('edit', mall)">
-                        <Pencil :size="15" aria-hidden="true" /> 编辑配置
+                        <Pencil :size="15" aria-hidden="true" /> 修改名称
                       </DropdownMenuItem>
                       <DropdownMenuSeparator v-if="canEdit && (canEnable || canRotate)" class="mall-menu-separator" />
                       <DropdownMenuItem v-if="canEnable" class="mall-menu-item" :class="{ destructive: mall.enabled }" @select="openAction('enabled', mall)">
@@ -243,19 +241,16 @@ watch(canList, (allowed) => {
 .mall-success { color: var(--positive); }
 .mall-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin: 1rem; }
 .mall-table { width: 100%; table-layout: fixed; border-collapse: collapse; text-align: start; }
-.mall-identity-col { width: 26%; }
 .mall-status-col { width: 7rem; }
 .mall-action-col { width: 4.5rem; }
 .mall-table th, .mall-table td { min-width: 0; padding: .625rem .95rem; text-align: start; vertical-align: middle; }
 .mall-table thead th { color: var(--muted-foreground); font-size: .875rem; font-weight: 550; }
 .mall-table tbody :is(th, td) { border-top: 1px solid var(--rule); }
 .mall-table tbody tr:hover { background: var(--muted); }
-.mall-name, .mall-id, .callback-url { display: block; }
+.mall-name, .mall-id { display: block; }
 .mall-name { overflow-wrap: anywhere; font-weight: 600; }
-.mall-id, .callback-url { color: var(--muted-foreground); font-size: .875rem; }
+.mall-id { color: var(--muted-foreground); font-size: .875rem; }
 .mall-id { overflow-wrap: anywhere; }
-.callback-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mobile-callback-label { display: none; }
 .mall-status { display: inline-flex; align-items: center; gap: .375rem; white-space: nowrap; color: var(--muted-foreground); }
 .mall-status-enabled { color: var(--positive); }
 .status-dot { width: .375rem; height: .375rem; border: 1px solid currentColor; border-radius: 50%; }
@@ -271,14 +266,11 @@ watch(canList, (allowed) => {
 @media (max-width: 650px) {
   .mall-table, .mall-table tbody { display: block; }
   .mall-table colgroup, .mall-table thead { display: none; }
-  .mall-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto auto; gap: .25rem .5rem; align-items: center; padding: .75rem .875rem; }
+  .mall-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .25rem .5rem; align-items: center; padding: .75rem .875rem; }
   .mall-table tbody tr + tr { border-top: 1px solid var(--rule); }
   .mall-table tbody :is(th, td) { border: 0; padding: 0; }
   .mall-table tbody th { grid-column: 1; grid-row: 1; }
-  .mall-table tbody td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
-  .mall-table tbody td:nth-child(3) { grid-column: 2; grid-row: 1; }
-  .mall-table tbody td:nth-child(4) { grid-column: 3; grid-row: 1; }
-  .mobile-callback-label { display: block; font-size: .8125rem; color: var(--muted-foreground); }
-  .callback-url { white-space: normal; overflow-wrap: anywhere; }
+  .mall-table tbody td:nth-child(2) { grid-column: 2; grid-row: 1; }
+  .mall-table tbody td:nth-child(3) { grid-column: 3; grid-row: 1; }
 }
 </style>

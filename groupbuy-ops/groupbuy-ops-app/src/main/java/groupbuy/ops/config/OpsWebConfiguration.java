@@ -3,6 +3,7 @@ package groupbuy.ops.config;
 import groupbuy.ops.api.identity.OperatorEmailApi;
 import groupbuy.ops.api.mall.MerchantMallApplicationApi;
 import groupbuy.ops.api.mall.OpsMallApplicationApi;
+import groupbuy.ops.api.mall.OpsMallManagementApi;
 import groupbuy.ops.api.shop.MallShopApplicationApi;
 import groupbuy.ops.api.shop.OpsShopApplicationApi;
 import groupbuy.ops.api.system.OpsAuthApi;
@@ -32,6 +33,7 @@ public class OpsWebConfiguration implements WebMvcConfigurer {
                 .addPathPatterns(OpsAuthApi.API_BASE + "/system/**",
                         OpsAuthApi.API_BASE + "/auth/me", OpsAuthApi.API_BASE + "/auth/logout", OperatorEmailApi.BASE + "/**",
                         OpsMallApplicationApi.BASE, OpsMallApplicationApi.BASE + "/**",
+                        OpsMallManagementApi.BASE, OpsMallManagementApi.BASE + "/**",
                         OpsShopApplicationApi.BASE, OpsShopApplicationApi.BASE + "/**");
         registry.addInterceptor(merchantServiceInterceptor)
                 .addPathPatterns(MerchantMallApplicationApi.BASE, MerchantMallApplicationApi.BASE + "/**");

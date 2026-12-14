@@ -5,16 +5,15 @@ import { OpsApiError, opsApi, type MallCredential } from '../../api/ops'
 import Button from '../ui/Button.vue'
 import ConfigDialog from './ConfigDialog.vue'
 import type { MallAction } from './mall-actions'
-import { callbackError, isUncertainWrite, mallIdError, mallNameError } from './validation'
+import { isUncertainWrite, mallIdError, mallNameError } from './validation'
 
 const props = defineProps<{ action: MallAction }>()
 const emit = defineEmits<{ close: []; changed: [message: string]; reconcile: [] }>()
 const form = reactive({
   mallId: props.action.kind === 'register' ? '' : props.action.mall.mallId,
   name: props.action.kind === 'edit' ? props.action.mall.name : '',
-  callbackUrl: props.action.kind === 'edit' ? props.action.mall.callbackUrl : '',
 })
-const errors = reactive({ mallId: '', name: '', callbackUrl: '' })
+const errors = reactive({ mallId: '', name: '' })
 const busy = ref(false)
 const error = ref('')
 const uncertain = ref(false)
@@ -28,7 +27,7 @@ const displayTitle = computed(() => {
   if (credential.value) return '商城凭证'
   switch (props.action.kind) {
     case 'register': return '登记商城'
-    case 'edit': return '编辑配置'
+    case 'edit': return '修改商城名称'
     case 'enabled': return props.action.mall.enabled ? '停用商城' : '启用商城'
     case 'rotate': return '轮换凭证'
   }
@@ -37,10 +36,10 @@ const description = computed(() => {
   if (credential.value) return '凭证仅在本次操作中显示。请复制并安全交付给商城接入方。'
   if (props.action.kind === 'register') return '登记后商城立即启用，并生成一份接入凭证。'
   const target = `「${props.action.mall.name}」`
-  if (props.action.kind === 'edit') return `修改${target}的名称和回调地址。后续商城通知将使用保存后的回调地址。`
+  if (props.action.kind === 'edit') return `修改${target}在平台显示的名称。`
   if (props.action.kind === 'rotate') return `为${target}签发新凭证。轮换成功后，旧凭证立即失效。`
   return disabling.value
-    ? `停用${target}后，商城的接入请求将被拒绝。`
+    ? `停用${target}后将停止新增锁单。已经锁单的订单可以继续处理。`
     : `启用${target}后，商城可使用有效凭证发起接入请求。`
 })
 
@@ -75,23 +74,20 @@ async function submit() {
   const action = props.action
   errors.mallId = action.kind === 'register' ? mallIdError(form.mallId) : ''
   errors.name = editingProfile.value ? mallNameError(form.name) : ''
-  errors.callbackUrl = editingProfile.value ? callbackError(form.callbackUrl) : ''
-  if (errors.mallId || errors.name || errors.callbackUrl) return
+  if (errors.mallId || errors.name) return
 
   busy.value = true
   error.value = ''
   try {
     if (action.kind === 'register') {
       await reveal(await opsApi.registerMall({
-        mallId: form.mallId.trim(), name: form.name.trim(), callbackUrl: form.callbackUrl.trim(),
+        mallId: form.mallId.trim(), name: form.name.trim(),
       }), '商城已登记。')
     } else if (action.kind === 'rotate') {
       await reveal(await opsApi.rotateMallCredential(action.mall.mallId), '商城凭证已轮换。')
     } else if (action.kind === 'edit') {
-      await opsApi.updateMallProfile(action.mall.mallId, {
-        name: form.name.trim(), callbackUrl: form.callbackUrl.trim(),
-      })
-      emit('changed', '商城配置已保存。')
+      await opsApi.renameMall(action.mall.mallId, form.name.trim())
+      emit('changed', '商城名称已保存。')
       emit('close')
     } else {
       await opsApi.setMallEnabled(action.mall.mallId, !action.mall.enabled)
@@ -155,15 +151,6 @@ async function submit() {
             :aria-describedby="errors.name ? 'mall-name-error' : undefined" @input="errors.name = ''"
           />
           <p v-if="errors.name" id="mall-name-error" class="form-error" role="alert">{{ errors.name }}</p>
-        </div>
-        <div class="mall-field">
-          <label class="field-label" for="mall-callback">HTTPS 回调地址</label>
-          <input
-            id="mall-callback" v-model="form.callbackUrl" type="url" class="field-input" maxlength="2048"
-            :disabled="busy || uncertain" :aria-invalid="Boolean(errors.callbackUrl)"
-            :aria-describedby="errors.callbackUrl ? 'mall-callback-error' : undefined" @input="errors.callbackUrl = ''"
-          />
-          <p v-if="errors.callbackUrl" id="mall-callback-error" class="form-error" role="alert">{{ errors.callbackUrl }}</p>
         </div>
       </template>
 

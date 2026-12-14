@@ -27,10 +27,12 @@ public class MallAccessUnitTest {
         doAnswer(call -> {
             String digest = call.getArgument(1);
             when(repository.findActiveMallIdByCredentialHash(digest)).thenReturn("mall-a");
+            when(repository.findMallIdByCredentialHash(digest)).thenReturn("mall-a");
             return null;
         }).when(repository).register(any(MallConnectionEntity.class), anyString());
-        String token = service.register("mall-a", "试点商城", "https://mall.example.com/group-buy").token();
+        String token = service.register("mall-a", "试点商城").token();
         assertEquals("mall-a", service.authenticate(token));
+        assertEquals("mall-a", service.authenticateExistingTrade(token));
 
         when(repository.rotateCredential(eq("mall-a"), anyString())).thenAnswer(call -> {
             reset(repository);
@@ -38,12 +40,16 @@ public class MallAccessUnitTest {
             assertNotEquals(token, digest);
             assertTrue(digest.matches("[a-f0-9]{64}"));
             when(repository.findActiveMallIdByCredentialHash(digest)).thenReturn("mall-a");
+            when(repository.findMallIdByCredentialHash(digest)).thenReturn("mall-a");
             return true;
         });
         String replacement = service.rotateCredential("mall-a").token();
         assertNotEquals(token, replacement);
         assertEquals("mall-a", service.authenticate(replacement));
+        assertEquals("mall-a", service.authenticateExistingTrade(replacement));
         assertEquals(ResponseCodeEnum.E0043.getCode(), assertThrows(AppException.class, () -> service.authenticate(token)).getCode());
+        assertEquals(ResponseCodeEnum.E0043.getCode(),
+                assertThrows(AppException.class, () -> service.authenticateExistingTrade(token)).getCode());
     }
 
     @Test
@@ -80,9 +86,9 @@ public class MallAccessUnitTest {
         assertEquals(ResponseCodeEnum.E0043.getCode(),
                 assertThrows(AppException.class, () -> service.authenticate("admin-token")).getCode());
         assertEquals(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(),
-                assertThrows(AppException.class, () -> service.register("mall-a", "试点商城", "http://mall.example.com/hooks")).getCode());
+                assertThrows(AppException.class, () -> service.registerOnboarding("d1ce5d52-8225-4030-b2fd-a8201bc365a5", "mall-a", "试点商城", "http://mall.example.com/hooks")).getCode());
         assertEquals(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(),
-                assertThrows(AppException.class, () -> service.register("mall-a", "试点商城", "https://user@mall.example.com/hooks")).getCode());
+                assertThrows(AppException.class, () -> service.registerOnboarding("d1ce5d52-8225-4030-b2fd-a8201bc365a5", "mall-a", "试点商城", "https://user@mall.example.com/hooks")).getCode());
         verifyNoInteractions(repository);
     }
 }

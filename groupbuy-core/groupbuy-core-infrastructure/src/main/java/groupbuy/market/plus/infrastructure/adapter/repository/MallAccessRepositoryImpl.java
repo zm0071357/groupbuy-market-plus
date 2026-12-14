@@ -62,14 +62,14 @@ public class MallAccessRepositoryImpl implements MallAccessRepository {
 
     /** 更新基本配置，凭证摘要沿用原值。 */
     @Override
-    public boolean update(MallConnectionEntity mall) {
-        return dao.update(toPO(mall)) == 1;
+    public boolean update(String mallId, String name, boolean enabled) {
+        return dao.update(mallId, name, enabled) == 1;
     }
 
-    /** 仅修改商城名称及回调地址。 */
+    /** 仅修改商城名称。 */
     @Override
-    public boolean updateProfile(String mallId, String name, String callbackUrl) {
-        return dao.updateProfile(mallId, name, callbackUrl) == 1;
+    public boolean updateProfile(String mallId, String name) {
+        return dao.updateProfile(mallId, name) == 1;
     }
 
     /** 仅修改商城接入启停状态。 */
@@ -86,6 +86,12 @@ public class MallAccessRepositoryImpl implements MallAccessRepository {
         } catch (DuplicateKeyException exception) {
             throw conflict();
         }
+    }
+
+    /** 验证在途交易所用凭证并返回商城归属。 */
+    @Override
+    public String findMallIdByCredentialHash(String credentialHash) {
+        return dao.findMallIdByCredentialHash(credentialHash);
     }
 
     /** 由启用的接入配置解析商城归属。 */

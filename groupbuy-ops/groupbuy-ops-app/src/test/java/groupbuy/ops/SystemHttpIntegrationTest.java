@@ -90,8 +90,9 @@ class SystemHttpIntegrationTest {
                 .andReturn().getResponse().getContentAsByteArray()).path("data");
         assertThat(user.path("permissionCodes")).isNotEmpty();
         assertThat(StreamSupport.stream(user.path("permissionCodes").spliterator(), false).map(JsonNode::asText).toList())
-                .contains("system:user:list", "onboarding:application:list", "onboarding:application:commission")
-                .doesNotContain("workbench:dashboard", "config:mall", "campaign:list");
+                .contains("system:user:list", "onboarding:application:list", "onboarding:application:commission",
+                        "config:mall", "config:mall:list", "config:mall:update", "config:mall:enable", "config:mall:rotate-credential")
+                .doesNotContain("workbench:dashboard", "campaign:list");
         mvc.perform(get(BASE + "/system/roles").header(HttpHeaders.AUTHORIZATION, session))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(3));
         mvc.perform(get(BASE + "/system/permissions").header(HttpHeaders.AUTHORIZATION, session))
