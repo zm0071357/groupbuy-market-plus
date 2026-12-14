@@ -46,6 +46,9 @@ public class TradeRepositoryImpl implements TradeRepository {
     private ActivityDao activityDao;
 
     @Resource
+    private MallAccessDao mallAccessDao;
+
+    @Resource
     private GroupBuyTeamDao groupBuyTeamDao;
 
     @Resource
@@ -155,6 +158,10 @@ public class TradeRepositoryImpl implements TradeRepository {
         ActivityOwnerVO owner = groupBuyTeamEntity.getOwner();
         boolean scoped = scoped(owner);
         CheckLockResEntity checkLockResEntity = lockOrderAggregate.getCheckLockResEntity();
+        if (scoped && !Integer.valueOf(1).equals(mallAccessDao.lockEnabledMall(owner.getMallId()))) {
+            // 商城状态行的共享锁持有到事务提交，避免停用已经提交后仍落库新单。
+            throw failure(ResponseCodeEnum.E0056);
+        }
         log.info("锁单开始，用户ID：{}", userEntity.getUserId());
 
         // 计算拼团组队的有效期
