@@ -1,12 +1,13 @@
 package groupbuy.market.plus.test.unit.notify;
 
+import com.alibaba.fastjson2.JSON;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.adapter.repository.MallTradeNotificationRepository;
 import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallTradeEventVO;
 import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
 import groupbuy.market.plus.infrastructure.adapter.port.MallTradeNotificationPortImpl;
-import groupbuy.market.plus.infrastructure.dao.MallAccessDao;
+import groupbuy.market.plus.infrastructure.adapter.repository.MallTradeNotificationRepositoryImpl;
 import groupbuy.market.plus.infrastructure.dao.MallNotifyTaskDao;
 import groupbuy.market.plus.infrastructure.dao.po.MallNotifyTask;
 import groupbuy.market.plus.infrastructure.gateway.MallWebhookGateway;
@@ -17,7 +18,6 @@ import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -32,23 +32,23 @@ public class MallTradeNotificationUnitTest {
     private static final String EVENT_ID = "MALL_REFUND:ORDER1";
 
     @Test
-    public void eventTypesAndRefundRequestIdUseStableOwnership() {
+    public void teamResultEventsUseStableIdAndPersistCallbackSeparately() {
         MallTradeNotificationRepository repository = mock(MallTradeNotificationRepository.class);
         MallTradeNotificationService service = service(repository);
-        service.enqueueTeamCompleted(OWNER, 1L, "TEAM1", List.of("order1", "order2"));
-        service.enqueueOrderClose(OWNER, 1L, "TEAM1", "ORDER1", "order1");
-        service.enqueueOrderRefund(OWNER, 1L, "TEAM1", "ORDER1", "order1", new BigDecimal("79.00"));
+        String callback = "https://mall-a.example/callback";
+        List<String> orders = List.of("order1", "order2");
+        service.enqueueTeamCompleted(OWNER, 1L, "TEAM1", orders, callback);
+        service.enqueueTeamTimeout(OWNER, 1L, "TEAM1", orders, callback);
 
         ArgumentCaptor<MallTradeEventVO> events = ArgumentCaptor.forClass(MallTradeEventVO.class);
-        verify(repository, times(3)).enqueue(events.capture());
-        MallTradeEventVO refund = events.getAllValues().get(2);
-        assertEquals(EVENT_ID, refund.eventId());
-        assertEquals(EVENT_ID, refund.refundRequestId());
-        assertEquals("mall-a", refund.mallId());
-        assertEquals("merchant-a", refund.merchantId());
-        assertEquals(new BigDecimal("79.00"), refund.refundAmount());
-        assertEquals(MallTradeEventVO.Type.TEAM_COMPLETED, events.getAllValues().get(0).type());
-        assertEquals(MallTradeEventVO.Type.ORDER_CLOSE_REQUIRED, events.getAllValues().get(1).type());
+        verify(repository, times(2)).enqueue(events.capture(), eq(callback));
+        assertEquals("MALL_TEAM:TEAM1", events.getAllValues().get(0).eventId());
+        MallTradeEventVO timeout = events.getAllValues().get(1);
+        assertEquals("MALL_TEAM:TEAM1", timeout.eventId());
+        assertEquals("mall-a", timeout.mallId());
+        assertEquals("merchant-a", timeout.merchantId());
+        assertEquals(orders, timeout.outTradeNos());
+        assertEquals("TEAM_TIMEOUT", timeout.type().name());
     }
 
     @Test
@@ -72,32 +72,54 @@ public class MallTradeNotificationUnitTest {
     }
 
     @Test
+    public void persistsSnapshotAddressOutsideTheCallbackMessage() {
+        MallNotifyTaskDao dao = mock(MallNotifyTaskDao.class);
+        MallTradeNotificationRepositoryImpl repository = new MallTradeNotificationRepositoryImpl();
+        ReflectionTestUtils.setField(repository, "dao", dao);
+        when(dao.enqueue(any())).thenReturn(1);
+        MallTradeNotificationService service = service(repository);
+
+        service.enqueueTeamTimeout(OWNER, 1L, "TEAM1", List.of("10001"), "https://mall-a.example/team-result");
+
+        ArgumentCaptor<MallNotifyTask> task = ArgumentCaptor.forClass(MallNotifyTask.class);
+        verify(dao).enqueue(task.capture());
+        assertEquals("https://mall-a.example/team-result", task.getValue().getNotifyUrl());
+        assertEquals(Integer.valueOf(9), task.getValue().getTaskType());
+        assertEquals("TEAM_TIMEOUT", JSON.parseObject(task.getValue().getParameterJson()).getString("type"));
+        assertFalse(task.getValue().getParameterJson().contains("https://mall-a.example/team-result"));
+    }
+
+    @Test
     public void routesByPersistedMallAndKeepsLockThroughDeliveryWriteback() {
         RedissonClient redisson = mock(RedissonClient.class);
         RLock lock = mock(RLock.class);
         MallNotifyTaskDao dao = mock(MallNotifyTaskDao.class);
-        MallAccessDao mallDao = mock(MallAccessDao.class);
         MallWebhookGateway gateway = mock(MallWebhookGateway.class);
         MallTradeNotificationPortImpl port = new MallTradeNotificationPortImpl();
         ReflectionTestUtils.setField(port, "redissonClient", redisson);
         ReflectionTestUtils.setField(port, "dao", dao);
-        ReflectionTestUtils.setField(port, "mallAccessDao", mallDao);
         ReflectionTestUtils.setField(port, "gateway", gateway);
         when(redisson.getLock("notify_job_lock_key_" + EVENT_ID)).thenReturn(lock);
         when(lock.tryLock()).thenReturn(true);
         when(lock.isHeldByCurrentThread()).thenReturn(true);
         when(dao.findPending(EVENT_ID)).thenReturn(
-                MallNotifyTask.builder().mallId("mall-b").parameterJson("{}").notifyCount(4).build(), (MallNotifyTask) null);
-        when(mallDao.findRegisteredCallbackUrl("mall-b")).thenReturn("https://mall-b.example/callback");
-        when(gateway.send("mall-b", EVENT_ID, "https://mall-b.example/callback", "{}")).thenReturn(true);
+                MallNotifyTask.builder().mallId("mall-b").notifyUrl("https://mall-b.example/callback")
+                        .parameterJson("{}").notifyCount(1).build(),
+                MallNotifyTask.builder().mallId("mall-b").notifyUrl("https://mall-b.example/callback")
+                        .parameterJson("{}").notifyCount(2).build());
+        when(gateway.send("mall-b", EVENT_ID, "https://mall-b.example/callback", "{}")).thenReturn(false, true);
         when(dao.updateDelivery(EVENT_ID, 1)).thenReturn(1);
 
-        assertTrue(port.deliver(EVENT_ID));
         assertFalse(port.deliver(EVENT_ID));
-        var sequence = inOrder(lock, dao, mallDao, gateway);
+        assertTrue(port.deliver(EVENT_ID));
+        var sequence = inOrder(lock, dao, gateway);
         sequence.verify(lock).tryLock();
         sequence.verify(dao).findPending(EVENT_ID);
-        sequence.verify(mallDao).findRegisteredCallbackUrl("mall-b");
+        sequence.verify(gateway).send("mall-b", EVENT_ID, "https://mall-b.example/callback", "{}");
+        sequence.verify(dao).updateDelivery(EVENT_ID, 2);
+        sequence.verify(lock).unlock();
+        sequence.verify(lock).tryLock();
+        sequence.verify(dao).findPending(EVENT_ID);
         sequence.verify(gateway).send("mall-b", EVENT_ID, "https://mall-b.example/callback", "{}");
         sequence.verify(dao).updateDelivery(EVENT_ID, 1);
         sequence.verify(lock).unlock();

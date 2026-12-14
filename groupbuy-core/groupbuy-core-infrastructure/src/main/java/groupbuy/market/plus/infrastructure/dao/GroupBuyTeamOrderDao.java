@@ -21,6 +21,9 @@ public interface GroupBuyTeamOrderDao {
     /** 查询本商城同一组队内已支付的商城单号，供成团通知使用。 */
     List<GroupBuyTeamOrder> getScopedCompleteTeamOrders(GroupBuyTeamOrder order);
 
+    /** 查询商城团历次超时处理完成的商城订单号。 */
+    List<String> listScopedTimeoutTradeNos(GroupBuyTeamOrder order);
+
     /** 从初始状态结算已锁定的同归属订单。 */
     Integer updateScopedOrderStatusComplete(GroupBuyTeamOrder order);
 

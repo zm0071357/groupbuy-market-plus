@@ -74,10 +74,10 @@
           and status = 0
     </update>
 
-    <!-- 对已经释放过名额的订单记录迟到支付，组队计数继续保持原终态。 -->
+    <!-- 对已经释放过名额的订单只记录迟到支付时间，订单状态与组队计数均保持原值。 -->
     <update id="recordScopedLatePayment">
         update group_buy_team_order
-        set status = 2, out_trade_no_pay_time = #{outTradeNoPayTime}, update_time = now()
+        set out_trade_no_pay_time = #{outTradeNoPayTime}, update_time = now()
         where order_id = #{orderId} and team_id = #{teamId} and <include refid="owner"/>
           and status in (2, 3) and out_trade_no_pay_time is null
     </update>
@@ -158,6 +158,15 @@
         order by id
     </select>
 
+    <!-- 锁定读可见其他事务刚提交的超时订单，避免沿用候选组队扫描时的快照。 -->
+    <select id="listScopedTimeoutTradeNos" resultType="java.lang.String">
+        select out_trade_no
+        from group_buy_team_order
+        where team_id = #{teamId} and <include refid="owner"/> and timeout_refund = 1
+        order by id
+        for update
+    </select>
+
     <select id="getUserTeamIdList" resultType="java.lang.String" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
         select team_id
         from group_buy_team_order
@@ -222,7 +231,10 @@
     <update id="updateOrderStatusRefund">
         update group_buy_team_order
         <choose>
-            <when test="mallId != null">set status = #{targetStatus}, update_time = now()</when>
+            <when test="mallId != null">
+                set status = #{targetStatus}, update_time = now()
+                <if test="timeoutRefund">, timeout_refund = 1</if>
+            </when>
             <otherwise>set status = 2, update_time = now()</otherwise>
         </choose>
         where user_id = #{userId} and order_id = #{orderId} and status = #{status}

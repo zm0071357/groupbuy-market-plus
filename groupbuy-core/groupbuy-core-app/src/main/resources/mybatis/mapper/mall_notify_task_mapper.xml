@@ -12,6 +12,7 @@
         <result column="notify_status" property="notifyStatus"/>
         <result column="notify_count" property="notifyCount"/>
         <result column="parameter_json" property="parameterJson"/>
+        <result column="notify_url" property="notifyUrl"/>
         <result column="refund_result_status" property="refundStatus"/>
         <result column="refund_result_no" property="outRefundNo"/>
         <result column="refund_result_time" property="completedAt"/>
@@ -19,15 +20,15 @@
 
     <insert id="enqueue">
         INSERT INTO notify_task (task_id, mall_event_id, mall_id, merchant_id, activity_id, team_id, mall_out_trade_no,
-                                 task_type, notify_type, notify_count, notify_status, parameter_json, refund_result_status,
+                                 task_type, notify_type, notify_url, notify_count, notify_status, parameter_json, refund_result_status,
                                  create_time, update_time)
         VALUES (#{eventId}, #{eventId}, #{mallId}, #{merchantId}, #{activityId}, #{teamId}, #{outTradeNo,jdbcType=VARCHAR},
-                #{taskType}, 'HTTP', 0, 0, #{parameterJson}, #{refundStatus,jdbcType=VARCHAR}, now(), now())
+                #{taskType}, 'HTTP', #{notifyUrl}, 0, 0, #{parameterJson}, #{refundStatus,jdbcType=VARCHAR}, now(), now())
     </insert>
 
     <!-- 锁定读可见竞争事务刚提交的任务，避免唯一键冲突时用旧快照判断。 -->
     <select id="findForUpdate" resultMap="mallTask">
-        select mall_event_id, parameter_json
+        select mall_event_id, parameter_json, notify_url
         from notify_task
         where mall_event_id = #{eventId}
         for update
@@ -37,15 +38,15 @@
     <select id="listPending" resultType="java.lang.String">
         select mall_event_id
         from notify_task
-        where mall_event_id is not null and notify_status in (0, 2) and task_type in (6, 7, 8)
+        where mall_event_id is not null and notify_status in (0, 2) and task_type in (6, 9)
         order by id
         limit #{limit}
     </select>
 
     <select id="findPending" resultMap="mallTask">
-        select mall_event_id, mall_id, notify_count, parameter_json
+        select mall_event_id, mall_id, notify_count, parameter_json, notify_url
         from notify_task
-        where mall_event_id = #{eventId} and notify_status in (0, 2)
+        where mall_event_id = #{eventId} and notify_status in (0, 2) and task_type in (6, 9)
     </select>
 
     <update id="updateDelivery">
@@ -66,7 +67,7 @@
     <update id="retry">
         update notify_task
         set notify_status = 2, notify_count = 0, update_time = now()
-        where mall_id = #{mallId} and mall_event_id = #{eventId} and notify_status = 3
+        where mall_id = #{mallId} and mall_event_id = #{eventId} and notify_status = 3 and task_type in (6, 9)
     </update>
 
     <!-- 资金退款终态与发送确认独立，重复回传禁止覆盖已保存的终态。 -->

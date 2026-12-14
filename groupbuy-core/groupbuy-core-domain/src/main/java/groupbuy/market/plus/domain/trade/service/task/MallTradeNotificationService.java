@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -35,25 +34,21 @@ public class MallTradeNotificationService {
     private MallTradeNotificationPort port;
 
     /** 在成团事务内登记可履约通知。 */
-    public void enqueueTeamCompleted(ActivityOwnerVO owner, Long activityId, String teamId, List<String> outTradeNos) {
-        repository.enqueue(new MallTradeEventVO("MALL_TEAM:" + teamId, MallTradeEventVO.Type.TEAM_COMPLETED,
-                owner.getMallId(), owner.getMerchantId(), activityId, teamId, null, null,
-                List.copyOf(outTradeNos), null, null));
+    public void enqueueTeamCompleted(ActivityOwnerVO owner, Long activityId, String teamId, List<String> outTradeNos,
+                                     String callbackUrl) {
+        enqueueTeamResult(owner, activityId, teamId, outTradeNos, callbackUrl, MallTradeEventVO.Type.TEAM_COMPLETED);
     }
 
-    /** 在未支付退单事务内登记关单通知。 */
-    public void enqueueOrderClose(ActivityOwnerVO owner, Long activityId, String teamId, String orderId, String outTradeNo) {
-        repository.enqueue(new MallTradeEventVO("MALL_CLOSE:" + orderId, MallTradeEventVO.Type.ORDER_CLOSE_REQUIRED,
-                owner.getMallId(), owner.getMerchantId(), activityId, teamId, orderId, outTradeNo, null, null, null));
+    /** 在超时组队转入失败的事务内登记整团超时通知。 */
+    public void enqueueTeamTimeout(ActivityOwnerVO owner, Long activityId, String teamId, List<String> outTradeNos,
+                                   String callbackUrl) {
+        enqueueTeamResult(owner, activityId, teamId, outTradeNos, callbackUrl, MallTradeEventVO.Type.TEAM_TIMEOUT);
     }
 
-    /** 在已支付退单事务内登记同一订单的唯一退款通知。 */
-    public void enqueueOrderRefund(ActivityOwnerVO owner, Long activityId, String teamId, String orderId,
-                                   String outTradeNo, BigDecimal paidAmount) {
-        String eventId = "MALL_REFUND:" + orderId;
-        repository.enqueue(new MallTradeEventVO(eventId, MallTradeEventVO.Type.ORDER_REFUND_REQUIRED,
-                owner.getMallId(), owner.getMerchantId(), activityId, teamId, orderId, outTradeNo,
-                null, eventId, paidAmount));
+    private void enqueueTeamResult(ActivityOwnerVO owner, Long activityId, String teamId, List<String> outTradeNos,
+                                   String callbackUrl, MallTradeEventVO.Type type) {
+        repository.enqueue(new MallTradeEventVO("MALL_TEAM:" + teamId, type, owner.getMallId(), owner.getMerchantId(),
+                activityId, teamId, null, null, List.copyOf(outTradeNos), null, null), callbackUrl);
     }
 
     /** 分批投递商城通知，每个事件独立处理失败。 */

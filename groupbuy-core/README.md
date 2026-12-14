@@ -114,6 +114,8 @@ sequenceDiagram
 6. [商品活动归属](db/migration/2026-12-04-2-mall-activity-scope.sql)
 7. [交易归属](db/migration/2026-12-04-3-mall-trade-scope.sql)
 8. [商城通知](db/migration/2026-12-04-4-mall-trade-notifications.sql)
+9. [商城直接登记与入驻联调地址分开](db/migration/2026-12-14-1-mall-registration.sql)
+10. [商城团结果通知](db/migration/2026-12-14-2-team-result-notify.sql)
 
 MySQL DDL 分步提交。迁移中断时先核对已创建的表、字段和索引，再补齐剩余语句，必要时从备份恢复。
 
@@ -132,7 +134,7 @@ MySQL DDL 分步提交。迁移中断时先核对已创建的表、字段和索�
 | `invite` | 邀请码 |
 | `group_buy_activity_admin` | 活动草稿、发布与下架状态 |
 | `group_buy_skip_account` / `group_buy_skip_record` | 免拼机会余额与订单账本 |
-| `group_buy_mall` | 接入商城、凭证摘要及回调配置 |
+| `group_buy_mall` | 接入商城、凭证摘要及独立入驻联调地址 |
 
 #### 自选档位配置
 
@@ -203,7 +205,7 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 | POST | `/trade/lock_order` | 锁单 |
 | POST | `/trade/settle_order` | 结算 |
 | POST | `/trade/refund_order` | 退单 |
-| POST | `/trade/refund_result` | 回传退款结果 |
+| POST | `/trade/refund_result` | 历史退款结果回传，新团结果通知无需调用 |
 | GET | `/trade/orders/{outTradeNo}?merchantId=...` | 补查订单、组队及退款状态 |
 | POST | `/trade/team_progress/{teamId}` | 查询组队进度 |
 | POST | `/trade/invite` | 生成邀请码 |
@@ -216,15 +218,15 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 | 方法 | 运营路径 | 用途 |
 |---|---|---|
 | GET | `/admin/group-buy/malls` | 按 `afterMallId`、`limit` 查询商城 |
-| POST | `/admin/group-buy/malls` | 登记商城并签发凭证，传 `mallId`、`name`、`callbackUrl` |
-| PUT | `/admin/group-buy/malls/{mallId}` | 修改 `name`、`enabled`、`callbackUrl` |
-| PUT | `/admin/group-buy/malls/{mallId}/profile` | 仅修改 `name` 和 `callbackUrl` |
+| POST | `/admin/group-buy/malls` | 登记商城并签发凭证，传 `mallId`、`name` |
+| PUT | `/admin/group-buy/malls/{mallId}` | 修改 `name`、`enabled` |
+| PUT | `/admin/group-buy/malls/{mallId}/profile` | 仅修改 `name` |
 | PUT | `/admin/group-buy/malls/{mallId}/enabled` | 仅修改接入状态 `enabled` |
 | POST | `/admin/group-buy/malls/{mallId}/rotate-credential` | 轮换凭证，旧凭证随即失效 |
 | GET | `/admin/group-buy/malls/{mallId}/notify-tasks` | 分页查询通知及退款状态 |
 | POST | `/admin/group-buy/malls/{mallId}/notify-tasks/{eventId}/retry` | 将终态失败通知放回待投递队列 |
 
-签发响应的 `data.token` 仅在创建和轮换时返回，请存入商城服务端的凭证管理系统。商城通过 `Authorization: Bearer <token>` 调用开放接口。凭证无效或商城停用时返回 HTTP 401、业务码 `E0043`。回调地址登记时要求 HTTPS，地址须包含主机，且不得含用户信息、查询参数或片段。商城交易结果通过登记的地址投递。
+签发响应的 `data.token` 仅在创建和轮换时返回，请存入商城服务端的凭证管理系统。商城通过 `Authorization: Bearer <token>` 调用开放接口。凭证无效时返回 HTTP 401、业务码 `E0043`。商城停用后，已锁单订单可继续重放、查询、结算和退单。新增锁单在事务提交前校验启用状态，停用时返回 `E0056`。仅供商铺入驻审核使用的登记地址沿用独立的入驻接口，商城交易通知使用团上绑定的地址。
 
 以下路径以 `/open/v1/group-buy/merchants/{merchantId}` 为前缀。
 
@@ -298,10 +300,10 @@ WHERE table_schema = DATABASE()
 ### 锁单 `/trade/lock_order`
 
 ```json
-{"merchantId":"merchant-a","userId":"user01","goodsId":"sku-01","activityId":100123,"outTradeNo":"mall-order-001"}
+{"merchantId":"merchant-a","userId":"user01","goodsId":"sku-01","activityId":100123,"outTradeNo":"mall-order-001","teamResultCallbackUrl":"https://mall.example.com/webhooks/groupbuy"}
 ```
 
-开团时省略 `teamId` 和 `inviteId`。参团可传其一，同时传入时须指向同一组队。普通单档团开团可省略 `tierId`。商城接入回调地址在运营登记时配置，锁单请求省略 `notifyConfig`。
+开团时省略 `teamId` 和 `inviteId`。参团可传其一，同时传入时须指向同一组队。普通单档团开团可省略 `tierId`。开团必传 `teamResultCallbackUrl`，地址以 HTTPS 开头，包含主机且不得含用户信息、查询参数或片段，最长 2048 字符。平台在首笔锁单中将地址保存到团。后续参团、重放和结算沿用团上地址。锁单同步返回。商城开放请求省略旧链路使用的 `notifyConfig`。
 
 返回 `teamId`、`orderId`、`payPrice` 和 `payDeadline`。`deductionPrice` 为原价与实付价之差，包含团长优惠。商城订单号须为 1 至 64 个 ASCII 字符，以字母或数字开头，后续允许字母、数字、点、下划线和连字符。后续请求需保留原单号的大小写。同一商城内单号和下单意图一致时回放原锁单及当前状态，关键参数不同返回 `E0051`。商城只为仍可支付的订单创建支付。归属外商品、团或邀请码按对应资源的不存在口径处理。
 
@@ -390,15 +392,15 @@ WHERE table_schema = DATABASE()
 }
 ```
 
-商城确认支付渠道结果后再调用结算，金额单位为元，使用原始支付时间检查截止边界，数据库按秒保存支付确认。实付金额与锁单金额不符返回 `E0052`，订单补查返回最近一次金额异常的报告，供商城核对。重复确认已处理的同一笔付款不会重复计数。`isComplete` 为 true 表示该请求促成成团，`teamStatus` 表示团当前状态。订单已关单但后来收到有效付款时，`refundRequired` 为 true，并生成退款请求。
+商城确认支付渠道结果后再调用结算，金额单位为元，使用原始支付时间检查截止边界，数据库按秒保存支付确认。实付金额与锁单金额不符返回 `E0052`，订单补查返回最近一次金额异常的报告，供商城核对。重复确认已处理的同一笔付款不会重复计数。`isComplete` 为 true 表示该请求促成成团，`teamStatus` 表示团当前状态。订单已关单但后来收到有效付款时，`refundRequired` 为 true，商城根据实际支付结果自行处理资金退款。
 
 ### 退单、组队和邀请
 
-- `POST /trade/refund_order` 传 `merchantId`、`userId`、`outTradeNo`。中台按订单状态决定关单或发起退款。
+- `POST /trade/refund_order` 传 `merchantId`、`userId`、`outTradeNo`。中台按订单状态完成拼团侧退单，商城根据同步返回结果处理本地订单及资金退款。
 - `POST /trade/team_progress/{teamId}?merchantId=merchant-a` 返回组队状态、人数和截止时间。
 - `POST /trade/invite` 传 `merchantId`、`userId`、`teamId`。邀请人须是团内成员。
 - `GET /trade/orders/{outTradeNo}?merchantId=merchant-a` 补查订单、组队及退款状态。
-- `POST /trade/refund_result` 回传 `merchantId`、`outTradeNo`、通知中的 `refundRequestId` 和 `status`。`SUCCEEDED` 同时传 `outRefundNo`、带时区的 `completedAt`，`FAILED` 省略这两项。相同结果可以重试。
+- 历史 `POST /trade/refund_result` 接收 `merchantId`、`outTradeNo`、通知中的 `refundRequestId` 和 `status`。`SUCCEEDED` 同时传 `outRefundNo`、带时区的 `completedAt`，`FAILED` 省略这两项。相同结果可以重试。
 
 ### 全局动态参数
 
@@ -422,23 +424,28 @@ WHERE table_schema = DATABASE()
 
 ### 商城交易回调
 
-中台向商城登记的 HTTPS 地址发送事件。商城验证签名及时间窗口，核对事件头与消息体的 `eventId` 一致，再持久化接收结果并幂等处理，返回 HTTP 2xx 和响应体 `success` 表示送达。收到关单通知时，先检查真实支付状态。发现已付款则补报结算，由中台生成需要的退款通知。收到退款通知后使用 `refundRequestId` 幂等发起退款，再回传最终结果。
+中台将成团成功或超时失败的结果发送到商城在开团时提供的 HTTPS 地址。每团生成一条结果事件。商城验证签名及时间窗口，核对事件头与消息体的 `eventId` 一致，按事件 ID 幂等接收，返回 HTTP 2xx 和响应体 `success` 确认送达。
 
 | 事件 `type` | 商城处理 |
 | --- | --- |
-| `TEAM_COMPLETED` | 按 `outTradeNos` 为团内已支付订单履约 |
-| `ORDER_CLOSE_REQUIRED` | 检查并关闭未支付的 `outTradeNo` |
-| `ORDER_REFUND_REQUIRED` | 按 `refundRequestId` 将 `refundAmount` 退回原订单 |
+| `TEAM_COMPLETED` | 按 `outTradeNos` 为团内已结算订单继续履约 |
+| `TEAM_TIMEOUT` | 按 `outTradeNos` 逐笔核对实际支付状态，未支付的关单，已支付的退款 |
+
+示例：
+
+```json
+{"eventId":"MALL_TEAM:TEAM123","type":"TEAM_TIMEOUT","mallId":"mall-a","merchantId":"merchant-a","activityId":100123,"teamId":"TEAM123","outTradeNos":["mall-order-001"]}
+```
 
 签名头为 `X-GroupBuy-Timestamp`（Unix 秒）、`X-GroupBuy-Event-Id` 和 `X-GroupBuy-Signature`。签名使用商城独立密钥对「时间戳、换行、原始 HTTP 请求体」计算 HMAC-SHA256，输出十六进制。密钥由部署侧通过 `GROUPBUY_MALL_WEBHOOK_SIGNING_KEYS` 注入，格式为商城 ID 到 Base64 编码密钥的 JSON 对象，解码后至少 32 字节。内网商城可以由部署侧通过 `GROUPBUY_MALL_WEBHOOK_PINNED_IPS` 登记主机名到固定 IP 的映射。
 
-事件和业务状态同事务入库，投递失败由 Job 重试。收到了退款请求与实际退款完成分别记录。历史回调继续使用原 HTTP 或 MQ 约定。新商城的退单 MQ 路由用于中台内部库存补偿，应限制为内部订阅。
+组队终态和通知任务同事务入库，投递失败时使用任务里的原地址、事件 ID 和内容重试。超时关单及资金退款由商城跟踪，无需回传最终结果。旧交易链路沿用原 HTTP 或 MQ 约定，拼团内部退单 MQ 继续用于库存补偿。
 
 ## 定时任务
 
 | 任务 | 频率 | 说明 |
 |---|---|---|
-| `MallTradeNotifyJob` | 每 10 秒 | 投递商城成团、关单及退款通知 |
+| `MallTradeNotifyJob` | 每 10 秒 | 投递商城整团成功和超时结果 |
 | `TeamSuccessNotifyJob` | 每 10 秒 | 补偿发送拼团完成回调 |
 | `OrderRefundNotifyJob` | 每 10 秒 | 补偿发送退单回调 |
 | `HeaderRefundNotifyJob` | 每 10 秒 | 补偿发送团长退单补偿回调 |

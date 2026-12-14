@@ -10,8 +10,8 @@ import java.util.List;
 /** 商城通知任务的持久化和退款执行结果查询。 */
 public interface MallTradeNotificationRepository {
 
-    /** 将事件写入当前业务事务，同一事件重入时保留已有任务。 */
-    void enqueue(MallTradeEventVO event);
+    /** 在当前业务事务保存事件及其回调地址。同一事件重入时保留已有任务。 */
+    void enqueue(MallTradeEventVO event, String callbackUrl);
 
     /** 返回待发送商城事件的稳定标识。 */
     List<String> listPending(int limit);
