@@ -10,17 +10,21 @@ import groupbuy.market.plus.domain.trade.model.entity.RefundResEntity;
 import groupbuy.market.plus.domain.trade.model.valobj.RefundStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.RefundTypeEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
+import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
 import groupbuy.market.plus.domain.trade.service.refund.factory.DefaultRefundStrategyFactory;
 import groupbuy.market.plus.domain.trade.service.refund.strategy.RefundService;
+import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
 import groupbuy.market.plus.types.design.framework.tree.StrategyHandler;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -34,6 +38,9 @@ public class RefundOrderServiceImpl implements RefundOrderService {
 
     @Resource
     private TradeRepository tradeRepository;
+
+    @Resource
+    private MallTradeNotificationService mallTradeNotificationService;
 
     @Override
     public RefundResEntity refundOrder(PreRefundEntity preRefundEntity) throws Exception {
@@ -102,9 +109,22 @@ public class RefundOrderServiceImpl implements RefundOrderService {
         return resultMap;
     }
 
+    /** 确认组队超时结果，失败终态与商城通知任务在同一事务提交。 */
     @Override
+    @Transactional(timeout = 500)
     public Integer teamTimeoutFail() {
-        return tradeRepository.updateTimeoutTeamFail();
+        int failedTeams = tradeRepository.failExpiredLegacyTeams();
+        for (TimedOutMallTeamVO team : tradeRepository.findMallTeamsReadyToFail()) {
+            Optional<List<String>> outTradeNos = tradeRepository.failTimedOutMallTeam(team.owner(), team.teamId());
+            if (outTradeNos.isEmpty()) {
+                continue;
+            }
+            // 只有实际进入失败终态的商城组队才产生整团通知。
+            mallTradeNotificationService.enqueueTeamTimeout(team.owner(), team.activityId(), team.teamId(),
+                    outTradeNos.get(), team.callbackUrl());
+            failedTeams++;
+        }
+        return failedTeams;
     }
 
     @Override

@@ -29,6 +29,7 @@ import org.redisson.client.codec.StringCodec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
@@ -1056,21 +1057,25 @@ public class TradeRepositoryImpl implements TradeRepository {
     }
 
     @Override
-    @Transactional(timeout = 500)
-    public Integer updateTimeoutTeamFail() {
-        int updated = groupBuyTeamDao.updateTimeoutTeamFail();
-        for (GroupBuyTeam team : groupBuyTeamDao.listScopedTeamsReadyToFail()) {
-            // 只有成功写入失败终态的事务才能登记该团结果。
-            if (groupBuyTeamDao.failScopedTimeoutTeam(team) == 1) {
-                ActivityOwnerVO owner = ActivityOwnerVO.merchant(team.getMallId(), team.getMerchantId());
-                List<String> tradeNos = groupBuyTeamOrderDao.listScopedTimeoutTradeNos(
-                        ownedOrder(owner, null, team.getTeamId()));
-                mallTradeNotificationService.enqueueTeamTimeout(owner, team.getActivityId(), team.getTeamId(), tradeNos,
-                        team.getNotifyUrl());
-                updated++;
-            }
+    public int failExpiredLegacyTeams() {
+        return groupBuyTeamDao.updateTimeoutTeamFail();
+    }
+
+    @Override
+    public List<TimedOutMallTeamVO> findMallTeamsReadyToFail() {
+        return groupBuyTeamDao.listScopedTeamsReadyToFail().stream()
+                .map(team -> new TimedOutMallTeamVO(ActivityOwnerVO.merchant(team.getMallId(), team.getMerchantId()),
+                        team.getActivityId(), team.getTeamId(), team.getNotifyUrl()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<List<String>> failTimedOutMallTeam(ActivityOwnerVO owner, String teamId) {
+        if (groupBuyTeamDao.failScopedTimeoutTeam(ownedTeam(owner, teamId)) != 1) {
+            return Optional.empty();
         }
-        return updated;
+        return Optional.of(groupBuyTeamOrderDao.listScopedTimeoutTradeNos(ownedOrder(owner, null, teamId)));
     }
 
     @Override
