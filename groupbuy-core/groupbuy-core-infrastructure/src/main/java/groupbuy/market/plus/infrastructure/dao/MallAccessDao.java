@@ -27,10 +27,10 @@ public interface MallAccessDao {
     List<MallConnection> list(@Param("afterMallId") String afterMallId, @Param("limit") int limit);
 
     /** 按商城主键更新配置。 */
-    int update(MallConnection mall);
+    int update(@Param("mallId") String mallId, @Param("name") String name, @Param("enabled") boolean enabled);
 
-    /** 按商城主键更新名称和回调地址。 */
-    int updateProfile(@Param("mallId") String mallId, @Param("name") String name, @Param("callbackUrl") String callbackUrl);
+    /** 按商城主键更新名称。 */
+    int updateProfile(@Param("mallId") String mallId, @Param("name") String name);
 
     /** 按商城主键更新接入状态。 */
     int updateEnabled(@Param("mallId") String mallId, @Param("enabled") boolean enabled);
@@ -38,9 +38,15 @@ public interface MallAccessDao {
     /** 按商城主键替换凭证摘要。 */
     int rotateCredential(@Param("mallId") String mallId, @Param("credentialHash") String credentialHash);
 
+    /** 查询并共享锁定商城接入状态，持锁至新增锁单事务结束。 */
+    Integer lockEnabledMall(@Param("mallId") String mallId);
+
+    /** 验证在途交易凭证，商城暂停时仍可核验其归属。 */
+    String findMallIdByCredentialHash(@Param("credentialHash") String credentialHash);
+
     /** 按凭证摘要查找启用的商城。 */
     String findActiveMallIdByCredentialHash(@Param("credentialHash") String credentialHash);
 
-    /** 获取商城登记的回调地址，在途任务的投递与接入启停分开。 */
+    /** 读取入驻联调登记的旧地址，供既有通知任务兼容。 */
     String findRegisteredCallbackUrl(@Param("mallId") String mallId);
 }

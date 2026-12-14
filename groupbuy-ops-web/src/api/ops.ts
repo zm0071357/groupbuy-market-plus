@@ -112,13 +112,9 @@ export interface DashboardCounts {
   pendingSubmissions: number | null
 }
 
-export interface MallProfile {
-  name: string
-  callbackUrl: string
-}
-
-export interface MallConfig extends MallProfile {
+export interface MallConfig {
   mallId: string
+  name: string
   enabled: boolean
 }
 
@@ -404,19 +400,18 @@ export const opsApi = {
     const query = new URLSearchParams({ afterMallId, limit: String(limit) })
     const malls = await request<MallConfig[]>(`/config/malls?${query}`, { signal })
     if (!Array.isArray(malls) || malls.some(mall => !mall || typeof mall.mallId !== 'string'
-      || typeof mall.name !== 'string' || typeof mall.enabled !== 'boolean'
-      || typeof mall.callbackUrl !== 'string')) {
+      || typeof mall.name !== 'string' || typeof mall.enabled !== 'boolean')) {
       throw invalidResponse()
     }
     return malls
   },
 
-  async registerMall(mall: MallProfile & { mallId: string }) {
+  async registerMall(mall: { mallId: string; name: string }) {
     return checkMallCredential(await request<MallCredential>('/config/malls', { method: 'POST', body: mall }), mall.mallId)
   },
 
-  updateMallProfile(mallId: string, profile: MallProfile) {
-    return request<null>(`/config/malls/${encodeURIComponent(mallId)}/profile`, { method: 'PUT', body: profile })
+  renameMall(mallId: string, name: string) {
+    return request<null>(`/config/malls/${encodeURIComponent(mallId)}/profile`, { method: 'PUT', body: { name } })
   },
 
   setMallEnabled(mallId: string, enabled: boolean) {

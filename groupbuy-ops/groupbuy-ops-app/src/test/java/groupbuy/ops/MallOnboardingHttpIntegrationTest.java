@@ -60,6 +60,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import(SystemHttpIntegrationTest.InMemorySessions.class)
 class MallOnboardingHttpIntegrationTest {
     private static final String MERCHANT = "/internal/merchant/v1/onboarding/applications";
+    private static final String MANAGED = "/ops/api/v1/config/malls";
     private static final String OPS = "/ops/api/v1/onboarding/applications";
     private static final String APPLICATION = """
             {"name":"团一团测试商城","callbackUrl":"https://mall.example.test/onboarding",
@@ -69,6 +70,7 @@ class MallOnboardingHttpIntegrationTest {
     private static final String CORE_TOKEN = "core-admin-onboarding-test-only-token";
     private static final ObjectMapper CORE_MAPPER = new ObjectMapper();
     private static final Map<String, JsonNode> REGISTRATIONS = new ConcurrentHashMap<>();
+    private static final List<String> MANAGED_CORE_REQUESTS = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final HttpServer CORE = startCore();
 
     @Autowired private MockMvc mvc;
@@ -327,6 +329,58 @@ class MallOnboardingHttpIntegrationTest {
         assertThat(detail(admin, id).path("status").asText()).isEqualTo("OPENED");
     }
 
+    @Test
+    void onlySuperAdminCanChangeAccessOrCredentialsAndProfilesSendOnlyTheName() throws Exception {
+        String admin = admin();
+        for (String role : List.of("OPERATOR", "DEVELOPER")) {
+            String username = "managed-" + role.toLowerCase(java.util.Locale.ROOT);
+            mvc.perform(post("/ops/api/v1/system/users").header("Authorization", admin)
+                            .contentType(APPLICATION_JSON).content("""
+                            {"username":"%s","displayName":"测试人员","password":"managed-password","roles":["%s"]}
+                            """.formatted(username, role)))
+                    .andExpect(status().isOk());
+            JsonNode login = data(mvc.perform(post("/ops/api/v1/auth/login").contentType(APPLICATION_JSON)
+                            .content("""
+                                    {"username":"%s","password":"managed-password"}
+                                    """.formatted(username)))
+                    .andExpect(status().isOk()));
+            assertThat(login.path("user").path("permissionCodes").toString()).contains("config:mall:list", "config:mall:update")
+                    .doesNotContain("config:mall:enable", "config:mall:rotate-credential");
+            String bearer = "Bearer " + login.path("token").asText();
+            mvc.perform(get(MANAGED).header("Authorization", bearer))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].mallId").value("managed-mall"))
+                    .andExpect(jsonPath("$.data[0].callbackUrl").doesNotExist());
+            mvc.perform(put(MANAGED + "/managed-mall/profile").header("Authorization", bearer)
+                            .contentType(APPLICATION_JSON).content("""
+                                    {"name":"新名称","enabled":false,"callbackUrl":"https://ignored.example.com"}
+                                    """))
+                    .andExpect(status().isOk());
+            mvc.perform(put(MANAGED + "/managed-mall/enabled").header("Authorization", bearer)
+                            .contentType(APPLICATION_JSON).content("{\"enabled\":false}"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(MANAGED + "/managed-mall/rotate-credential").header("Authorization", bearer))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(post(MANAGED).header("Authorization", admin).contentType(APPLICATION_JSON)
+                        .content("{\"mallId\":\"managed-mall\",\"name\":\"新商城\"}"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.token").value("first-test-token"));
+        mvc.perform(put(MANAGED + "/managed-mall/enabled").header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isOk());
+        mvc.perform(post(MANAGED + "/managed-mall/rotate-credential").header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.token").value("replacement-test-token"));
+        assertThat(MANAGED_CORE_REQUESTS).containsExactly(
+                "GET /admin/group-buy/malls ",
+                "PUT /admin/group-buy/malls/managed-mall/profile {\"name\":\"新名称\"}",
+                "GET /admin/group-buy/malls ",
+                "PUT /admin/group-buy/malls/managed-mall/profile {\"name\":\"新名称\"}",
+                "POST /admin/group-buy/malls {\"mallId\":\"managed-mall\",\"name\":\"新商城\"}",
+                "PUT /admin/group-buy/malls/managed-mall/enabled {\"enabled\":false}",
+                "POST /admin/group-buy/malls/managed-mall/rotate-credential ");
+    }
+
     private JsonNode commission(String session, long id) throws Exception {
         JsonNode approved = data(operation(session, id, "approve", version(detail(session, id))).andExpect(status().isOk()));
         return data(operation(session, id, "commission", "{\"version\":"
@@ -345,10 +399,34 @@ class MallOnboardingHttpIntegrationTest {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/admin/group-buy/malls/onboarding/", MallOnboardingHttpIntegrationTest::registerCore);
+            server.createContext("/admin/group-buy/malls", MallOnboardingHttpIntegrationTest::manageCore);
             server.start();
             return server;
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
+        }
+    }
+
+    private static void manageCore(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            if (!("Bearer " + CORE_TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                exchange.sendResponseHeaders(403, -1);
+                return;
+            }
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getPath();
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            MANAGED_CORE_REQUESTS.add(method + " " + path + " " + body);
+            String data = switch (method) {
+                case "GET" -> """
+                        [{"mallId":"managed-mall","name":"已登记商城","enabled":true,"callbackUrl":"https://example.test"}]
+                        """;
+                case "POST" -> """
+                        {"mallId":"managed-mall","token":"%s"}
+                        """.formatted(path.endsWith("rotate-credential") ? "replacement-test-token" : "first-test-token");
+                default -> "null";
+            };
+            respond(exchange, "{\"code\":\"0000\",\"data\":" + data + "}");
         }
     }
 

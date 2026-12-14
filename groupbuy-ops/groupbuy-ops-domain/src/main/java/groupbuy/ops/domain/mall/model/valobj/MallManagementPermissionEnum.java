@@ -1,0 +1,42 @@
+package groupbuy.ops.domain.mall.model.valobj;
+
+import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
+import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.types.OpsErrorCodeEnum;
+import groupbuy.ops.types.OpsException;
+
+/** 沿用已接入商城的权限码并声明管理员专属操作。 */
+public enum MallManagementPermissionEnum {
+    MENU("config:mall", false),
+    LIST("config:mall:list", false),
+    RENAME("config:mall:update", false),
+    REGISTER("config:mall:register", true),
+    ENABLE("config:mall:enable", true),
+    ROTATE("config:mall:rotate-credential", true);
+
+    private final String code;
+    private final boolean superAdminOnly;
+
+    MallManagementPermissionEnum(String code, boolean superAdminOnly) {
+        this.code = code;
+        this.superAdminOnly = superAdminOnly;
+    }
+
+    /** 返回客户端使用的运营权限码。 */
+    public String code() {
+        return code;
+    }
+
+    /** 校验当前操作者的有效权限和必要角色。 */
+    public void require(SessionIdentityVO actor) {
+        actor.requirePermission(code);
+        if (superAdminOnly && !actor.roles().contains(RoleCodeEnum.SUPER_ADMIN)) {
+            throw new OpsException(OpsErrorCodeEnum.FORBIDDEN);
+        }
+    }
+
+    /** 过滤会话响应里可用于展示的权限。 */
+    public boolean shouldPublish(SessionIdentityVO actor) {
+        return !superAdminOnly || actor.roles().contains(RoleCodeEnum.SUPER_ADMIN);
+    }
+}

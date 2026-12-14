@@ -10,6 +10,7 @@ import RolesView from './views/RolesView.vue'
 import PermissionsView from './views/PermissionsView.vue'
 import MenusView from './views/MenusView.vue'
 import ApplicationsView from './views/ApplicationsView.vue'
+import MallConfigView from './views/MallConfigView.vue'
 import ShopApplicationsView from './views/shop-onboarding/ShopApplicationsView.vue'
 import ShopApplicationView from './views/shop-onboarding/ShopApplicationView.vue'
 import MerchantShopsView from './views/merchant/ShopsView.vue'
@@ -22,7 +23,7 @@ import { ALL_NAVIGATION, canAccessNavigation } from './system-navigation'
 
 const workbenchViews = {
   users: UsersView, roles: RolesView, permissions: PermissionsView, menus: MenusView,
-  applications: ApplicationsView, 'shop-applications': ShopApplicationsView,
+  applications: ApplicationsView, 'shop-applications': ShopApplicationsView, malls: MallConfigView,
 }
 
 export function createOpsRouter(pinia: Pinia) {

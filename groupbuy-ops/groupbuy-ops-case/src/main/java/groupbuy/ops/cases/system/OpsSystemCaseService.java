@@ -5,6 +5,7 @@ import groupbuy.ops.cases.IOpsSystemCaseService;
 import groupbuy.ops.domain.identity.adapter.repository.IPlatformLoginRepository;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
+import groupbuy.ops.domain.mall.model.valobj.MallManagementPermissionEnum;
 import groupbuy.ops.domain.mall.model.valobj.MallOnboardingPermissionEnum;
 import groupbuy.ops.domain.shop.model.valobj.ShopOnboardingPermissionEnum;
 import groupbuy.ops.domain.system.model.valobj.AuditEntryVO;
@@ -84,6 +85,14 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
             onboardingPermissions.addAll(Set.of(MallOnboardingPermissionEnum.DIRECTORY.code(),
                     ShopOnboardingPermissionEnum.MENU.code(), ShopOnboardingPermissionEnum.LIST.code(),
                     ShopOnboardingPermissionEnum.REVIEW.code()));
+        }
+        if (granted.contains(MallManagementPermissionEnum.LIST.code())) {
+            onboardingPermissions.add(MallOnboardingPermissionEnum.DIRECTORY.code());
+            for (MallManagementPermissionEnum permission : MallManagementPermissionEnum.values()) {
+                if (permission.shouldPublish(actor)) {
+                    onboardingPermissions.add(permission.code());
+                }
+            }
         }
         List<PermissionGrantVO> visiblePermissions = actor.permissions().stream()
                 .filter(permission -> "system".equals(permission.code()) || permission.code().startsWith("system:")

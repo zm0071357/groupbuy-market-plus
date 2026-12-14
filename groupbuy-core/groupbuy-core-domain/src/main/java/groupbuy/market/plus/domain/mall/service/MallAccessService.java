@@ -3,12 +3,12 @@ package groupbuy.market.plus.domain.mall.service;
 import groupbuy.market.plus.domain.mall.adapter.repository.MallAccessRepository;
 import groupbuy.market.plus.domain.mall.model.entity.MallConnectionEntity;
 import groupbuy.market.plus.domain.mall.model.valobj.IssuedMallCredentialVO;
+import groupbuy.market.plus.types.common.WebhookAddress;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -33,8 +33,9 @@ public class MallAccessService {
     private MallAccessRepository repository;
 
     /** 登记并启用商城，凭证明文只在当前响应返回。 */
-    public IssuedMallCredentialVO register(String mallId, String name, String callbackUrl) {
-        MallConnectionEntity mall = connection(mallId, name, true, callbackUrl);
+    public IssuedMallCredentialVO register(String mallId, String name) {
+        validateProfile(mallId, name);
+        MallConnectionEntity mall = new MallConnectionEntity(mallId, name.strip(), true, null);
         String token = newCredential();
         repository.register(mall, hash(token));
         return new IssuedMallCredentialVO(mallId, token);
@@ -43,10 +44,12 @@ public class MallAccessService {
     /** 按入驻申请登记并启用商城，结果重放时只确认商城归属和启用状态。 */
     public IssuedMallCredentialVO registerOnboarding(String onboardingId, String mallId, String name,
                                                     String callbackUrl) {
-        if (onboardingId == null || !ONBOARDING_ID.matcher(onboardingId).matches()) {
+        if (onboardingId == null || !ONBOARDING_ID.matcher(onboardingId).matches()
+                || !WebhookAddress.isValid(callbackUrl)) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
-        MallConnectionEntity mall = connection(mallId, name, true, callbackUrl);
+        validateProfile(mallId, name);
+        MallConnectionEntity mall = new MallConnectionEntity(mallId, name.strip(), true, callbackUrl);
         MallConnectionEntity existing = repository.findByOnboardingId(onboardingId);
         if (existing != null) {
             return replayOnboarding(existing, mallId);
@@ -78,18 +81,21 @@ public class MallAccessService {
         return repository.list(afterMallId, limit);
     }
 
-    /** 更新已登记商城的基本信息、接入状态与回调地址。 */
-    public void update(String mallId, String name, Boolean enabled, String callbackUrl) {
-        MallConnectionEntity mall = connection(mallId, name, enabled, callbackUrl);
-        if (!repository.update(mall)) {
+    /** 同时更新已登记商城的名称和启用状态。 */
+    public void update(String mallId, String name, Boolean enabled) {
+        validateProfile(mallId, name);
+        if (enabled == null) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        }
+        if (!repository.update(mallId, name.strip(), enabled)) {
             throw failure(ResponseCodeEnum.UPDATE_ZERO);
         }
     }
 
-    /** 仅更新商城名称及回调地址。 */
-    public void updateProfile(String mallId, String name, String callbackUrl) {
-        validateProfile(mallId, name, callbackUrl);
-        if (!repository.updateProfile(mallId, name.strip(), callbackUrl)) {
+    /** 仅更新商城名称。 */
+    public void updateProfile(String mallId, String name) {
+        validateProfile(mallId, name);
+        if (!repository.updateProfile(mallId, name.strip())) {
             throw failure(ResponseCodeEnum.UPDATE_ZERO);
         }
     }
@@ -124,49 +130,38 @@ public class MallAccessService {
         return repository.findByMallId(mallId);
     }
 
-    /** 识别启用且持有有效凭证的商城。 */
+    /** 识别已启用且持有有效凭证的商城。 */
     public String authenticate(String token) {
+        return authenticate(token, false);
+    }
+
+    /** 验证在途交易的商城凭证，接入状态在新增锁单事务中校验。 */
+    public String authenticateExistingTrade(String token) {
+        return authenticate(token, true);
+    }
+
+    private String authenticate(String token, boolean allowDisabled) {
         if (token == null || !TOKEN.matcher(token).matches()) {
             throw failure(ResponseCodeEnum.E0043);
         }
-        String mallId = repository.findActiveMallIdByCredentialHash(hash(token));
+        String digest = hash(token);
+        String mallId = allowDisabled ? repository.findMallIdByCredentialHash(digest)
+                : repository.findActiveMallIdByCredentialHash(digest);
         if (mallId == null) {
             throw failure(ResponseCodeEnum.E0043);
         }
         return mallId;
     }
 
-    private MallConnectionEntity connection(String mallId, String name, Boolean enabled, String callbackUrl) {
-        validateProfile(mallId, name, callbackUrl);
-        if (enabled == null) {
-            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
-        }
-        return new MallConnectionEntity(mallId, name.strip(), enabled, callbackUrl);
-    }
-
-    private void validateProfile(String mallId, String name, String callbackUrl) {
+    private void validateProfile(String mallId, String name) {
         if (!validMallId(mallId) || name == null || name.isBlank() || name.length() > 100
-                || name.codePoints().anyMatch(Character::isISOControl) || !validCallback(callbackUrl)) {
+                || name.codePoints().anyMatch(Character::isISOControl)) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
     }
 
     private boolean validMallId(String mallId) {
         return mallId != null && MALL_ID.matcher(mallId).matches();
-    }
-
-    private boolean validCallback(String callbackUrl) {
-        if (callbackUrl == null || callbackUrl.length() > 2048) {
-            return false;
-        }
-        try {
-            URI uri = URI.create(callbackUrl);
-            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null
-                    && uri.getPort() != 0 && uri.getPort() <= 65535 && uri.getRawUserInfo() == null
-                    && uri.getRawQuery() == null && uri.getRawFragment() == null;
-        } catch (IllegalArgumentException exception) {
-            return false;
-        }
     }
 
     private String newCredential() {
