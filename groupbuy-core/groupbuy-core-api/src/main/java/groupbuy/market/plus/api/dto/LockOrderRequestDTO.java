@@ -13,6 +13,9 @@ public class LockOrderRequestDTO {
     /** 订单或组队所属的商城内商家标识。 */
     private String merchantId;
 
+    /** 商城开团时必填的 HTTPS 团结果回调地址。 */
+    private String teamResultCallbackUrl;
+
 
     /**
      * 用户ID

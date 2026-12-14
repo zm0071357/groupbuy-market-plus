@@ -48,7 +48,7 @@
 
     <select id="getScopedTeamForUpdate" resultMap="dataMap">
         select team_id, mall_id, merchant_id, activity_id, status, target_count, lock_count, complete_count,
-               start_time, end_time, notify_type, header_refund_notify_url, skip_group
+               start_time, end_time, notify_type, notify_url, header_refund_notify_url, skip_group
         from group_buy_team
         where <include refid="scopedTeamKey"/>
         for update
@@ -207,11 +207,33 @@
         update group_buy_team t
         set t.status = 2, t.update_time = now()
         where t.status = 0 and now() > t.end_time
-          and not exists (
-              select 1 from group_buy_team_order o
-              where o.team_id = t.team_id and o.status in (0, 1)
-                and o.mall_id = t.mall_id and o.merchant_id = t.merchant_id
-          )
+          and t.mall_id = '' and t.merchant_id = ''
+          and <include refid="timeoutTeamHasNoActiveOrders"/>
+    </update>
+
+    <sql id="timeoutTeamHasNoActiveOrders">
+        not exists (
+            select 1 from group_buy_team_order o
+            where o.team_id = t.team_id and o.status in (0, 1)
+              and o.mall_id = t.mall_id and o.merchant_id = t.merchant_id
+        )
+    </sql>
+
+    <select id="listScopedTeamsReadyToFail" resultMap="dataMap">
+        select t.team_id, t.activity_id, t.mall_id, t.merchant_id, t.notify_url
+        from group_buy_team t
+        where t.status = 0 and now() > t.end_time and t.mall_id != '' and t.merchant_id != ''
+          and <include refid="timeoutTeamHasNoActiveOrders"/>
+        order by t.end_time, t.id
+        limit 100
+    </select>
+
+    <!-- 以实际更新的组队为准，防止候选扫描后并发结算已成团。 -->
+    <update id="failScopedTimeoutTeam">
+        update group_buy_team t
+        set t.status = 2, t.update_time = now()
+        where t.team_id = #{teamId} and t.mall_id = #{mallId} and t.merchant_id = #{merchantId}
+          and t.status = 0 and now() > t.end_time and <include refid="timeoutTeamHasNoActiveOrders"/>
     </update>
 
     <select id="getTimeoutTeamIdList" resultType="java.lang.String">

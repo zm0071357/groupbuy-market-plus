@@ -150,6 +150,7 @@ CREATE TABLE group_buy_team_order (
     pay_price DECIMAL(12,2) NOT NULL COMMENT '锁定的实付价，单位为元',
     is_header TINYINT NOT NULL DEFAULT 0 COMMENT '0 团员，1 团长',
     status TINYINT NOT NULL DEFAULT 0 COMMENT '0 创建，1 支付完成，2 退单，3 超时关闭',
+    timeout_refund TINYINT NOT NULL DEFAULT 0 COMMENT '1 表示开放商城订单由组队超时处理',
     out_trade_no VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '外部交易单号，区分大小写',
     out_trade_no_pay_time DATETIME NULL COMMENT '支付确认时间，精确到秒',
     out_refund_no VARCHAR(64) NULL COMMENT '商城退款单号，退款结果未回写时为空',

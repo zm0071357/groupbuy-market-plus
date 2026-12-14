@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.annotation.Resource;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 
 /** 把商城通知和退款结果映射到独立的通知任务记录。 */
 @Repository
@@ -26,12 +27,15 @@ public class MallTradeNotificationRepositoryImpl implements MallTradeNotificatio
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void enqueue(MallTradeEventVO event) {
+    public void enqueue(MallTradeEventVO event, String callbackUrl) {
+        if (callbackUrl == null || callbackUrl.isBlank()) {
+            throw new IllegalStateException("组队未绑定结果回调地址");
+        }
         String payload = JSON.toJSONString(event);
         MallNotifyTask task = MallNotifyTask.builder().eventId(event.eventId()).mallId(event.mallId())
                 .merchantId(event.merchantId()).activityId(event.activityId()).teamId(event.teamId())
                 .outTradeNo(event.outTradeNo()).taskType(event.type().code()).parameterJson(payload)
-                .refundStatus(event.type() == MallTradeEventVO.Type.ORDER_REFUND_REQUIRED ? "PENDING" : null)
+                .notifyUrl(callbackUrl)
                 .build();
         try {
             if (dao.enqueue(task) != 1) {
@@ -39,7 +43,8 @@ public class MallTradeNotificationRepositoryImpl implements MallTradeNotificatio
             }
         } catch (DuplicateKeyException conflict) {
             MallNotifyTask existing = dao.findForUpdate(event.eventId());
-            if (existing == null || !payload.equals(existing.getParameterJson())) {
+            if (existing == null || !payload.equals(existing.getParameterJson())
+                    || !Objects.equals(callbackUrl, existing.getNotifyUrl())) {
                 throw conflict;
             }
         }

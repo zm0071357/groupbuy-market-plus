@@ -70,7 +70,7 @@ public class MallWebhookGateway {
                 .build();
     }
 
-    /** 发送时取当前登记地址，只有 HTTP 2xx 且应答内容为 success 才确认送达。 */
+    /** 按任务指定的地址发送，只有 HTTP 2xx 且应答内容为 success 才确认送达。 */
     public boolean send(String mallId, String eventId, String callbackUrl, String payload) {
         byte[] key = signingKeys.get(mallId);
         HttpUrl url = callbackUrl == null ? null : HttpUrl.parse(callbackUrl);

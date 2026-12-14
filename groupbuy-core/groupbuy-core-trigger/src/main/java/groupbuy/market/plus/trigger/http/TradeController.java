@@ -19,6 +19,7 @@ import groupbuy.market.plus.domain.trade.service.invite.InviteService;
 import groupbuy.market.plus.domain.trade.service.lock.LockOrderService;
 import groupbuy.market.plus.domain.trade.service.refund.RefundOrderService;
 import groupbuy.market.plus.domain.trade.service.settle.SettleOrderService;
+import groupbuy.market.plus.types.common.WebhookAddress;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import lombok.extern.slf4j.Slf4j;
@@ -87,6 +88,12 @@ public class TradeController implements TradeService {
                 return lockResponse(lockOrderEntity);
             }
 
+            boolean openingMallTeam = owner != null && StringUtils.isBlank(lockOrderRequestDTO.getTeamId())
+                    && StringUtils.isBlank(lockOrderRequestDTO.getInviteId());
+            if (openingMallTeam && !WebhookAddress.isValid(lockOrderRequestDTO.getTeamResultCallbackUrl())) {
+                throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+            }
+
             // 拼团目标量是否完成
             if (!Boolean.TRUE.equals(lockOrderRequestDTO.getSkipGroup()) && !StringUtils.isBlank(lockOrderRequestDTO.getTeamId())) {
                 log.info("查询当前组队拼团进度，组队ID：{}", lockOrderRequestDTO.getTeamId());
@@ -153,7 +160,8 @@ public class TradeController implements TradeService {
                             .endTime(trialBalanceEntity.getActivityVO().getEndTime())
                             .validTime(trialBalanceEntity.getActivityVO().getValidTime())
                             .targetCount(trialBalanceEntity.getActivityVO().getTarget())
-                            .notifyConfigVO(lockNotifyConfig(owner, lockOrderRequestDTO.getNotifyConfig()))
+                            .notifyConfigVO(lockNotifyConfig(owner, lockOrderRequestDTO.getNotifyConfig(),
+                                    openingMallTeam ? lockOrderRequestDTO.getTeamResultCallbackUrl() : null))
                             .build(),
                     OrderDetailEntity.builder()
                             .owner(owner)
@@ -526,9 +534,10 @@ public class TradeController implements TradeService {
                 scopedTier(request));
     }
 
-    private NotifyConfigVO lockNotifyConfig(ActivityOwnerVO owner, LockOrderRequestDTO.NotifyConfig config) {
+    private NotifyConfigVO lockNotifyConfig(ActivityOwnerVO owner, LockOrderRequestDTO.NotifyConfig config,
+                                                  String teamResultCallbackUrl) {
         if (owner != null) {
-            return NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.HTTP).build();
+            return NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.HTTP).notifyUrl(teamResultCallbackUrl).build();
         }
         return NotifyConfigVO.builder()
                 .notifyTypeEnum(NotifyTypeEnum.getByNotifyCode(config.getNotifyType()))

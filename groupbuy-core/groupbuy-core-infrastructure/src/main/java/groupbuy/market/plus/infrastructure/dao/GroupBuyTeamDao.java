@@ -129,4 +129,10 @@ public interface GroupBuyTeamDao {
      * @return 更新行数
      */
     Integer updateTimeoutTeamFail();
+
+    /** 分批查询已到期且没有有效订单的商城组队。 */
+    List<GroupBuyTeam> listScopedTeamsReadyToFail();
+
+    /** 将符合超时失败条件的指定商城组队置为失败，返回受影响行数。 */
+    int failScopedTimeoutTeam(GroupBuyTeam team);
 }

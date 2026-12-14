@@ -82,6 +82,20 @@ public class RefundMapperSqlUnitTest {
         Assert.assertTrue(sql(prefix + "updateTeamByTeamInCompletePaidRefund", param).contains(where));
     }
 
+    @Test
+    public void scopedTimeoutUsesDurableReasonAndCurrentReadWithinTeam() {
+        GroupBuyTeamOrder order = GroupBuyTeamOrder.builder().mallId("mall-a").merchantId("merchant-a")
+                .teamId("TEAM12345678").status(1).targetStatus(2).build();
+        String prefix = "groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao.";
+        Assert.assertFalse(sql(prefix + "updateOrderStatusRefund", order).contains("timeout_refund = 1"));
+
+        order.setTimeoutRefund(true);
+        Assert.assertTrue(sql(prefix + "updateOrderStatusRefund", order).contains("timeout_refund = 1"));
+        String roster = sql(prefix + "listScopedTimeoutTradeNos", order);
+        Assert.assertTrue(roster, roster.contains("team_id = ? and mall_id = ? and merchant_id = ? and timeout_refund = 1"));
+        Assert.assertTrue(roster, roster.contains("order by id for update"));
+    }
+
     private void parse(String resource) throws Exception {
         try (InputStream inputStream = getClass().getClassLoader().getResourceAsStream(resource)) {
             Assert.assertNotNull("找不到映射文件：" + resource, inputStream);

@@ -15,6 +15,7 @@ import groupbuy.market.plus.infrastructure.dao.po.*;
 import groupbuy.market.plus.infrastructure.dcc.DCCServiceImpl;
 import groupbuy.market.plus.types.common.Constants;
 import groupbuy.market.plus.types.common.GroupBuyConstants;
+import groupbuy.market.plus.types.common.WebhookAddress;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
@@ -176,6 +177,11 @@ public class TradeRepositoryImpl implements TradeRepository {
 
         // 团长 - 新建一个团，锁单量为1
         if (checkLockResEntity.getIsHeader() && StringUtils.isBlank(teamId)) {
+            if (scoped && (groupBuyTeamEntity.getNotifyConfigVO() == null
+                    || groupBuyTeamEntity.getNotifyConfigVO().getNotifyTypeEnum() != NotifyTypeEnum.HTTP
+                    || !WebhookAddress.isValid(groupBuyTeamEntity.getNotifyConfigVO().getNotifyUrl()))) {
+                throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+            }
             if (groupBuyTeamEntity.getOpeningEnabled() != null) {
                 Activity activity = scoped
                         ? activityDao.getScopedManagedOpeningForUpdate(groupBuyTeamEntity.getActivityId(), owner)
@@ -599,14 +605,15 @@ public class TradeRepositoryImpl implements TradeRepository {
         }
         List<String> tradeNos = groupBuyTeamOrderDao.getScopedCompleteTeamOrders(orderKey).stream()
                 .map(GroupBuyTeamOrder::getOutTradeNo).toList();
-        mallTradeNotificationService.enqueueTeamCompleted(owner, team.getActivityId(), team.getTeamId(), tradeNos);
+        mallTradeNotificationService.enqueueTeamCompleted(owner, team.getActivityId(), team.getTeamId(), tradeNos,
+                team.getNotifyUrl());
         // 商城任务已写入独立投递队列，领域用返回值判断本笔结算促成成团。
         return NotifyTaskEntity.builder().teamId(team.getTeamId()).build();
     }
 
     @Override
     @Transactional(timeout = 500)
-    public boolean refundLatePayment(LockOrderEntity order, Date payTime, BigDecimal paidAmount) {
+    public boolean recordLatePayment(LockOrderEntity order, Date payTime, BigDecimal paidAmount) {
         ActivityOwnerVO owner = order.getOwner();
         if (!scoped(owner)) {
             return false;
@@ -627,12 +634,7 @@ public class TradeRepositoryImpl implements TradeRepository {
             return Objects.equals(current.getOutTradeNoPayTime(), storedPaymentTime);
         }
         key.setOutTradeNoPayTime(storedPaymentTime);
-        if (groupBuyTeamOrderDao.recordScopedLatePayment(key) != 1) {
-            throw failure(ResponseCodeEnum.UPDATE_ZERO);
-        }
-        mallTradeNotificationService.enqueueOrderRefund(owner, team.getActivityId(), team.getTeamId(),
-                current.getOrderId(), current.getOutTradeNo(), current.getPayPrice());
-        return true;
+        return groupBuyTeamOrderDao.recordScopedLatePayment(key) == 1;
     }
 
     @Override
@@ -808,7 +810,7 @@ public class TradeRepositoryImpl implements TradeRepository {
             return groupBuyTeamDao.getTeamByIdForUpdate(order.getTeamId());
         }
         GroupBuyTeam team = groupBuyTeamDao.getScopedTeamForUpdate(ownedTeam(owner, order.getTeamId()));
-        if (team == null) {
+        if (team == null || (order.isTimeoutRefund() && !TeamStatusEnum.PROGRESS.getStatus().equals(team.getStatus()))) {
             throw failure(ResponseCodeEnum.UPDATE_ZERO);
         }
         return team;
@@ -822,6 +824,7 @@ public class TradeRepositoryImpl implements TradeRepository {
         key.setOrderId(refund.getOrderId());
         key.setStatus(expected.getCode());
         key.setTargetStatus(target.getCode());
+        key.setTimeoutRefund(refund.isTimeoutRefund());
         GroupBuyTeamOrder scopedOrder = scoped ? groupBuyTeamOrderDao.getScopedOrderForUpdate(key) : null;
         if (scoped && scopedOrder == null) {
             throw failure(ResponseCodeEnum.UPDATE_ZERO);
@@ -830,19 +833,6 @@ public class TradeRepositoryImpl implements TradeRepository {
             throw failure(ResponseCodeEnum.UPDATE_ZERO);
         }
         return scopedOrder;
-    }
-
-    private void enqueueMallRefund(RefundOrderEntity refund, GroupBuyTeamOrder scopedOrder, boolean paid) {
-        if (scopedOrder == null) {
-            return;
-        }
-        if (paid) {
-            mallTradeNotificationService.enqueueOrderRefund(refund.getOwner(), scopedOrder.getActivityId(),
-                    scopedOrder.getTeamId(), scopedOrder.getOrderId(), scopedOrder.getOutTradeNo(), scopedOrder.getPayPrice());
-        } else {
-            mallTradeNotificationService.enqueueOrderClose(refund.getOwner(), scopedOrder.getActivityId(),
-                    scopedOrder.getTeamId(), scopedOrder.getOrderId(), scopedOrder.getOutTradeNo());
-        }
     }
 
     private String refundTaskPayload(RefundOrderEntity order, NotifyTaskTypeEnum taskType) {
@@ -885,7 +875,6 @@ public class TradeRepositoryImpl implements TradeRepository {
             skipGroupLedger.release(refundOrderEntity.getOrderId());
         }
         NotifyTaskEntity headerTask = transferHeader(refundOrderEntity, lockedTeam);
-        enqueueMallRefund(refundOrderEntity, scopedOrder, false);
 
         // 回调任务
         String taskId = refundOrderEntity.getTeamId() + Constants.UNDERSCORE +
@@ -938,7 +927,6 @@ public class TradeRepositoryImpl implements TradeRepository {
         }
 
         NotifyTaskEntity headerTask = transferHeader(refundOrderEntity, lockedTeam);
-        enqueueMallRefund(refundOrderEntity, scopedOrder, true);
 
         // 回调任务
         String taskId = refundOrderEntity.getTeamId() + Constants.UNDERSCORE +
@@ -993,7 +981,6 @@ public class TradeRepositoryImpl implements TradeRepository {
         if (scopedOrder == null) {
             skipGroupLedger.revokeEarning(refundOrderEntity.getOrderId());
         }
-        enqueueMallRefund(refundOrderEntity, scopedOrder, true);
 
         // 回调任务
         String taskId = refundOrderEntity.getTeamId() + Constants.UNDERSCORE +
@@ -1069,8 +1056,21 @@ public class TradeRepositoryImpl implements TradeRepository {
     }
 
     @Override
+    @Transactional(timeout = 500)
     public Integer updateTimeoutTeamFail() {
-        return groupBuyTeamDao.updateTimeoutTeamFail();
+        int updated = groupBuyTeamDao.updateTimeoutTeamFail();
+        for (GroupBuyTeam team : groupBuyTeamDao.listScopedTeamsReadyToFail()) {
+            // 只有成功写入失败终态的事务才能登记该团结果。
+            if (groupBuyTeamDao.failScopedTimeoutTeam(team) == 1) {
+                ActivityOwnerVO owner = ActivityOwnerVO.merchant(team.getMallId(), team.getMerchantId());
+                List<String> tradeNos = groupBuyTeamOrderDao.listScopedTimeoutTradeNos(
+                        ownedOrder(owner, null, team.getTeamId()));
+                mallTradeNotificationService.enqueueTeamTimeout(owner, team.getActivityId(), team.getTeamId(), tradeNos,
+                        team.getNotifyUrl());
+                updated++;
+            }
+        }
+        return updated;
     }
 
     @Override

@@ -36,14 +36,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** 锁定组队和商城订单后，提交成团或迟到付款退款通知。 */
+/** 商城订单结算、退单与组队结果通知的事务行为。 */
 public class MallTradeRepositoryUnitTest {
     private static final ActivityOwnerVO OWNER = ActivityOwnerVO.merchant("mall-a", "seller-a");
     private static final String TEAM = "TEAM00000001";
     private static final String ORDER = "ORDER000000000001";
     private static final String OUT_TRADE_NO = "10001";
+    private static final String CALLBACK_URL = "https://mall-a.example/callback";
     private static final Date CREATED_AT = new Date(1000);
     private static final Date PAID_AT = new Date(2000);
     private static final Date DEADLINE = new Date(3000);
@@ -62,7 +64,7 @@ public class MallTradeRepositoryUnitTest {
         ReflectionTestUtils.setField(repository, "notifyTaskDao", internalNotifications);
         ReflectionTestUtils.setField(repository, "mallTradeNotificationService", notifications);
         when(teams.getScopedTeamForUpdate(any())).thenReturn(GroupBuyTeam.builder()
-                .teamId(TEAM).activityId(1L).status(0).endTime(DEADLINE).build());
+                .teamId(TEAM).activityId(1L).status(0).endTime(DEADLINE).notifyUrl(CALLBACK_URL).build());
     }
 
     @Test
@@ -95,7 +97,7 @@ public class MallTradeRepositoryUnitTest {
                 ORDER.equals(order.getOrderId()) && TEAM.equals(order.getTeamId()) && "mall-a".equals(order.getMallId())));
         sequence.verify(orders).updateScopedOrderStatusComplete(any());
         sequence.verify(teams).incrementScopedCompleteCount(any());
-        sequence.verify(notifications).enqueueTeamCompleted(OWNER, 1L, TEAM, List.of(OUT_TRADE_NO));
+        sequence.verify(notifications).enqueueTeamCompleted(OWNER, 1L, TEAM, List.of(OUT_TRADE_NO), CALLBACK_URL);
         verify(orders, times(1)).updateScopedOrderStatusComplete(any());
     }
 
@@ -133,17 +135,17 @@ public class MallTradeRepositoryUnitTest {
     }
 
     @Test
-    public void latePaymentRecordsRefundOnceWithoutReopeningTeam() {
+    public void latePaymentRecordsPaymentOnceWithoutReopeningTeam() {
         when(orders.getScopedOrderForUpdate(any()))
-                .thenReturn(persisted(OrderStatusEnum.CLOSE, null), persisted(OrderStatusEnum.REFUND, PAID_AT));
+                .thenReturn(persisted(OrderStatusEnum.CLOSE, null), persisted(OrderStatusEnum.CLOSE, PAID_AT));
         when(orders.recordScopedLatePayment(any())).thenReturn(1);
 
         Date paidAtWithMilliseconds = new Date(PAID_AT.getTime() + 123);
-        assertTrue(repository.refundLatePayment(snapshot(), paidAtWithMilliseconds, LOCKED_AMOUNT));
-        assertTrue(repository.refundLatePayment(snapshot(), paidAtWithMilliseconds, LOCKED_AMOUNT));
+        assertTrue(repository.recordLatePayment(snapshot(), paidAtWithMilliseconds, LOCKED_AMOUNT));
+        assertTrue(repository.recordLatePayment(snapshot(), paidAtWithMilliseconds, LOCKED_AMOUNT));
 
         verify(orders, times(1)).recordScopedLatePayment(argThat(order -> PAID_AT.equals(order.getOutTradeNoPayTime())));
-        verify(notifications, times(1)).enqueueOrderRefund(OWNER, 1L, TEAM, ORDER, OUT_TRADE_NO, LOCKED_AMOUNT);
+        verifyNoInteractions(notifications);
         verify(teams, never()).incrementScopedCompleteCount(any());
     }
 
@@ -162,9 +164,38 @@ public class MallTradeRepositoryUnitTest {
 
         verify(orders).updateOrderStatusRefund(argThat(order -> OrderStatusEnum.CREATE.getCode().equals(order.getStatus())
                 && OrderStatusEnum.CLOSE.getCode().equals(order.getTargetStatus()) && "mall-a".equals(order.getMallId())
-                && "seller-a".equals(order.getMerchantId())));
-        verify(notifications).enqueueOrderClose(OWNER, 1L, TEAM, ORDER, OUT_TRADE_NO);
+                && "seller-a".equals(order.getMerchantId()) && Boolean.TRUE.equals(order.getTimeoutRefund())));
+        verifyNoInteractions(notifications);
         verify(internalNotifications).insert(argThat(task -> task.getParameterJson().contains("\"mallId\":\"mall-a\"")));
+    }
+
+    @Test
+    public void timeoutNotifiesOnlyWhenTeamTransitionsAndReadsAllTimeoutOrders() {
+        GroupBuyTeam team = GroupBuyTeam.builder().mallId(OWNER.getMallId()).merchantId(OWNER.getMerchantId())
+                .activityId(1L).teamId(TEAM).notifyUrl(CALLBACK_URL).build();
+        when(teams.listScopedTeamsReadyToFail()).thenReturn(List.of(team));
+        when(teams.updateTimeoutTeamFail()).thenReturn(0);
+        when(teams.failScopedTimeoutTeam(team)).thenReturn(1, 0);
+        when(orders.listScopedTimeoutTradeNos(any())).thenReturn(List.of("10001", "10002"));
+
+        assertEquals(Integer.valueOf(1), repository.updateTimeoutTeamFail());
+        assertEquals(Integer.valueOf(0), repository.updateTimeoutTeamFail());
+
+        verify(notifications).enqueueTeamTimeout(OWNER, 1L, TEAM, List.of("10001", "10002"), CALLBACK_URL);
+        verify(orders).listScopedTimeoutTradeNos(argThat(order -> TEAM.equals(order.getTeamId())
+                && OWNER.getMallId().equals(order.getMallId()) && OWNER.getMerchantId().equals(order.getMerchantId())));
+    }
+
+    @Test
+    public void timeoutRefundRejectsTeamAlreadyCompletedBySettlement() {
+        when(teams.getScopedTeamForUpdate(any())).thenReturn(GroupBuyTeam.builder().status(1).build());
+        RefundOrderEntity refund = RefundOrderEntity.builder().owner(OWNER).teamId(TEAM).orderId(ORDER)
+                .userId("user-1").activityId(1L).outTradeNo(OUT_TRADE_NO).timeoutRefund(true).build();
+
+        assertThrows(AppException.class, () -> repository.teamCompletePaidRefund(RefundOrderAggregate.builder()
+                .refundOrderEntity(refund).teamProgressVO(TeamProgressVO.builder().completeCount(-1).build()).build()));
+
+        verifyNoInteractions(orders, notifications, internalNotifications);
     }
 
     private SettleOrderAggregate confirmation(BigDecimal amount) {

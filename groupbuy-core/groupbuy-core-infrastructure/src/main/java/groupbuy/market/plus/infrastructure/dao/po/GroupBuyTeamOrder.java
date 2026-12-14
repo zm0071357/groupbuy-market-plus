@@ -34,6 +34,8 @@ public class GroupBuyTeamOrder {
     private Long requestedTierId;
     /** 退单条件更新的目标订单状态。 */
     private Integer targetStatus;
+    /** 订单是否由组队超时终结，用于重建完整的超时通知名单。 */
+    private Boolean timeoutRefund;
     /** 最近一次金额不符的支付上报，金额单位为元。 */
     private BigDecimal reportedPaidAmount;
     private Date reportedPaidAt;

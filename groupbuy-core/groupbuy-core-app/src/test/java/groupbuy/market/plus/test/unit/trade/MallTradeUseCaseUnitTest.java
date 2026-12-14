@@ -1,14 +1,25 @@
 package groupbuy.market.plus.test.unit.trade;
 
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.activity.service.IndexGroupBuyMarketService;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
+import groupbuy.market.plus.domain.trade.model.aggregate.LockOrderAggregate;
+import groupbuy.market.plus.domain.trade.model.entity.CheckLockResEntity;
 import groupbuy.market.plus.domain.trade.model.entity.GroupBuyTeamEntity;
 import groupbuy.market.plus.domain.trade.model.entity.LockOrderEntity;
+import groupbuy.market.plus.domain.trade.model.entity.OrderDetailEntity;
 import groupbuy.market.plus.domain.trade.model.entity.OrderPaySuccessEntity;
+import groupbuy.market.plus.domain.trade.model.entity.UserEntity;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamStatusEnum;
 import groupbuy.market.plus.domain.trade.service.MallTradeQueryService;
 import groupbuy.market.plus.domain.trade.service.settle.SettleOrderServiceImpl;
+import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImpl;
+import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
+import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
+import groupbuy.market.plus.infrastructure.dao.MallAccessDao;
 import groupbuy.market.plus.types.exception.AppException;
 import groupbuy.market.plus.trigger.http.MallAccessAuthConfig;
 import groupbuy.market.plus.trigger.http.TradeController;
@@ -78,23 +89,103 @@ public class MallTradeUseCaseUnitTest {
     }
 
     @Test
-    public void closedOrderQueuesRefundOnceAndNeverCountsPaymentTowardTeam() throws Exception {
+    public void newOpeningRequiresTeamResultCallbackBeforeTrial() throws Exception {
+        TradeController controller = new TradeController();
+        ReflectionTestUtils.setField(controller, "mallTradeQueryService", queryService);
+        MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/lock_order")
+                        .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                        .contentType("application/json").content("""
+                                {"merchantId":"merchant-a","userId":"user","goodsId":"goods",
+                                 "activityId":10,"outTradeNo":"new-out-no"}
+                                """))
+                .andExpect(jsonPath("$.code").value("0002"));
+    }
+
+    @Test
+    public void disabledLockReplayConflictUsesBusinessResponse() throws Exception {
+        TradeController controller = new TradeController();
+        IndexGroupBuyMarketService trial = mock(IndexGroupBuyMarketService.class);
+        ReflectionTestUtils.setField(controller, "mallTradeQueryService", queryService);
+        ReflectionTestUtils.setField(controller, "indexGroupBuyMarketService", trial);
+        when(repository.mallOrderExists("mall-a", "new-out-no")).thenReturn(false, true);
+        when(trial.indexMarketTrial(any())).thenThrow(new AppException("E0056", "商城已停用"));
+        MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/lock_order")
+                        .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                        .contentType("application/json").content("""
+                                {"merchantId":"merchant-a","userId":"user","goodsId":"goods",
+                                 "activityId":10,"outTradeNo":"new-out-no",
+                                 "teamResultCallbackUrl":"https://mall.example.com/webhooks/groupbuy"}
+                                """))
+                .andExpect(jsonPath("$.code").value("E0051"));
+    }
+
+    @Test
+    public void disabledMallCannotPersistNewOpeningOrJoin() {
+        TradeRepositoryImpl writes = new TradeRepositoryImpl();
+        MallAccessDao mallDao = mock(MallAccessDao.class);
+        GroupBuyTeamDao teams = mock(GroupBuyTeamDao.class);
+        GroupBuyTeamOrderDao orders = mock(GroupBuyTeamOrderDao.class);
+        ReflectionTestUtils.setField(writes, "mallAccessDao", mallDao);
+        ReflectionTestUtils.setField(writes, "groupBuyTeamDao", teams);
+        ReflectionTestUtils.setField(writes, "groupBuyTeamOrderDao", orders);
+        when(mallDao.lockEnabledMall("mall-a")).thenReturn(0);
+
+        assertEquals("E0056", assertThrows(AppException.class, () -> writes.lockOrder(lockAggregate(null))).getCode());
+        assertEquals("E0056", assertThrows(AppException.class, () -> writes.lockOrder(lockAggregate("team"))).getCode());
+        verifyNoInteractions(teams, orders);
+    }
+
+    @Test
+    public void openingPersistsTheTeamCallbackBeforeWritingTheOrder() {
+        TradeRepositoryImpl writes = new TradeRepositoryImpl();
+        MallAccessDao mallDao = mock(MallAccessDao.class);
+        GroupBuyTeamDao teams = mock(GroupBuyTeamDao.class);
+        GroupBuyTeamOrderDao orders = mock(GroupBuyTeamOrderDao.class);
+        ReflectionTestUtils.setField(writes, "mallAccessDao", mallDao);
+        ReflectionTestUtils.setField(writes, "groupBuyTeamDao", teams);
+        ReflectionTestUtils.setField(writes, "groupBuyTeamOrderDao", orders);
+        when(mallDao.lockEnabledMall("mall-a")).thenReturn(1);
+
+        LockOrderEntity result = writes.lockOrder(lockAggregate(null));
+        var sequence = inOrder(mallDao, teams, orders);
+        sequence.verify(mallDao).lockEnabledMall("mall-a");
+        sequence.verify(teams).insert(argThat(team -> result.getTeamId().equals(team.getTeamId())
+                && "https://mall.example.com/webhooks/groupbuy".equals(team.getNotifyUrl())));
+        sequence.verify(orders).insert(argThat(order -> result.getTeamId().equals(order.getTeamId())));
+    }
+
+    private LockOrderAggregate lockAggregate(String teamId) {
+        return LockOrderAggregate.builder()
+                .userEntity(UserEntity.builder().userId("user").build())
+                .groupBuyTeamEntity(GroupBuyTeamEntity.builder().owner(OWNER).activityId(10L)
+                        .teamId(teamId).targetCount(3).validTime(15)
+                        .notifyConfigVO(NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.HTTP)
+                                .notifyUrl("https://mall.example.com/webhooks/groupbuy").build()).build())
+                .orderDetailEntity(OrderDetailEntity.builder().originalPrice(new BigDecimal("5.00"))
+                        .payPrice(LOCKED_PRICE).outTradeNo("new-out-no").build())
+                .checkLockResEntity(CheckLockResEntity.builder().isHeader(teamId == null).build())
+                .build();
+    }
+
+    @Test
+    public void latePaymentRecordsTimeOnceAndKeepsOrderClosed() throws Exception {
         LockOrderEntity closed = locked("order-a", OWNER);
         closed.setOrderStatusEnum(OrderStatusEnum.CLOSE);
-        LockOrderEntity refunded = locked("order-a", OWNER);
-        refunded.setOrderStatusEnum(OrderStatusEnum.REFUND);
-        refunded.setOutTradeNoPayTime(PAID_AT);
-        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(closed, refunded);
+        LockOrderEntity reported = locked("order-a", OWNER);
+        reported.setOrderStatusEnum(OrderStatusEnum.CLOSE);
+        reported.setOutTradeNoPayTime(PAID_AT);
+        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(closed, reported);
         when(repository.getTeamById(OWNER, "team")).thenReturn(GroupBuyTeamEntity.builder()
                 .teamStatusEnum(TeamStatusEnum.FAIL).build());
-        when(repository.refundLatePayment(closed, PAID_AT, LOCKED_PRICE)).thenReturn(true);
+        when(repository.recordLatePayment(closed, PAID_AT, LOCKED_PRICE)).thenReturn(true);
 
         var result = settleService.settleOrder(payment(LOCKED_PRICE));
         assertTrue(result.getRefundRequired());
         assertFalse(result.getIsComplete());
+        assertEquals(OrderStatusEnum.CLOSE.getCode(), result.getOrderStatus());
         assertEquals(TeamStatusEnum.FAIL.getStatus(), result.getTeamStatus());
         assertTrue(settleService.settleOrder(payment(LOCKED_PRICE)).getRefundRequired());
-        verify(repository, times(1)).refundLatePayment(any(), any(), any());
+        verify(repository, times(1)).recordLatePayment(any(), any(), any());
         verify(repository, never()).settleOrder(any());
     }
 
@@ -112,7 +203,7 @@ public class MallTradeUseCaseUnitTest {
         assertEquals("E0013", assertThrows(AppException.class,
                 () -> settleService.settleOrder(foreign)).getCode());
         verify(repository, never()).settleOrder(any());
-        verify(repository, never()).refundLatePayment(any(), any(), any());
+        verify(repository, never()).recordLatePayment(any(), any(), any());
     }
 
     private LockOrderEntity locked(String orderId, ActivityOwnerVO owner) {

@@ -24,6 +24,8 @@ public class MallNotifyTask {
     private Integer notifyStatus;
     private Integer notifyCount;
     private String parameterJson;
+    /** 创建任务时固定的组队回调地址。 */
+    private String notifyUrl;
     private String refundStatus;
     private String outRefundNo;
     private Date completedAt;
