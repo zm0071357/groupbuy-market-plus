@@ -22,6 +22,10 @@ public class MallAccessAuthConfig implements WebMvcConfigurer {
     /** 鉴权后写入的商城标识。 */
     public static final String MALL_ID_ATTRIBUTE = "groupbuy.authenticatedMallId";
     private static final String BEARER = "Bearer ";
+    private static final String[] EXISTING_TRADE_PATHS = {
+            "/trade/lock_order", "/trade/settle_order", "/trade/refund_order",
+            "/trade/team_progress/{teamId}", "/trade/orders/{outTradeNo}"
+    };
 
     private final MallAccessService service;
     private final ObjectMapper objectMapper;
@@ -34,14 +38,22 @@ public class MallAccessAuthConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new HandlerInterceptor() {
+        registry.addInterceptor(mallAuthentication(false))
+                .addPathPatterns("/open/v1/group-buy", "/open/v1/group-buy/**", "/index/calc", "/trade/**")
+                .excludePathPatterns(EXISTING_TRADE_PATHS);
+        registry.addInterceptor(mallAuthentication(true)).addPathPatterns(EXISTING_TRADE_PATHS);
+    }
+
+    private HandlerInterceptor mallAuthentication(boolean allowDisabled) {
+        return new HandlerInterceptor() {
             @Override
             public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
                 String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
                 String token = authorization != null && authorization.regionMatches(true, 0, BEARER, 0, BEARER.length())
                         ? authorization.substring(BEARER.length()) : null;
                 try {
-                    request.setAttribute(MALL_ID_ATTRIBUTE, service.authenticate(token));
+                    String mallId = allowDisabled ? service.authenticateExistingTrade(token) : service.authenticate(token);
+                    request.setAttribute(MALL_ID_ATTRIBUTE, mallId);
                     return true;
                 } catch (AppException exception) {
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -53,6 +65,6 @@ public class MallAccessAuthConfig implements WebMvcConfigurer {
                     return false;
                 }
             }
-        }).addPathPatterns("/open/v1/group-buy", "/open/v1/group-buy/**", "/index/calc", "/trade/**");
+        };
     }
 }

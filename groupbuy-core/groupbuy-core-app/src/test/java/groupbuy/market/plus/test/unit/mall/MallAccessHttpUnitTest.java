@@ -26,7 +26,10 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.List;
 
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -66,12 +69,14 @@ public class MallAccessHttpUnitTest {
             mvc.perform(post("/admin/group-buy/malls").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
-                                    {"mallId":"mall-b","name":"试点商城","callbackUrl":"https://mall.example.com/notify"}
+                                    {"mallId":"mall-b","name":"试点商城"}
                                     """))
                     .andExpect(status().isOk())
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                     .andExpect(jsonPath("$.data.mallId").value("mall-b"))
                     .andExpect(jsonPath("$.data.token").isString());
+            verify(repository).register(argThat(mall -> "mall-b".equals(mall.mallId()) && mall.callbackUrl() == null),
+                    anyString());
         }
     }
 
@@ -88,6 +93,8 @@ public class MallAccessHttpUnitTest {
             String callback = "https://mall.example.com/notify";
             when(repository.findByOnboardingId(applicationId))
                     .thenReturn(new MallConnectionEntity("mall-a", "试点商城", true, callback));
+            when(repository.findByMallId("mall-a"))
+                    .thenReturn(new MallConnectionEntity("mall-a", "试点商城", true, callback));
             String path = "/admin/group-buy/malls/onboarding/" + applicationId;
             String payload = """
                     {"mallId":"mall-a","name":"试点商城","callbackUrl":"https://mall.example.com/notify"}
@@ -102,6 +109,9 @@ public class MallAccessHttpUnitTest {
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                     .andExpect(jsonPath("$.data.mallId").value("mall-a"))
                     .andExpect(content().json("{\"data\":{\"token\":null}}"));
+            mvc.perform(get("/admin/group-buy/malls/mall-a").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.callbackUrl").value(callback));
         }
     }
 
@@ -123,6 +133,34 @@ public class MallAccessHttpUnitTest {
     }
 
     @Test
+    public void disabledMallWithValidCredentialOnlyReachesExistingTradePaths() throws Exception {
+        try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());
+            context.register(TestConfig.class);
+            context.refresh();
+
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            MallAccessRepository repository = context.getBean(MallAccessRepository.class);
+            String digest = HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(MALL_TOKEN.getBytes(StandardCharsets.US_ASCII)));
+            when(repository.findMallIdByCredentialHash(digest)).thenReturn("mall-a");
+            for (String path : new String[]{"/trade/lock_order", "/trade/settle_order", "/trade/refund_order",
+                    "/trade/team_progress/team-1"}) {
+                mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + MALL_TOKEN))
+                        .andExpect(status().isOk()).andExpect(content().string("mall-a"));
+            }
+            mvc.perform(get("/trade/orders/trade-1").header(HttpHeaders.AUTHORIZATION, "Bearer " + MALL_TOKEN))
+                    .andExpect(status().isOk()).andExpect(content().string("mall-a"));
+            for (String path : new String[]{"/index/calc", "/trade/invite", "/trade/refund_result"}) {
+                mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + MALL_TOKEN))
+                        .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E0043"));
+            }
+            mvc.perform(get("/open/v1/group-buy/scope-proof").header(HttpHeaders.AUTHORIZATION, "Bearer " + MALL_TOKEN))
+                    .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E0043"));
+        }
+    }
+
+    @Test
     public void separateMallWritesRequireAdminCredential() throws Exception {
         try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
             context.setServletContext(new MockServletContext());
@@ -138,9 +176,15 @@ public class MallAccessHttpUnitTest {
             }
 
             MallAccessRepository repository = context.getBean(MallAccessRepository.class);
-            when(repository.updateProfile("mall-a", "新名称", "https://mall.example.com/notify")).thenReturn(true);
+            when(repository.list("", 20)).thenReturn(List.of(
+                    new MallConnectionEntity("mall-a", "试点商城", true, "https://mall.example.com/notify")));
+            when(repository.updateProfile("mall-a", "新名称")).thenReturn(true);
             when(repository.updateEnabled("mall-a", false)).thenReturn(true);
 
+            mvc.perform(get("/admin/group-buy/malls").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].mallId").value("mall-a"))
+                    .andExpect(jsonPath("$.data[0].callbackUrl").doesNotExist());
             mvc.perform(put("/admin/group-buy/malls/mall-a/profile").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
@@ -155,7 +199,7 @@ public class MallAccessHttpUnitTest {
                                     """))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("0000"));
-            verify(repository).updateProfile("mall-a", "新名称", "https://mall.example.com/notify");
+            verify(repository).updateProfile("mall-a", "新名称");
             verify(repository).updateEnabled("mall-a", false);
         }
     }
@@ -184,12 +228,13 @@ public class MallAccessHttpUnitTest {
     @ResponseBody
     static class ScopeProbe {
         @org.springframework.web.bind.annotation.PostMapping({"/index/calc", "/trade/lock_order",
-                "/trade/settle_order", "/trade/refund_order", "/trade/team_progress/team-1", "/trade/invite"})
-        String transactionProbe() {
-            return "unauthenticated";
+                "/trade/settle_order", "/trade/refund_order", "/trade/team_progress/{teamId}", "/trade/invite",
+                "/trade/refund_result"})
+        String transactionProbe(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId) {
+            return mallId;
         }
 
-        @GetMapping("/open/v1/group-buy/scope-proof")
+        @GetMapping({"/open/v1/group-buy/scope-proof", "/trade/orders/{outTradeNo}"})
         String scope(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId) {
             return mallId;
         }

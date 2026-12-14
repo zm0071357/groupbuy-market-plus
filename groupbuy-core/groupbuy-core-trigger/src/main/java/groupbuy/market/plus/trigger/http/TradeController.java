@@ -175,7 +175,8 @@ public class TradeController implements TradeService {
             );
             return lockResponse(lockOrderEntity);
         } catch (AppException e) {
-            if (owner != null && ResponseCodeEnum.INDEX_EXCEPTION.getCode().equals(e.getCode())) {
+            if (owner != null && (ResponseCodeEnum.INDEX_EXCEPTION.getCode().equals(e.getCode())
+                    || ResponseCodeEnum.E0056.getCode().equals(e.getCode()))) {
                 LockOrderEntity replay = mallTradeQueryService.findLockReplay(owner, lockOrderRequestDTO.getOutTradeNo(),
                         lockIntent(lockOrderRequestDTO));
                 if (replay != null) {
