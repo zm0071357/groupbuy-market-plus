@@ -8,6 +8,7 @@ import groupbuy.market.plus.domain.trade.model.entity.OrderPaySuccessEntity;
 import groupbuy.market.plus.domain.trade.model.entity.RefundOrderEntity;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
+import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
 import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
 import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImpl;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
@@ -23,6 +24,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -170,20 +172,42 @@ public class MallTradeRepositoryUnitTest {
     }
 
     @Test
-    public void timeoutNotifiesOnlyWhenTeamTransitionsAndReadsAllTimeoutOrders() {
+    public void timeoutCandidatesKeepTheTeamOwnerAndNotificationSnapshot() {
         GroupBuyTeam team = GroupBuyTeam.builder().mallId(OWNER.getMallId()).merchantId(OWNER.getMerchantId())
                 .activityId(1L).teamId(TEAM).notifyUrl(CALLBACK_URL).build();
         when(teams.listScopedTeamsReadyToFail()).thenReturn(List.of(team));
-        when(teams.updateTimeoutTeamFail()).thenReturn(0);
-        when(teams.failScopedTimeoutTeam(team)).thenReturn(1, 0);
+        when(teams.updateTimeoutTeamFail()).thenReturn(2);
+
+        assertEquals(2, repository.failExpiredLegacyTeams());
+        assertEquals(List.of(new TimedOutMallTeamVO(OWNER, 1L, TEAM, CALLBACK_URL)),
+                repository.findMallTeamsReadyToFail());
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
+    public void timeoutOrdersAreReadOnlyAfterTheScopedTeamTransitions() {
+        when(teams.failScopedTimeoutTeam(any())).thenReturn(1, 0);
         when(orders.listScopedTimeoutTradeNos(any())).thenReturn(List.of("10001", "10002"));
 
-        assertEquals(Integer.valueOf(1), repository.updateTimeoutTeamFail());
-        assertEquals(Integer.valueOf(0), repository.updateTimeoutTeamFail());
+        assertEquals(Optional.of(List.of("10001", "10002")), repository.failTimedOutMallTeam(OWNER, TEAM));
+        assertEquals(Optional.empty(), repository.failTimedOutMallTeam(OWNER, TEAM));
 
-        verify(notifications).enqueueTeamTimeout(OWNER, 1L, TEAM, List.of("10001", "10002"), CALLBACK_URL);
-        verify(orders).listScopedTimeoutTradeNos(argThat(order -> TEAM.equals(order.getTeamId())
+        var calls = inOrder(teams, orders);
+        calls.verify(teams).failScopedTimeoutTeam(argThat(team -> TEAM.equals(team.getTeamId())
+                && OWNER.getMallId().equals(team.getMallId()) && OWNER.getMerchantId().equals(team.getMerchantId())));
+        calls.verify(orders).listScopedTimeoutTradeNos(argThat(order -> TEAM.equals(order.getTeamId())
                 && OWNER.getMallId().equals(order.getMallId()) && OWNER.getMerchantId().equals(order.getMerchantId())));
+        calls.verify(teams).failScopedTimeoutTeam(any());
+        verify(orders, times(1)).listScopedTimeoutTradeNos(any());
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
+    public void transitionedTeamCanHaveNoOrdersToIncludeInTheTimeoutEvent() {
+        when(teams.failScopedTimeoutTeam(any())).thenReturn(1);
+        when(orders.listScopedTimeoutTradeNos(any())).thenReturn(List.of());
+
+        assertEquals(Optional.of(List.of()), repository.failTimedOutMallTeam(OWNER, TEAM));
     }
 
     @Test

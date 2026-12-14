@@ -9,10 +9,12 @@ import groupbuy.market.plus.domain.trade.model.entity.*;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
 import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupBalanceVO;
 import groupbuy.market.plus.domain.trade.model.valobj.RefundNotifyTasks;
+import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
 
 import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 
 public interface TradeRepository {
 
@@ -214,11 +216,17 @@ public interface TradeRepository {
      */
     List<String> getTimeoutTeamIdList();
 
+    /** 将超时且没有有效订单的旧链路组队标记为失败，返回更新数量。 */
+    int failExpiredLegacyTeams();
+
+    /** 按超时时间读取本批次可尝试关闭的商城组队。 */
+    List<TimedOutMallTeamVO> findMallTeamsReadyToFail();
+
     /**
-     * 将超时且订单已全部退单的拼团组队标记为失败
-     * @return 更新行数
+     * 在当前事务中尝试标记商城组队失败，成功时返回由该团超时处理的商城订单号。
+     * 未更新组队时返回 Optional.empty，更新成功但无需处理订单时返回空列表。
      */
-    Integer updateTimeoutTeamFail();
+    Optional<List<String>> failTimedOutMallTeam(ActivityOwnerVO owner, String teamId);
 
     /**
      * 获取超时的拼团订单集合
