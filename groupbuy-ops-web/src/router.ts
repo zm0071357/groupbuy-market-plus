@@ -13,6 +13,8 @@ import ApplicationsView from './views/ApplicationsView.vue'
 import MallConfigView from './views/MallConfigView.vue'
 import ShopApplicationsView from './views/shop-onboarding/ShopApplicationsView.vue'
 import ShopApplicationView from './views/shop-onboarding/ShopApplicationView.vue'
+import MallCampaignsView from './views/merchant/MallCampaignsView.vue'
+import ShopCampaignsView from './views/merchant/ShopCampaignsView.vue'
 import MerchantShopsView from './views/merchant/ShopsView.vue'
 import MerchantShopView from './views/merchant/ShopView.vue'
 import MerchantApplicationCreateView from './views/merchant/ApplicationCreateView.vue'
@@ -68,6 +70,14 @@ export function createOpsRouter(pinia: Pinia) {
             path: 'shops/:id(\\d+)', name: 'merchant-shop', component: MerchantShopView,
             meta: { title: '商铺工作区', section: '商铺经营', merchantShops: true },
           },
+          {
+            path: 'mall-campaigns', name: 'mall-campaigns', component: MallCampaignsView,
+            meta: { title: '商城大促', section: '商城运营', merchantCampaigns: true },
+          },
+          {
+            path: 'shops/:id(\\d+)/campaigns', name: 'shop-campaigns', component: ShopCampaignsView,
+            meta: { title: '大促报名', section: '商铺经营', merchantShops: true },
+          },
           ...ALL_NAVIGATION.map(item => ({
             name: item.name,
             path: item.path,
@@ -111,7 +121,7 @@ export function createOpsRouter(pinia: Pinia) {
     }
 
     if (to.meta.merchantOnboarding && !session.canApply) return { name: 'account' }
-    if (to.meta.merchantShops && !session.merchant) return { name: 'account' }
+    if ((to.meta.merchantShops || to.meta.merchantCampaigns) && !session.merchant) return { name: 'account' }
     if (typeof to.meta.permission === 'string' && !session.hasPermission(to.meta.permission)) {
       return { name: 'account' }
     }

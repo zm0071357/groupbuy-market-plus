@@ -77,7 +77,7 @@ function isEnvelope(value: unknown): value is { code: string; info: string; data
     && 'data' in value
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function requestMerchant<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const currentToken = options.anonymous ? null : token
   const headers = new Headers({ Accept: 'application/json' })
   if (currentToken) headers.set('Authorization', `Bearer ${currentToken}`)
@@ -136,7 +136,7 @@ function invalidShopResponse() {
 
 async function fetchShops(path: string, after: string | null, signal?: AbortSignal) {
   const query = after ? `?${new URLSearchParams({ after })}` : ''
-  const page = await request<ShopPage>(path + query, { signal })
+  const page = await requestMerchant<ShopPage>(path + query, { signal })
   if (!page || !Array.isArray(page.items) || !page.items.every(isShop)
     || (page.nextAfter !== null && (!isShopId(page.nextAfter) || page.nextAfter === after))) {
     throw invalidShopResponse()
@@ -149,29 +149,29 @@ async function fetchShop(shopAccountId: string, options?: RequestOptions, accept
     throw new MerchantApiError('商铺账号编号无效。', 400, 'INVALID_SHOP_ID')
   }
   const path = `${SHOPS}/${shopAccountId}${accept ? '/accept' : ''}`
-  const shop = await request<Shop>(path, options)
+  const shop = await requestMerchant<Shop>(path, options)
   if (!isShop(shop) || shop.shopAccountId !== shopAccountId) throw invalidShopResponse()
   return shop
 }
 
 export const merchantApi = {
   sendCode(email: string) {
-    return request<{ retryAfterSeconds: number }>('/auth/registration-code', {
+    return requestMerchant<{ retryAfterSeconds: number }>('/auth/registration-code', {
       method: 'POST', anonymous: true, body: { email },
     })
   },
   register(email: string, verificationCode: string, password: string) {
-    return request<AuthResult>('/auth/register', {
+    return requestMerchant<AuthResult>('/auth/register', {
       method: 'POST', anonymous: true, body: { email, verificationCode, password },
     })
   },
   resendRegistrationNotice(email: string, password: string) {
-    return request<null>('/auth/registration-notice', {
+    return requestMerchant<null>('/auth/registration-notice', {
       method: 'POST', anonymous: true, body: { email, password },
     })
   },
   async me() {
-    const user = await request<MerchantUser | null>('/auth/me')
+    const user = await requestMerchant<MerchantUser | null>('/auth/me')
     if (!user || !Number.isSafeInteger(user.id) || user.id < 1 || typeof user.email !== 'string'
       || typeof user.username !== 'string' || typeof user.role !== 'string' || typeof user.landingPath !== 'string') {
       throw new MerchantApiError('开放平台返回的账号信息异常，请稍后重试。', 200, 'INVALID_RESPONSE')
@@ -179,7 +179,7 @@ export const merchantApi = {
     return user
   },
   logout() {
-    return request<null>('/auth/logout', { method: 'POST' })
+    return requestMerchant<null>('/auth/logout', { method: 'POST' })
   },
   listShops(after: string | null, signal?: AbortSignal) {
     return fetchShops(SHOPS, after, signal)
@@ -195,18 +195,18 @@ export const merchantApi = {
   },
   listApplications(afterId: number, limit: number, signal?: AbortSignal) {
     const query = new URLSearchParams({ afterId: String(afterId), limit: String(limit) })
-    return request<MallApplication[]>(`${APPLICATIONS}?${query}`, { signal })
+    return requestMerchant<MallApplication[]>(`${APPLICATIONS}?${query}`, { signal })
   },
   getApplication(id: number, signal?: AbortSignal) {
-    return request<MallApplication>(`${APPLICATIONS}/${id}`, { signal })
+    return requestMerchant<MallApplication>(`${APPLICATIONS}/${id}`, { signal })
   },
   createApplication(input: ApplicationInput, submissionId: string) {
-    return request<MallApplication>(APPLICATIONS, { method: 'POST', body: input, submissionId })
+    return requestMerchant<MallApplication>(APPLICATIONS, { method: 'POST', body: input, submissionId })
   },
   resubmitApplication(id: number, input: ApplicationInput, version: number) {
-    return request<MallApplication>(`${APPLICATIONS}/${id}/resubmit`, { method: 'POST', body: { ...input, version } })
+    return requestMerchant<MallApplication>(`${APPLICATIONS}/${id}/resubmit`, { method: 'POST', body: { ...input, version } })
   },
   updateCallback(id: number, callbackUrl: string, version: number) {
-    return request<MallApplication>(`${APPLICATIONS}/${id}/callback`, { method: 'PUT', body: { callbackUrl, version } })
+    return requestMerchant<MallApplication>(`${APPLICATIONS}/${id}/callback`, { method: 'PUT', body: { callbackUrl, version } })
   },
 }

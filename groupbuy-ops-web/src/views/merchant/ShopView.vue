@@ -63,6 +63,9 @@ onUnmounted(() => request?.abort())
           <div><dt>商城侧商铺编号</dt><dd class="technical-id">{{ shop.externalShopId }}</dd></div>
           <div><dt>商铺账号编号</dt><dd class="technical-id">{{ shop.shopAccountId }}</dd></div>
         </dl>
+        <RouterLink :to="{ name: 'shop-campaigns', params: { id: shop.shopAccountId } }" class="workflow-list-link shop-campaign-link">
+          大促报名
+        </RouterLink>
       </template>
     </section>
   </section>
@@ -72,4 +75,5 @@ onUnmounted(() => request?.abort())
 .shop-workspace-heading { margin-top: .625rem; }
 .workflow-panel-body h2 { overflow-wrap: anywhere; }
 .workflow-detail { margin-bottom: 0; }
+.shop-campaign-link { margin-top: 1rem; }
 </style>

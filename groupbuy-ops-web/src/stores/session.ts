@@ -1,3 +1,4 @@
+import { campaignApi, type CampaignAccess } from '../api/campaign'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { MerchantApiError, merchantApi, setMerchantToken, type MerchantUser } from '../api/merchant'
@@ -56,12 +57,14 @@ export const useSessionStore = defineStore('session', () => {
   const operator = computed(() => user.value?.accountType === 'OPERATOR' ? user.value : null)
   const merchant = computed(() => user.value?.accountType === 'MERCHANT' ? user.value : null)
   const expired = ref(false)
+  const campaignAccess = ref<CampaignAccess[]>([])
   const shopAccessToken = ref<string | null>(null)
   const canConfirmShopAccess = computed(() => Boolean(shopAccessToken.value))
   const canApply = computed(() => merchant.value?.role === 'MALL_DEVELOPER'
     && merchant.value.landingPath === '/onboarding')
 
   let revision = 0
+  let campaignAccessRequest: { revision: number; result: Promise<CampaignAccess[]> } | null = null
   let restoring: { revision: number, result: Promise<SessionUser | null> } | null = null
 
   function configureApi(session: StoredSession | null) {
@@ -75,6 +78,7 @@ export const useSessionStore = defineStore('session', () => {
     user.value = currentUser
     expired.value = wasExpired
     shopAccessToken.value = null
+    campaignAccess.value = []
     saveSession(session)
     configureApi(session)
   }
@@ -188,6 +192,20 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
+  function refreshCampaignAccess(): Promise<CampaignAccess[]> {
+    if (!merchant.value) return Promise.resolve([])
+    const requestedRevision = revision
+    if (campaignAccessRequest?.revision === requestedRevision) return campaignAccessRequest.result
+    const result = campaignApi.access().then((grants) => {
+      if (requestedRevision === revision) campaignAccess.value = grants
+      return requestedRevision === revision ? grants : []
+    }).finally(() => {
+      if (campaignAccessRequest?.revision === requestedRevision) campaignAccessRequest = null
+    })
+    campaignAccessRequest = { revision: requestedRevision, result }
+    return result
+  }
+
   function hasPermission(code: string) {
     return operator.value?.permissionCodes.includes(code) ?? false
   }
@@ -195,5 +213,6 @@ export const useSessionStore = defineStore('session', () => {
   return {
     token, user, operator, merchant, expired, canApply, canConfirmShopAccess, restore, refresh,
     login, activate, verifyShopAccess, acceptShop, establishMerchant, logout, hasPermission,
+    campaignAccess, refreshCampaignAccess,
   }
 })
