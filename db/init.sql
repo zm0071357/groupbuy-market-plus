@@ -775,6 +775,35 @@ CREATE TABLE ops_shop_notification (
     KEY idx_shop_notice_retry (delivery_status, next_attempt_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商铺审核结果通知任务';
 
+-- groupbuy-ops/db/migration/2026-12-14-2-mall-campaign-workflow.sql
+-- 复用历史报名主键，避免新旧核心活动登记编号冲突。
+ALTER TABLE ops_campaign
+    MODIFY COLUMN name VARCHAR(100) NOT NULL,
+    ADD COLUMN mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    ADD COLUMN campaign_rules TEXT NULL,
+    ADD INDEX idx_ops_campaign_mall_period (mall_id, status, start_time, end_time);
+
+ALTER TABLE ops_campaign_submission
+    MODIFY COLUMN goods_id VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    MODIFY COLUMN member_price DECIMAL(12,2) NULL,
+    ADD COLUMN shop_account_id BIGINT NULL,
+    ADD COLUMN offer_json TEXT NULL,
+    ADD COLUMN needs_offline TINYINT(1) NOT NULL DEFAULT 0,
+    ADD INDEX idx_ops_submission_offline (needs_offline, retry_after, id);
+
+CREATE TABLE ops_mall_campaign_guard (
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY
+) ENGINE=InnoDB;
+
+CREATE TABLE ops_mall_campaign_grant (
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    account_id BIGINT NOT NULL,
+    can_publish TINYINT(1) NOT NULL,
+    can_review TINYINT(1) NOT NULL,
+    PRIMARY KEY (mall_id, account_id),
+    KEY idx_ops_mall_campaign_grant_account (account_id, mall_id)
+) ENGINE=InnoDB;
+
 -- groupbuy-core/db/migration/2026-12-14-4-campaign-publication.sql
 -- 大促报价固定在首次生效时的单件原价，普通活动保持空值。
 ALTER TABLE sc_sku_activity

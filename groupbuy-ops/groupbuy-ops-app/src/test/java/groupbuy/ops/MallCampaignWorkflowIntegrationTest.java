@@ -1,0 +1,166 @@
+package groupbuy.ops;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import groupbuy.ops.cases.IShopMembershipCaseService;
+import groupbuy.ops.cases.campaign.MallCampaignCaseService;
+import groupbuy.ops.domain.account.model.valobj.AccountRoleEnum;
+import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.campaign.CampaignModels.*;
+import groupbuy.ops.domain.campaign.ICampaignCorePort;
+import groupbuy.ops.domain.campaign.ICampaignCorePort.Published;
+import groupbuy.ops.domain.shop.adapter.port.IShopMallStatusPort;
+import groupbuy.ops.domain.shop.model.valobj.AuthorizedShopVO;
+import groupbuy.ops.infrastructure.adapter.repository.MallCampaignRepository;
+import groupbuy.ops.infrastructure.dao.ICampaignDao;
+import groupbuy.ops.types.MerchantErrorCodeEnum;
+import groupbuy.ops.types.MerchantException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mybatis.spring.SqlSessionFactoryBean;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.*;
+
+/** 用真实 Mapper 和事务验证商城授权、报名审核及发布补偿。 */
+class MallCampaignWorkflowIntegrationTest {
+    private static final String MALL = "mall-a";
+    private static final MerchantIdentityVO OWNER = new MerchantIdentityVO(11, null, AccountRoleEnum.MALL_DEVELOPER);
+    private static final MerchantIdentityVO REVIEWER = new MerchantIdentityVO(12, null, AccountRoleEnum.MERCHANT);
+    private static final MerchantIdentityVO SHOPPER = new MerchantIdentityVO(13, null, AccountRoleEnum.MERCHANT);
+    private static final Offer OFFER = new Offer("bean", Play.TIERED, 30, List.of(
+            new Tier(2, Strategy.N, new BigDecimal("40.00"), null),
+            new Tier(4, Strategy.MJ, new BigDecimal("20.00"), new BigDecimal("50.00"))));
+    private static final Rules RULES = new Rules(List.of(Play.ORDINARY, Play.TIERED), List.of(Strategy.N, Strategy.MJ),
+            2, 8, 10, 60);
+    private final ICampaignCorePort core = mock(ICampaignCorePort.class);
+    private JdbcTemplate jdbc;
+    private MallCampaignCaseService service;
+
+    @BeforeEach
+    void setup() throws Exception {
+        var dataSource = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        jdbc = new JdbcTemplate(dataSource);
+        prepareSchema();
+        var factory = new SqlSessionFactoryBean();
+        factory.setDataSource(dataSource);
+        factory.setMapperLocations(new ClassPathResource("mybatis/mapper/ops_mall_campaign_mapper.xml"));
+        var dao = new SqlSessionTemplate(factory.getObject()).getMapper(ICampaignDao.class);
+        var shops = mock(IShopMembershipCaseService.class);
+        when(shops.requireActiveShop(SHOPPER, 100)).thenReturn(new AuthorizedShopVO(100, MALL, "shop-a", "咖啡店"));
+        when(shops.requireActiveShop(SHOPPER, 101)).thenReturn(new AuthorizedShopVO(101, MALL, "shop-b", "茶叶店"));
+        var malls = mock(IShopMallStatusPort.class);
+        when(malls.isEnabled(MALL)).thenReturn(true);
+        service = new MallCampaignCaseService(new MallCampaignRepository(dao, new ObjectMapper()), core, shops, malls,
+                new DataSourceTransactionManager(dataSource));
+    }
+
+    @Test
+    void assignsReviewIndependentlyAndOnlyAllowsOnePublishedPeriod() {
+        assertThat(service.access(OWNER)).containsExactly(new Access(MALL, true, true, true));
+        service.saveGrant(OWNER, MALL, new Grant(REVIEWER.accountId(), false, true));
+        assertThat(service.access(REVIEWER)).containsExactly(new Access(MALL, false, true, false));
+        assertThat(service.grants(OWNER, MALL, 0, 20)).containsExactly(new Grant(REVIEWER.accountId(), false, true));
+
+        long one = service.create(OWNER, MALL, draft()).id();
+        long two = service.create(OWNER, MALL, draft()).id();
+        assertThatThrownBy(() -> service.publish(REVIEWER, MALL, one))
+                .isInstanceOf(MerchantException.class);
+        assertThat(service.publish(OWNER, MALL, one).status()).isEqualTo(CampaignStatus.PUBLISHED);
+        assertThatThrownBy(() -> service.publish(OWNER, MALL, two)).hasMessageContaining("时间不能重叠");
+        assertThatThrownBy(() -> service.listForMall(OWNER, "mall-b", 0, 20)).isInstanceOf(MerchantException.class);
+    }
+
+    @Test
+    void reviewsWholeProductRetriesPublicationAndConfirmsShopOffline() {
+        service.saveGrant(OWNER, MALL, new Grant(REVIEWER.accountId(), false, true));
+        long id = service.create(OWNER, MALL, draft()).id();
+        service.publish(OWNER, MALL, id);
+        Submission application = service.submit(SHOPPER, 100, id, OFFER);
+        assertThat(application.status()).isEqualTo(SubmissionStatus.PENDING);
+        assertThat(service.shopSubmissions(SHOPPER, 101, id, 0, 20)).isEmpty();
+        assertThat(service.review(REVIEWER, MALL, id, application.id(), true, null).offer()).isEqualTo(OFFER);
+        assertThatThrownBy(() -> service.submit(SHOPPER, 100, id, OFFER)).hasMessageContaining("不可重新提交");
+
+        jdbc.update("UPDATE ops_campaign SET start_time = ? WHERE id = ?", Timestamp.from(Instant.now().minusSeconds(1)), id);
+        when(core.publish(any(), any())).thenReturn(new Published(null, "核心超时", true), new Published(99L, null, false));
+        service.advance();
+        assertThat(service.shopSubmissions(SHOPPER, 100, id, 0, 20).get(0).status()).isEqualTo(SubmissionStatus.APPROVED);
+
+        jdbc.update("UPDATE ops_campaign_submission SET retry_after = NULL WHERE id = ?", application.id());
+        service.advance();
+        assertThat(service.shopSubmissions(SHOPPER, 100, id, 0, 20).get(0).activityId()).isEqualTo(99L);
+        doThrow(new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE)).doNothing().when(core).offline(anyLong());
+
+        assertThatThrownBy(() -> service.shopOffline(SHOPPER, 101, id, application.id())).isInstanceOf(MerchantException.class);
+        assertThatThrownBy(() -> service.shopOffline(SHOPPER, 100, id, application.id())).hasMessageContaining("下架结果暂未确认");
+        Submission offline = service.shopOffline(SHOPPER, 100, id, application.id());
+        assertThat(offline.status()).isEqualTo(SubmissionStatus.OFFLINE);
+        assertThat(offline.needsOffline()).isFalse();
+        verify(core, times(2)).offline(application.id());
+    }
+
+    @Test
+    void expiresPendingAuditAndAllowsApprovedShopWithdrawalBeforeOpening() {
+        long id = service.create(OWNER, MALL, draft()).id();
+        service.publish(OWNER, MALL, id);
+        Submission approved = service.submit(SHOPPER, 100, id, OFFER);
+        service.review(OWNER, MALL, id, approved.id(), true, null);
+        assertThat(service.withdraw(SHOPPER, 100, id, approved.id()).status()).isEqualTo(SubmissionStatus.WITHDRAWN);
+        Submission pending = service.submit(SHOPPER, 101, id, OFFER);
+        jdbc.update("UPDATE ops_campaign SET start_time = ? WHERE id = ?", Timestamp.from(Instant.now().minusSeconds(1)), id);
+        service.advance();
+        assertThat(service.mallSubmissions(OWNER, MALL, id, 0, 20)).anyMatch(row ->
+                row.id() == pending.id() && row.status() == SubmissionStatus.AUDIT_TIMEOUT);
+        verify(core, never()).publish(any(), any());
+    }
+
+    private Draft draft() {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        return new Draft("商城咖啡大促", "活动说明", now.minusSeconds(20), now.plusSeconds(120),
+                now.plusSeconds(180), now.plusSeconds(480), RULES);
+    }
+
+    private void prepareSchema() {
+        jdbc.execute("""
+                CREATE TABLE ops_mall_application (
+                  applicant_source VARCHAR(16), applicant_id VARCHAR(64), mall_id VARCHAR(32), status VARCHAR(16)
+                )
+                """);
+        jdbc.update("INSERT INTO ops_mall_application VALUES ('MERCHANT', '11', 'mall-a', 'OPENED')");
+        jdbc.execute("CREATE TABLE merchant_account (id BIGINT PRIMARY KEY)");
+        jdbc.update("INSERT INTO merchant_account (id) VALUES (11), (12), (13)");
+        jdbc.execute("CREATE TABLE ops_mall_campaign_grant (mall_id VARCHAR(32), account_id BIGINT, "
+                + "can_publish TINYINT, can_review TINYINT, PRIMARY KEY (mall_id, account_id))");
+        jdbc.execute("CREATE TABLE ops_mall_campaign_guard (mall_id VARCHAR(32) PRIMARY KEY)");
+        jdbc.execute("""
+                CREATE TABLE ops_campaign (
+                  id BIGINT AUTO_INCREMENT PRIMARY KEY, mall_id VARCHAR(32), name VARCHAR(100), rules VARCHAR(2000),
+                  registration_start TIMESTAMP(3), registration_end TIMESTAMP(3), start_time TIMESTAMP(3),
+                  end_time TIMESTAMP(3), target_count INT, valid_minutes INT, campaign_rules VARCHAR(2000), status VARCHAR(16)
+                )
+                """);
+        jdbc.execute("""
+                CREATE TABLE ops_campaign_submission (
+                  id BIGINT AUTO_INCREMENT PRIMARY KEY, campaign_id BIGINT, mall_id VARCHAR(32), merchant_id VARCHAR(64),
+                  goods_id VARCHAR(64), submitter_id VARCHAR(64), status VARCHAR(16), reason VARCHAR(500), activity_id BIGINT,
+                  retry_after TIMESTAMP(3), shop_account_id BIGINT, offer_json VARCHAR(4000), needs_offline TINYINT DEFAULT 0,
+                  UNIQUE (campaign_id, mall_id, merchant_id, goods_id)
+                )
+                """);
+    }
+}
