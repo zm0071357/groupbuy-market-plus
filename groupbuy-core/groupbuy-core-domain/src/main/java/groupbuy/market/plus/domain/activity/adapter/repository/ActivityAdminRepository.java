@@ -3,6 +3,7 @@ package groupbuy.market.plus.domain.activity.adapter.repository;
 import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.activity.model.valobj.CampaignProductOfferVO;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -11,7 +12,12 @@ import java.util.List;
 public interface ActivityAdminRepository {
 
     /** 后台可选择的商品及其来源渠道。 */
-    record Product(Long id, String goodsId, String name, String source, String channel, BigDecimal originalPrice) {}
+    record Product(Long id, String goodsId, String name, String source, String channel, BigDecimal originalPrice,
+                   Boolean enabled) {
+        public Product(Long id, String goodsId, String name, String source, String channel, BigDecimal originalPrice) {
+            this(id, goodsId, name, source, channel, originalPrice, true);
+        }
+    }
 
     /** 按商品主键正序查询商品。 */
     List<Product> products(ActivityOwnerVO owner, long afterId, int limit);
@@ -21,6 +27,9 @@ public interface ActivityAdminRepository {
 
     /** 同步商家商品，保留同一商品标识原有的中台映射。 */
     void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice);
+
+    /** 同步商品及上架状态，省略状态时保留原状态。 */
+    void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice, Boolean enabled);
 
     /** 按草稿主键正序查询管理记录。 */
     List<ManagedActivityEntity> list(ActivityOwnerVO owner, long afterId, int limit);
@@ -45,6 +54,10 @@ public interface ActivityAdminRepository {
 
     /** 将一条报名幂等地转成已发布的活动。 */
     long publishCampaignProduct(long submissionId, ActivityOwnerVO owner, ActivityDraftVO draft);
+
+    /** 在商品行锁内试算并发布已审核玩法。 */
+    long publishCampaignOffer(long submissionId, ActivityOwnerVO owner, ActivityDraftVO draft,
+                              CampaignProductOfferVO offer);
 
     /** 停止对应活动的新开团，尚未发布时记录取消。 */
     void offlineCampaignProduct(long submissionId);

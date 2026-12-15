@@ -37,6 +37,7 @@ import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -176,22 +177,28 @@ public class TradeRepositoryImpl implements TradeRepository {
         calender.add(Calendar.MINUTE, groupBuyTeamEntity.getValidTime());
         String teamId = groupBuyTeamEntity.getTeamId();
 
+        Date activityEndTime = groupBuyTeamEntity.getEndTime();
+        if (groupBuyTeamEntity.getOpeningEnabled() != null) {
+            Activity activity = scoped
+                    ? activityDao.getScopedManagedOpeningForShare(groupBuyTeamEntity.getActivityId(), owner)
+                    : activityDao.getManagedOpeningForShare(groupBuyTeamEntity.getActivityId());
+            Date now = new Date();
+            if (activity == null || !Boolean.TRUE.equals(activity.getOpeningEnabled())
+                    || now.before(activity.getStartTime()) || !now.before(activity.getEndTime())) {
+                throw failure(ResponseCodeEnum.E0038);
+            }
+            activityEndTime = activity.getEndTime();
+        }
+        if (activityEndTime != null && activityEndTime.before(calender.getTime())) {
+            calender.setTime(activityEndTime);
+        }
+
         // 团长 - 新建一个团，锁单量为1
         if (checkLockResEntity.getIsHeader() && StringUtils.isBlank(teamId)) {
             if (scoped && (groupBuyTeamEntity.getNotifyConfigVO() == null
                     || groupBuyTeamEntity.getNotifyConfigVO().getNotifyTypeEnum() != NotifyTypeEnum.HTTP
                     || !WebhookAddress.isValid(groupBuyTeamEntity.getNotifyConfigVO().getNotifyUrl()))) {
                 throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
-            }
-            if (groupBuyTeamEntity.getOpeningEnabled() != null) {
-                Activity activity = scoped
-                        ? activityDao.getScopedManagedOpeningForUpdate(groupBuyTeamEntity.getActivityId(), owner)
-                        : activityDao.getManagedOpeningForUpdate(groupBuyTeamEntity.getActivityId());
-                Date now = new Date();
-                if (activity == null || !Boolean.TRUE.equals(activity.getOpeningEnabled())
-                        || now.before(activity.getStartTime()) || !now.before(activity.getEndTime())) {
-                    throw new AppException(ResponseCodeEnum.E0038.getCode(), ResponseCodeEnum.E0038.getInfo());
-                }
             }
             log.info("用户ID：{}为团长，新建一个团", userEntity.getUserId());
             teamId = GroupBuyConstants.TEAM.concat(RandomStringUtils.randomNumeric(8));
@@ -236,7 +243,12 @@ public class TradeRepositoryImpl implements TradeRepository {
         String orderId = GroupBuyConstants.ORDER.concat(RandomStringUtils.randomNumeric(12));
         boolean skipGroup = Boolean.TRUE.equals(groupBuyTeamEntity.getSkipGroup());
         if (skipGroup) {
-            skipGroupLedger.reserve(orderId, userEntity.getUserId(), orderDetailEntity.getSource(), orderDetailEntity.getChannel());
+            if (scoped) {
+                skipGroupLedger.reserve(owner, orderId, userEntity.getUserId(), orderDetailEntity.getSource(),
+                        orderDetailEntity.getChannel());
+            } else {
+                skipGroupLedger.reserve(orderId, userEntity.getUserId(), orderDetailEntity.getSource(), orderDetailEntity.getChannel());
+            }
         }
         // 运营配置的免拼价是最终实付价。
         BigDecimal payPrice = checkLockResEntity.getIsHeader() && !skipGroup
@@ -249,9 +261,11 @@ public class TradeRepositoryImpl implements TradeRepository {
                 sign;
         Date startTime = groupBuyTeamEntity.getStartTime();
         Date endTime = groupBuyTeamEntity.getEndTime();
-        if (scoped && checkLockResEntity.getIsHeader()) {
+        if (checkLockResEntity.getIsHeader()) {
             startTime = currentTime;
             endTime = calender.getTime();
+        } else if (checkLockResEntity.getJoinedTeam() != null) {
+            endTime = checkLockResEntity.getJoinedTeam().getEndTime();
         }
         try {
             groupBuyTeamOrderDao.insert(GroupBuyTeamOrder.builder()
@@ -327,6 +341,7 @@ public class TradeRepositoryImpl implements TradeRepository {
                 .originalPrice(groupBuyTeamOrder.getOriginalPrice())
                 .deductionPrice(deductionPrice)
                 .payPrice(groupBuyTeamOrder.getPayPrice())
+                .endTime(orderPaymentDeadline(groupBuyTeamOrder))
                 .orderStatusEnum(OrderStatusEnum.valueOf(groupBuyTeamOrder.getStatus()))
                 .build();
     }
@@ -334,6 +349,11 @@ public class TradeRepositoryImpl implements TradeRepository {
     @Override
     public SkipGroupBalanceVO getSkipGroupBalance(String userId, String source, String channel) {
         return skipGroupLedger.balance(userId, source, channel);
+    }
+
+    @Override
+    public SkipGroupBalanceVO getSkipGroupBalance(ActivityOwnerVO owner, String userId, String source, String channel) {
+        return skipGroupLedger.balance(owner, userId, source, channel);
     }
 
     @Override
@@ -457,7 +477,7 @@ public class TradeRepositoryImpl implements TradeRepository {
                 .reportedPaidAt(order.getReportedPaidAt())
                 .createTime(order.getCreateTime())
                 .startTime(order.getStartTime())
-                .endTime(order.getEndTime())
+                .endTime(orderPaymentDeadline(order))
                 .orderStatusEnum(OrderStatusEnum.valueOf(order.getStatus()))
                 .build();
     }
@@ -473,6 +493,13 @@ public class TradeRepositoryImpl implements TradeRepository {
 
     private GroupBuyTeam ownedTeam(ActivityOwnerVO owner, String teamId) {
         return GroupBuyTeam.builder().mallId(owner.getMallId()).merchantId(owner.getMerchantId()).teamId(teamId).build();
+    }
+
+    private Date orderPaymentDeadline(GroupBuyTeamOrder order) {
+        Date teamDeadline = order.getTeamSalesEndTime();
+        Date orderDeadline = order.getEndTime();
+        return teamDeadline != null && (orderDeadline == null || teamDeadline.before(orderDeadline))
+                ? teamDeadline : orderDeadline;
     }
 
     private GroupBuyTeamOrder ownedOrder(ActivityOwnerVO owner, String orderId, String teamId) {
@@ -498,6 +525,10 @@ public class TradeRepositoryImpl implements TradeRepository {
         log.info("结算开始，用户ID：{}，外部交易单号：{}", userEntity.getUserId(), orderPaySuccessEntity.getOutTradeNo());
 
         GroupBuyTeam lockedTeam = groupBuyTeamDao.getTeamByIdForUpdate(groupBuyTeamEntity.getTeamId());
+
+        if (lockedTeam != null && lockedTeam.getEndTime() != null) {
+            validatePaymentReportWindow(lockedTeam, orderPaySuccessEntity.getOutTradeNoPayTime());
+        }
 
         // 更新订单状态为消费完成
         GroupBuyTeamOrder groupBuyTeamOrderReq = new GroupBuyTeamOrder();
@@ -593,9 +624,7 @@ public class TradeRepositoryImpl implements TradeRepository {
                 || !TeamStatusEnum.PROGRESS.getStatus().equals(team.getStatus())) {
             throw failure(ResponseCodeEnum.UPDATE_ZERO);
         }
-        if (payment.getOutTradeNoPayTime().after(team.getEndTime())) {
-            throw failure(ResponseCodeEnum.E0016);
-        }
+        validatePaymentReportWindow(team, payment.getOutTradeNoPayTime());
         orderKey.setOutTradeNoPayTime(storedPaymentTime);
         if (groupBuyTeamOrderDao.updateScopedOrderStatusComplete(orderKey) != 1
                 || groupBuyTeamDao.incrementScopedCompleteCount(teamKey) != 1) {
@@ -604,12 +633,35 @@ public class TradeRepositoryImpl implements TradeRepository {
         if (groupBuyTeamDao.completeScopedTeam(teamKey) != 1) {
             return null;
         }
-        List<String> tradeNos = groupBuyTeamOrderDao.getScopedCompleteTeamOrders(orderKey).stream()
-                .map(GroupBuyTeamOrder::getOutTradeNo).toList();
+        List<GroupBuyTeamOrder> paidOrders = groupBuyTeamOrderDao.getScopedCompleteTeamOrders(orderKey);
+        if (Boolean.TRUE.equals(team.getSkipGroup())) {
+            skipGroupLedger.consume(currentOrder.getOrderId());
+        } else {
+            skipGroupLedger.earn(paidOrders);
+        }
+        List<String> tradeNos = paidOrders.stream().map(GroupBuyTeamOrder::getOutTradeNo).toList();
         mallTradeNotificationService.enqueueTeamCompleted(owner, team.getActivityId(), team.getTeamId(), tradeNos,
                 team.getNotifyUrl());
         // 商城任务已写入独立投递队列，领域用返回值判断本笔结算促成成团。
         return NotifyTaskEntity.builder().teamId(team.getTeamId()).build();
+    }
+
+    private void validatePaymentReportWindow(GroupBuyTeam team, Date paidAt) {
+        if (!paidAt.before(team.getEndTime())) {
+            throw failure(ResponseCodeEnum.E0016);
+        }
+        Instant now = Instant.now();
+        if (now.isBefore(team.getEndTime().toInstant())) {
+            return;
+        }
+        Date deadline = team.getPaymentReportDeadline();
+        if (deadline == null) {
+            groupBuyTeamDao.openTeamPaymentWindow(team.getTeamId());
+            deadline = groupBuyTeamDao.getPaymentReportDeadline(team.getTeamId());
+        }
+        if (deadline == null || !now.isBefore(deadline.toInstant())) {
+            throw failure(ResponseCodeEnum.E0016);
+        }
     }
 
     @Override
@@ -979,9 +1031,7 @@ public class TradeRepositoryImpl implements TradeRepository {
             throw new AppException(ResponseCodeEnum.UPDATE_ZERO.getCode(), ResponseCodeEnum.UPDATE_ZERO.getInfo());
         }
 
-        if (scopedOrder == null) {
-            skipGroupLedger.revokeEarning(refundOrderEntity.getOrderId());
-        }
+        skipGroupLedger.revokeEarning(refundOrderEntity.getOrderId());
 
         // 回调任务
         String taskId = refundOrderEntity.getTeamId() + Constants.UNDERSCORE +
@@ -1053,6 +1103,7 @@ public class TradeRepositoryImpl implements TradeRepository {
 
     @Override
     public List<String> getTimeoutTeamIdList() {
+        groupBuyTeamDao.openExpiredPaymentWindows();
         return groupBuyTeamDao.getTimeoutTeamIdList();
     }
 

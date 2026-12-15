@@ -1,5 +1,6 @@
 package groupbuy.market.plus.infrastructure.adapter.repository;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupBalanceVO;
 import groupbuy.market.plus.infrastructure.dao.SkipGroupDao;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.annotation.Resource;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 /** 免拼记录随拼团订单写入同一个数据库事务。 */
 @Component
@@ -29,7 +31,13 @@ public class SkipGroupLedger {
 
     /** 查询用户当前可用次数和下一次机会尚需的有效订单数。 */
     public SkipGroupBalanceVO balance(String userId, String source, String channel) {
-        SkipGroupAccount account = dao.getAccount(new SkipGroupRecord(null, userId, source, channel, null).account());
+        return balance(ActivityOwnerVO.LEGACY, userId, source, channel);
+    }
+
+    /** 查询商城及店铺范围内的免拼机会。 */
+    public SkipGroupBalanceVO balance(ActivityOwnerVO owner, String userId, String source, String channel) {
+        SkipGroupAccount account = dao.getAccount(new SkipGroupRecord(null, userId, source, channel, null,
+                owner.getMallId(), owner.getMerchantId()).account());
         return account == null ? SkipGroupBalanceVO.from(0, 0, 0)
                 : SkipGroupBalanceVO.from(account.getEarnedCount(), account.getHeldCount(), account.getUsedCount());
     }
@@ -37,7 +45,14 @@ public class SkipGroupLedger {
     /** 锁单时原子占用一次机会。 */
     @Transactional(propagation = Propagation.MANDATORY)
     public void reserve(String orderId, String userId, String source, String channel) {
-        SkipGroupRecord record = new SkipGroupRecord(orderId, userId, source, channel, HELD);
+        reserve(ActivityOwnerVO.LEGACY, orderId, userId, source, channel);
+    }
+
+    /** 锁单时以商城和店铺范围原子占用免拼机会。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void reserve(ActivityOwnerVO owner, String orderId, String userId, String source, String channel) {
+        SkipGroupRecord record = new SkipGroupRecord(orderId, userId, source, channel, HELD,
+                owner.getMallId(), owner.getMerchantId());
         SkipGroupAccount account = record.account();
         dao.ensureAccount(account);
         if (dao.reserve(account) != 1) {
@@ -55,7 +70,8 @@ public class SkipGroupLedger {
                         .thenComparing(GroupBuyTeamOrder::getChannel, String.CASE_INSENSITIVE_ORDER))
                 .forEach(order -> {
                     SkipGroupRecord record = new SkipGroupRecord(order.getOrderId(), order.getUserId(),
-                            order.getSource(), order.getChannel(), EARNED);
+                            order.getSource(), order.getChannel(), EARNED, Objects.toString(order.getMallId(), ""),
+                            Objects.toString(order.getMerchantId(), ""));
                     SkipGroupAccount account = record.account();
                     dao.ensureAccount(account);
                     dao.insertRecord(record);

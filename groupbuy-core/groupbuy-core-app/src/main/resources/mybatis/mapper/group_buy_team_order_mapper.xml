@@ -19,6 +19,7 @@
         <result column="activity_id" property="activityId"/>
         <result column="start_time" property="startTime"/>
         <result column="end_time" property="endTime"/>
+        <result column="team_sales_end_time" property="teamSalesEndTime"/>
         <result column="goods_id" property="goodsId"/>
         <result column="source" property="source"/>
         <result column="channel" property="channel"/>
@@ -47,8 +48,13 @@
         reported_paid_amount, reported_paid_at
     </sql>
 
+    <sql id="teamSalesEndTime">
+        (select t.end_time from group_buy_team t where t.team_id = group_buy_team_order.team_id
+            and t.mall_id = group_buy_team_order.mall_id and t.merchant_id = group_buy_team_order.merchant_id)
+    </sql>
+
     <select id="findMallOrder" resultMap="dataMap">
-        select <include refid="scopedOrderColumns"/>
+        select <include refid="scopedOrderColumns"/>, <include refid="teamSalesEndTime"/> as team_sales_end_time
         from group_buy_team_order
         where <include refid="owner"/> and out_trade_no = #{outTradeNo}
     </select>
@@ -122,7 +128,8 @@
 
     <select id="getNoPayLockOrderByOutTradeNo" resultMap="dataMap" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
         select user_id, team_id, order_id, activity_id, start_time, end_time,
-               goods_id, source, channel, original_price, deduction_price, pay_price, status, is_header
+               goods_id, source, channel, original_price, deduction_price, pay_price, status, is_header,
+               <include refid="teamSalesEndTime"/> as team_sales_end_time
         from group_buy_team_order
         where user_id = #{userId} and out_trade_no = #{outTradeNo} and status = 0
           and mall_id = '' and merchant_id = ''
@@ -152,7 +159,7 @@
     </select>
 
     <select id="getScopedCompleteTeamOrders" resultMap="dataMap">
-        select out_trade_no
+        select order_id, user_id, source, channel, mall_id, merchant_id, out_trade_no
         from group_buy_team_order
         where team_id = #{teamId} and <include refid="owner"/> and status = 1
         order by id

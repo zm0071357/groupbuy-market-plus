@@ -23,6 +23,7 @@
         <result column="status" property="status"/>
         <result column="start_time" property="startTime"/>
         <result column="end_time" property="endTime"/>
+        <result column="payment_report_deadline" property="paymentReportDeadline"/>
         <result column="notify_type" property="notifyType"/>
         <result column="notify_url" property="notifyUrl"/>
         <result column="notify_mq" property="notifyMQ"/>
@@ -48,7 +49,7 @@
 
     <select id="getScopedTeamForUpdate" resultMap="dataMap">
         select team_id, mall_id, merchant_id, activity_id, status, target_count, lock_count, complete_count,
-               start_time, end_time, notify_type, notify_url, header_refund_notify_url, skip_group
+               start_time, end_time, payment_report_deadline, notify_type, notify_url, header_refund_notify_url, skip_group
         from group_buy_team
         where <include refid="scopedTeamKey"/>
         for update
@@ -113,7 +114,7 @@
     </select>
 
     <select id="getTeamByIdForUpdate" resultMap="dataMap" parameterType="java.lang.String">
-        select team_id, activity_id, status, notify_type, header_refund_notify_url, skip_group
+        select team_id, activity_id, status, end_time, payment_report_deadline, notify_type, header_refund_notify_url, skip_group
         from group_buy_team
         where team_id = #{teamId} and mall_id = '' and merchant_id = ''
         for update
@@ -206,7 +207,7 @@
     <update id="updateTimeoutTeamFail">
         update group_buy_team t
         set t.status = 2, t.update_time = now()
-        where t.status = 0 and now() > t.end_time
+        where t.status = 0 and t.payment_report_deadline &lt;= now(3)
           and t.mall_id = '' and t.merchant_id = ''
           and <include refid="timeoutTeamHasNoActiveOrders"/>
     </update>
@@ -222,7 +223,7 @@
     <select id="listScopedTeamsReadyToFail" resultMap="dataMap">
         select t.team_id, t.activity_id, t.mall_id, t.merchant_id, t.notify_url
         from group_buy_team t
-        where t.status = 0 and now() > t.end_time and t.mall_id != '' and t.merchant_id != ''
+        where t.status = 0 and t.payment_report_deadline &lt;= now(3) and t.mall_id != '' and t.merchant_id != ''
           and <include refid="timeoutTeamHasNoActiveOrders"/>
         order by t.end_time, t.id
         limit 100
@@ -233,13 +234,50 @@
         update group_buy_team t
         set t.status = 2, t.update_time = now()
         where t.team_id = #{teamId} and t.mall_id = #{mallId} and t.merchant_id = #{merchantId}
-          and t.status = 0 and now() > t.end_time and <include refid="timeoutTeamHasNoActiveOrders"/>
+          and t.status = 0 and t.payment_report_deadline &lt;= now(3) and <include refid="timeoutTeamHasNoActiveOrders"/>
     </update>
+
+    <!-- 先写补报截止，再更新 end_time；两者用同一数据库时间点。 -->
+    <update id="stopActivityTeamSales">
+        update group_buy_team
+        set payment_report_deadline = date_add(now(3), interval coalesce((
+            select window_seconds from group_buy_payment_window_config where effective_at &lt;= now(3)
+            order by effective_at desc, id desc limit 1
+        ), 300) second), end_time = now(3)
+        where activity_id = #{activityId} and mall_id = coalesce(#{owner.mallId}, '')
+          and merchant_id = coalesce(#{owner.merchantId}, '') and status = 0 and end_time > now(3)
+    </update>
+
+    <!-- 即使扫描晚于配置变更，也按该团停止售卖时的历史配置读取。 -->
+    <sql id="paymentReportDeadlineAtEnd">
+        date_add(end_time, interval coalesce((
+            select c.window_seconds from group_buy_payment_window_config c
+            where c.effective_at &lt;= group_buy_team.end_time
+            order by c.effective_at desc, c.id desc limit 1
+        ), 300) second)
+    </sql>
+
+    <update id="openExpiredPaymentWindows">
+        update group_buy_team
+        set payment_report_deadline = <include refid="paymentReportDeadlineAtEnd"/>
+        where status = 0 and end_time &lt;= now(3) and payment_report_deadline is null
+        order by end_time, id limit 500
+    </update>
+
+    <update id="openTeamPaymentWindow">
+        update group_buy_team
+        set payment_report_deadline = <include refid="paymentReportDeadlineAtEnd"/>
+        where team_id = #{teamId} and status = 0 and end_time &lt;= now(3) and payment_report_deadline is null
+    </update>
+
+    <select id="getPaymentReportDeadline" resultType="java.util.Date">
+        select payment_report_deadline from group_buy_team where team_id = #{teamId}
+    </select>
 
     <select id="getTimeoutTeamIdList" resultType="java.lang.String">
         select team_id
         from group_buy_team
-        where now() > end_time and status = 0
+        where payment_report_deadline &lt;= now(3) and status = 0
     </select>
 
 </mapper>

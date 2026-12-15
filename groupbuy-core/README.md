@@ -275,17 +275,20 @@ WHERE table_schema = DATABASE()
 
 新商城写入数据后，如需回退，先停止开放入口并保留数据库备份，优先切到仍具备归属过滤的兼容版本。切回迁移前的应用时，须先在备份中按归属隔离开放商城的数据，同时保留历史商城最新的订单与任务记录。
 
-### 平台大促商品发布
+### 商城大促商品发布
 
-以下接口供运营服务持核心运营凭证调用。路径中的 `submissionId` 是运营平台的正整数商品报名编号。预览和发布使用相同请求体，字段为 `mallId`、`merchantId`、`goodsId`、`name`、`startTime`、`endTime`、`targetCount`、`memberPrice`、`validMinutes`。时间带时区，价格以元计，单团有效期以分钟计，每位用户最多参团一次。
+以下接口供运营服务持核心运营凭证调用。`submissionId` 是商城大促的商品报名编号。预览和发布共用 `mallId`、`merchantId`、`goodsId`、`name`、`startTime`、`endTime`、`validMinutes`。时间带时区，单团有效期以分钟计。
+
+新版请求传 `playType`（`ORDINARY`、`LADDER`、`OLD_BRINGS_NEW`、`SKIP_GROUP`）和 `tiers`。每档提供 `targetCount`、`strategy`、`value`，满减和满折扣同时传 `threshold`。金额以元计，折扣使用 0 到 1 之间的小数。旧版请求沿用 `targetCount` 和 `memberPrice`。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/admin/group-buy/campaign-products/{submissionId}/preview` | 校验商城状态、商品归属、拼团价格和活动冲突，不占用商品映射 |
-| PUT | `/admin/group-buy/campaign-products/{submissionId}` | 在活动有效期内首次发布，成功返回 `data.activityId`。同一报名、归属和配置可安全重试 |
-| POST | `/admin/group-buy/campaign-products/{submissionId}/offline` | 停止该报名的新开团，已有组队继续处理。重复关闭成功，未发布的报名也会禁止后续发布 |
+| GET | `/admin/group-buy/campaign-products/catalog` | 按商城、商铺及游标返回报名可选商品 |
+| POST | `/admin/group-buy/campaign-products/{submissionId}/preview` | 校验商城状态、商品归属、拼团优惠和活动冲突 |
+| PUT | `/admin/group-buy/campaign-products/{submissionId}` | 按发布时的商品原价复算并固定活动价格。相同报名编号及配置可重试 |
+| POST | `/admin/group-buy/campaign-products/{submissionId}/offline` | 停止开团和参团，旧团进入支付补报。重复关闭成功，预先关闭能阻止晚到的发布请求 |
 
-`E0036` 表示价格或成团人数不合法，`E0040` 表示归属内没有对应商品，`E0042` 表示商品映射或在途组队存在冲突，`E0041` 表示无法按当前状态发布或更新，`E0043` 表示商城未启用或管理凭证校验未通过。调用超时后按原报名编号和原配置重试。大促商品由运营服务关闭。升级核心服务前执行[大促商品发布记录迁移](db/migration/2026-12-07-1-campaign-products.sql)。
+`E0036` 表示价格或团规则不合法，`E0040` 表示归属内没有对应商品，`E0042` 表示该商品已有时段冲突，`E0041` 表示无法按当前状态发布或更新，`E0043` 表示商城未启用或管理凭证校验未通过。使用已有库时，先核对[发布记录迁移](db/migration/2026-12-07-1-campaign-products.sql)，再执行[支付补报窗口迁移](db/migration/2026-12-14-3-payment-report-window.sql)和[商城大促发布迁移](db/migration/2026-12-14-4-campaign-publication.sql)。
 
 ### 商品页试算 `/index/calc`
 
@@ -394,6 +397,8 @@ WHERE table_schema = DATABASE()
 
 商城确认支付渠道结果后再调用结算，金额单位为元，使用原始支付时间检查截止边界，数据库按秒保存支付确认。实付金额与锁单金额不符返回 `E0052`，订单补查返回最近一次金额异常的报告，供商城核对。重复确认已处理的同一笔付款不会重复计数。`isComplete` 为 true 表示该请求促成成团，`teamStatus` 表示团当前状态。订单已关单但后来收到有效付款时，`refundRequired` 为 true，商城根据实际支付结果自行处理资金退款。
 
+活动下架或到期时立即停止开团和参团。只有在截止前已付款的锁单可以在补报窗口内继续结算。窗口结束后仍未成团的订单会关闭并通知商城。切换同一商品的活动时，旧团补报可以与新活动售卖并行。已有数据库需先应用[支付补报窗口迁移](db/migration/2026-12-14-3-payment-report-window.sql)。
+
 ### 退单、组队和邀请
 
 - `POST /trade/refund_order` 传 `merchantId`、`userId`、`outTradeNo`。中台按订单状态完成拼团侧退单，商城根据同步返回结果处理本地订单及资金退款。
@@ -407,6 +412,7 @@ WHERE table_schema = DATABASE()
 | key | 默认值 | 说明 |
 |---|---|---|
 | `downgradeSwitch` | `0` | 降级开关，`0` 或 `1`，开启后试算直接拦截 |
+| `paymentReportWindowSeconds` | `300` | 支付补报窗口，1 至 3600 秒，各商城共用。按售卖截止时的配置历史计算并保存团补报截止时间，参数修改无需重启 |
 | `cutRange` | `100` | 切量比例，整数 0–100，按用户 ID 的哈希分桶判断是否放行 |
 | `scBlack` | `s02,c02` | 来源／渠道黑名单，逗号分隔。编码由 1–32 个 ASCII 字母、数字、下划线或短横线组成，整体最多 1024 字符，空字符串表示清除限制 |
 
@@ -414,7 +420,7 @@ WHERE table_schema = DATABASE()
 
 | 方法 | 路径 | 行为 |
 |---|---|---|
-| GET | `/admin/group-buy/dcc/config` | 查询三项参数的已保存值，尚未设置时返回默认值 |
+| GET | `/admin/group-buy/dcc/config` | 查询参数的已保存值，尚未设置时返回默认值 |
 | PUT | `/admin/group-buy/dcc/config/{key}` | 请求体 `{"value":"75"}`，保存并返回 `{key,value}` |
 | POST | `/dcc/config/update?key=&value=` | 既有运维入口，沿用原请求参数及响应格式 |
 
@@ -449,7 +455,7 @@ WHERE table_schema = DATABASE()
 | `TeamSuccessNotifyJob` | 每 10 秒 | 补偿发送拼团完成回调 |
 | `OrderRefundNotifyJob` | 每 10 秒 | 补偿发送退单回调 |
 | `HeaderRefundNotifyJob` | 每 10 秒 | 补偿发送团长退单补偿回调 |
-| `TeamTimeOutRefundJob` | 每 15 分钟 | 超时未成团的组队自动退单，并失效邀请码 |
+| `TeamTimeOutRefundJob` | 默认每 10 秒 | 结算补报窗口结束后处理未成团订单，并失效邀请码 |
 
 多实例部署时，各任务通过 Redis 分布式锁保证同一时刻只有一个实例执行。
 

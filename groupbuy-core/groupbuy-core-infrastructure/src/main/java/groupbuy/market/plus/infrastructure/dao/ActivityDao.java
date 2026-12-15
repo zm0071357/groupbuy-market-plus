@@ -13,10 +13,10 @@ public interface ActivityDao {
     Activity getScopedActivityById(@Param("activityId") Long activityId, @Param("owner") ActivityOwnerVO owner);
 
     /** 命中运营活动时锁行，与下架串行，重新确认开团时间和开关。 */
-    Activity getManagedOpeningForUpdate(Long activityId);
+    Activity getManagedOpeningForShare(Long activityId);
 
     /** 锁定商城商家下的活动，与下架操作串行检查开团条件。 */
-    Activity getScopedManagedOpeningForUpdate(@Param("activityId") Long activityId,
+    Activity getScopedManagedOpeningForShare(@Param("activityId") Long activityId,
                                               @Param("owner") ActivityOwnerVO owner);
 
     /** 创建已发布的档位活动。 */

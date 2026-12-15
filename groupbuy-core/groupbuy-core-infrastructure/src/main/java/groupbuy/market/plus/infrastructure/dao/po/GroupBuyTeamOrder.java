@@ -75,6 +75,9 @@ public class GroupBuyTeamOrder {
      */
     private Date endTime;
 
+    /** 组队当前对外售卖截止时点，可能因活动下架提前。 */
+    private Date teamSalesEndTime;
+
     /**
      * 商品ID
      */

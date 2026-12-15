@@ -96,15 +96,23 @@ public class ActivityAdminService {
                 skipGroupEnabled ? draft.skipGroupPrice().setScale(2) : null, draft.eligibilityShopId());
     }
 
+    void validateCampaignOfferDraft(ActivityDraftVO draft) {
+        validateDraftShape(draft, true);
+    }
+
     private void validateDraftShape(ActivityDraftVO draft) {
-        if (draft == null || !text(draft.name(), 64) || !text(draft.goodsId(), 32)
+        validateDraftShape(draft, false);
+    }
+
+    private void validateDraftShape(ActivityDraftVO draft, boolean deferredPrice) {
+        if (draft == null || !text(draft.name(), deferredPrice ? 100 : 64) || !text(draft.goodsId(), 32)
                 || !text(draft.source(), 16) || !text(draft.channel(), 16)
                 || draft.eligibilityShopId() != null && (!text(draft.eligibilityShopId(), 64)
                      || draft.eligibilityShopId().codePoints().anyMatch(Character::isISOControl))
                 || draft.startTime() == null || draft.endTime() == null || !draft.startTime().isBefore(draft.endTime())
                 || draft.validMinutes() == null || draft.validMinutes() < 1 || draft.validMinutes() > 10080
                 || draft.userLimit() == null || draft.userLimit() < 1 || draft.userLimit() > 10000
-                || draft.tiers() == null || draft.tiers().isEmpty() || draft.tiers().size() > 10
+                || draft.tiers() == null || (!deferredPrice && draft.tiers().isEmpty()) || draft.tiers().size() > 10
                 || draft.tiers().stream().anyMatch(tier -> tier != null && tier.targetCount() != null && tier.targetCount() > 10000)) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
@@ -164,13 +172,22 @@ public class ActivityAdminService {
 
     /** 同步商家选中的商品及用于活动校验的原价。 */
     public void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice) {
+        syncProduct(owner, goodsId, name, originalPrice, null);
+    }
+
+    /** 同步商城商品及可选的上架状态。 */
+    public void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice, Boolean enabled) {
         if (owner.isLegacy() || !text(goodsId, 32) || !text(name, 64)
                 || goodsId.codePoints().anyMatch(Character::isISOControl)
                 || name.codePoints().anyMatch(Character::isISOControl)
                 || !GroupBuyPrice.isValidOffer(originalPrice, MAX_SYNC_PRODUCT_PRICE)) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
-        repository.syncProduct(owner, goodsId, name, originalPrice.setScale(2));
+        if (enabled == null) {
+            repository.syncProduct(owner, goodsId, name, originalPrice.setScale(2));
+        } else {
+            repository.syncProduct(owner, goodsId, name, originalPrice.setScale(2), enabled);
+        }
     }
 
     private void validatePage(long afterId, int limit) {

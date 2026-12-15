@@ -50,6 +50,9 @@ public class Sku {
      */
     private BigDecimal originalPrice;
 
+    /** 商城同步的上架状态。 */
+    private Boolean enabled;
+
     /**
      * 创建时间
      */

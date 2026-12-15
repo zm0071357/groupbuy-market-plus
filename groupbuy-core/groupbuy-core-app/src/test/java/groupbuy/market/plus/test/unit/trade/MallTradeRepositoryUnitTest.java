@@ -11,6 +11,7 @@ import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
 import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
 import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
 import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImpl;
+import groupbuy.market.plus.infrastructure.adapter.repository.SkipGroupLedger;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
 import groupbuy.market.plus.infrastructure.dao.NotifyTaskDao;
@@ -50,13 +51,14 @@ public class MallTradeRepositoryUnitTest {
     private static final String CALLBACK_URL = "https://mall-a.example/callback";
     private static final Date CREATED_AT = new Date(1000);
     private static final Date PAID_AT = new Date(2000);
-    private static final Date DEADLINE = new Date(3000);
+    private static final Date DEADLINE = new Date(System.currentTimeMillis() + 60_000);
     private static final BigDecimal LOCKED_AMOUNT = new BigDecimal("52.00");
 
     private final GroupBuyTeamDao teams = mock(GroupBuyTeamDao.class);
     private final GroupBuyTeamOrderDao orders = mock(GroupBuyTeamOrderDao.class);
     private final NotifyTaskDao internalNotifications = mock(NotifyTaskDao.class);
     private final MallTradeNotificationService notifications = mock(MallTradeNotificationService.class);
+    private final SkipGroupLedger skipGroupLedger = mock(SkipGroupLedger.class);
     private final TradeRepositoryImpl repository = new TradeRepositoryImpl();
 
     @Before
@@ -65,6 +67,7 @@ public class MallTradeRepositoryUnitTest {
         ReflectionTestUtils.setField(repository, "groupBuyTeamOrderDao", orders);
         ReflectionTestUtils.setField(repository, "notifyTaskDao", internalNotifications);
         ReflectionTestUtils.setField(repository, "mallTradeNotificationService", notifications);
+        ReflectionTestUtils.setField(repository, "skipGroupLedger", skipGroupLedger);
         when(teams.getScopedTeamForUpdate(any())).thenReturn(GroupBuyTeam.builder()
                 .teamId(TEAM).activityId(1L).status(0).endTime(DEADLINE).notifyUrl(CALLBACK_URL).build());
     }
@@ -76,6 +79,16 @@ public class MallTradeRepositoryUnitTest {
         when(orders.findMallOrder(any())).thenReturn(existing);
         assertNull(repository.findMallOrder(OWNER, "order-a"));
         assertEquals("Order-A", repository.findMallOrder(OWNER, "Order-A").getOutTradeNo());
+    }
+
+    @Test
+    public void replayUsesTheShortenedSalesDeadlineAfterOffline() {
+        GroupBuyTeamOrder order = persisted(OrderStatusEnum.CREATE, null);
+        order.setEndTime(new Date(5000));
+        order.setTeamSalesEndTime(new Date(4000));
+        when(orders.findMallOrder(any())).thenReturn(order);
+
+        assertEquals(new Date(4000), repository.findMallOrder(OWNER, OUT_TRADE_NO).getEndTime());
     }
 
     @Test
@@ -101,6 +114,7 @@ public class MallTradeRepositoryUnitTest {
         sequence.verify(teams).incrementScopedCompleteCount(any());
         sequence.verify(notifications).enqueueTeamCompleted(OWNER, 1L, TEAM, List.of(OUT_TRADE_NO), CALLBACK_URL);
         verify(orders, times(1)).updateScopedOrderStatusComplete(any());
+        verify(skipGroupLedger).earn(List.of(paid));
     }
 
     @Test
@@ -122,6 +136,25 @@ public class MallTradeRepositoryUnitTest {
         verify(orders).recordScopedPaymentMismatch(argThat(order -> ORDER.equals(order.getOrderId())
                 && TEAM.equals(order.getTeamId()) && "mall-a".equals(order.getMallId()) && "seller-a".equals(order.getMerchantId())
                 && rawTime.equals(order.getReportedPaidAt()) && reported.equals(order.getReportedPaidAmount())));
+    }
+
+    @Test
+    public void acceptsPaymentBeforeSalesDeadlineUntilTheSavedReportDeadline() {
+        GroupBuyTeam team = GroupBuyTeam.builder().teamId(TEAM).status(0)
+                .endTime(new Date(3000))
+                .paymentReportDeadline(new Date(System.currentTimeMillis() + 60_000)).build();
+        when(teams.getScopedTeamForUpdate(any())).thenReturn(team);
+        when(orders.getScopedOrderForUpdate(any())).thenReturn(persisted(OrderStatusEnum.CREATE, null));
+        when(orders.updateScopedOrderStatusComplete(any())).thenReturn(1);
+        when(teams.incrementScopedCompleteCount(any())).thenReturn(1);
+
+        assertNull(repository.settleOrder(confirmation(LOCKED_AMOUNT)));
+        verify(orders).updateScopedOrderStatusComplete(any());
+
+        team.setPaymentReportDeadline(new Date(4000));
+        assertEquals("E0016", assertThrows(AppException.class,
+                () -> repository.settleOrder(confirmation(LOCKED_AMOUNT))).getCode());
+        verify(orders, times(1)).updateScopedOrderStatusComplete(any());
     }
 
     @Test

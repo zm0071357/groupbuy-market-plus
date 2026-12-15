@@ -65,7 +65,9 @@ public class DccParameterHttpUnitTest {
 
             mvc.perform(get(ADMIN_PATH).header(HttpHeaders.AUTHORIZATION, AUTHORIZATION))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.length()").value(3))
+                    .andExpect(jsonPath("$.data.length()").value(4))
+                    .andExpect(jsonPath("$.data[3].key").value("paymentReportWindowSeconds"))
+                    .andExpect(jsonPath("$.data[3].value").value("300"))
                     .andExpect(jsonPath("$.data[0].value").value("0"))
                     .andExpect(jsonPath("$.data[1].key").value("cutRange"))
                     .andExpect(jsonPath("$.data[1].value").value("75"));
@@ -86,6 +88,15 @@ public class DccParameterHttpUnitTest {
                             .param("key", "cutRange").param("value", "101"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("0002"));
+            mvc.perform(put(ADMIN_PATH + "/paymentReportWindowSeconds").header(HttpHeaders.AUTHORIZATION, AUTHORIZATION)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"value\":\"600\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.value").value("600"));
+            mvc.perform(put(ADMIN_PATH + "/paymentReportWindowSeconds").header(HttpHeaders.AUTHORIZATION, AUTHORIZATION)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"value\":\"3601\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("0002"));
+            verify(repository).saveAndRefresh(DccParameter.PAYMENT_REPORT_WINDOW, "600");
             verify(repository).saveAndRefresh(DccParameter.SC_BLACK, "s01,c01");
             verify(repository).saveAndRefresh(DccParameter.SC_BLACK, "");
         }

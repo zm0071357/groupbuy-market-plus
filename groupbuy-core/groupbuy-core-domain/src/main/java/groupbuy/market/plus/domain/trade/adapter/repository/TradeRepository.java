@@ -288,4 +288,7 @@ public interface TradeRepository {
     /** 获取用户在当前来源渠道的免拼次数与累计进度。 */
     SkipGroupBalanceVO getSkipGroupBalance(String userId, String source, String channel);
 
+    /** 查询商城及店铺范围内的用户免拼机会。 */
+    SkipGroupBalanceVO getSkipGroupBalance(ActivityOwnerVO owner, String userId, String source, String channel);
+
 }

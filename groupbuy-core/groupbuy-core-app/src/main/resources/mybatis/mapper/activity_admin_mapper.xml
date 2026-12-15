@@ -10,22 +10,24 @@
     <resultMap id="adminProduct" type="groupbuy.market.plus.infrastructure.dao.po.Sku"
                extends="groupbuy.market.plus.infrastructure.dao.SkuDao.dataMap">
         <result column="external_goods_id" property="externalGoodsId"/>
+        <result column="enabled" property="enabled"/>
     </resultMap>
     <resultMap id="campaignProduct" type="groupbuy.market.plus.infrastructure.dao.po.CampaignProduct">
         <result column="activity_id" property="activityId"/>
         <result column="mall_id" property="mallId"/>
         <result column="merchant_id" property="merchantId"/>
         <result column="is_offline" property="offline"/>
+        <result column="campaign_request" property="campaignRequest"/>
     </resultMap>
     <sql id="owner">
         mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId}
     </sql>
     <select id="products" resultMap="adminProduct">
-        select id, goods_id, external_goods_id, goods_name, source, channel, original_price
-        from sku where <include refid="owner"/> and id > #{afterId} order by id limit #{limit}
+        select id, goods_id, external_goods_id, goods_name, source, channel, original_price, enabled
+        from sku where <include refid="owner"/> and enabled = 1 and id > #{afterId} order by id limit #{limit}
     </select>
     <select id="product" resultMap="adminProduct">
-        select id, goods_id, external_goods_id, goods_name, source, channel, original_price
+        select id, goods_id, external_goods_id, goods_name, source, channel, original_price, enabled
         from sku where <include refid="owner"/>
         <choose>
             <when test="owner.mallId != ''">and external_goods_id = #{goodsId}</when>
@@ -35,12 +37,13 @@
         <if test="lock">for update</if>
     </select>
     <insert id="insertScopedProduct">
-        insert into sku (mall_id, merchant_id, goods_id, external_goods_id, goods_name, source, channel, original_price, create_time, update_time)
+        insert into sku (mall_id, merchant_id, goods_id, external_goods_id, goods_name, source, channel, original_price, enabled, create_time, update_time)
         values (#{owner.mallId}, #{owner.merchantId}, #{sku.goodsId}, #{sku.externalGoodsId}, #{sku.goodsName},
-                #{sku.source}, #{sku.channel}, #{sku.originalPrice}, now(), now())
+                #{sku.source}, #{sku.channel}, #{sku.originalPrice}, coalesce(#{sku.enabled,jdbcType=TINYINT}, 1), now(), now())
     </insert>
     <update id="updateScopedProduct">
-        update sku set goods_name = #{sku.goodsName}, original_price = #{sku.originalPrice}, update_time = now()
+        update sku set goods_name = #{sku.goodsName}, original_price = #{sku.originalPrice},
+            enabled = coalesce(#{sku.enabled,jdbcType=TINYINT}, enabled), update_time = now()
         where <include refid="owner"/> and external_goods_id = #{sku.externalGoodsId}
     </update>
     <select id="list" resultMap="draft">
@@ -69,27 +72,24 @@
         and goods_id = #{mapping.goodsId} and source = #{mapping.source} and channel = #{mapping.channel}
         for update
     </select>
-    <!-- 保留历史活动及组队，只替换同一商家已停止营业且没有在途组队的商品映射。 -->
+    <!-- 保留历史活动及组队，只替换同一商家已停止售卖的商品映射，旧团结算独立继续。 -->
     <update id="replaceInactiveMapping">
         update sc_sku_activity m
         left join activity a on a.activity_id = m.activity_id and a.mall_id = m.mall_id and a.merchant_id = m.merchant_id
         set m.activity_id = #{mapping.activityId}, m.tiers_json = #{mapping.tiersJson},
             m.skip_group_price = #{mapping.skipGroupPrice,jdbcType=DECIMAL},
-            m.eligibility_shop_id = #{mapping.eligibilityShopId,jdbcType=VARCHAR}, m.update_time = now()
+            m.eligibility_shop_id = #{mapping.eligibilityShopId,jdbcType=VARCHAR},
+            m.campaign_original_price = #{mapping.campaignOriginalPrice,jdbcType=DECIMAL}, m.update_time = now()
         where m.mall_id = #{owner.mallId} and m.merchant_id = #{owner.merchantId}
           and m.goods_id = #{mapping.goodsId} and m.source = #{mapping.source} and m.channel = #{mapping.channel}
-          and (a.activity_id is null or a.status != 1 or a.opening_enabled = 0 or a.end_time &lt; now())
-          and not exists (
-            select 1 from group_buy_team t where t.activity_id = m.activity_id and t.goods_id = m.goods_id
-              and t.source = m.source and t.channel = m.channel and t.status = 0 and t.end_time >= now()
-          )
+          and (a.activity_id is null or a.status != 1 or a.opening_enabled = 0 or a.end_time &lt;= now())
     </update>
     <insert id="insertMapping">
         insert into sc_sku_activity (mall_id, merchant_id, activity_id, goods_id, source, channel, tiers_json,
-            skip_group_price, eligibility_shop_id, create_time, update_time)
+            skip_group_price, eligibility_shop_id, campaign_original_price, create_time, update_time)
         values (#{owner.mallId}, #{owner.merchantId}, #{mapping.activityId}, #{mapping.goodsId}, #{mapping.source},
             #{mapping.channel}, #{mapping.tiersJson}, #{mapping.skipGroupPrice,jdbcType=DECIMAL},
-            #{mapping.eligibilityShopId,jdbcType=VARCHAR}, now(), now())
+            #{mapping.eligibilityShopId,jdbcType=VARCHAR}, #{mapping.campaignOriginalPrice,jdbcType=DECIMAL}, now(), now())
     </insert>
     <update id="stopManagedOpening">
         update activity set opening_enabled = 0, update_time = now()
@@ -99,7 +99,7 @@
         select enabled from group_buy_mall where mall_id = #{mallId}
         <if test="lock">for share</if>
     </select>
-    <!-- 预览只检查相交活动及预计仍在途的组队，正式发布时再按当前状态锁定商品。 -->
+    <!-- 预览只检查售卖时段相交的活动，正式发布时再按当前状态锁定商品。 -->
     <select id="hasCampaignConflict" resultType="boolean">
         select exists (
             select 1 from sku s
@@ -108,12 +108,8 @@
             left join activity a on a.activity_id = m.activity_id and a.mall_id = m.mall_id and a.merchant_id = m.merchant_id
             where s.mall_id = #{owner.mallId} and s.merchant_id = #{owner.merchantId}
               and s.external_goods_id = #{draft.goodsId} and s.source = #{draft.source} and s.channel = #{draft.channel}
-              and ((a.status = 1 and a.opening_enabled = 1
-                  and a.start_time &lt; #{draft.endTime} and a.end_time > #{draft.startTime})
-                or exists (select 1 from group_buy_team t where t.mall_id = m.mall_id
-                    and t.merchant_id = m.merchant_id and t.activity_id = m.activity_id and t.goods_id = m.goods_id
-                    and t.source = m.source and t.channel = m.channel and t.status = 0
-                    and t.end_time >= greatest(now(), #{draft.startTime})))
+              and a.status = 1 and coalesce(a.opening_enabled, 1) = 1
+              and a.start_time &lt; #{draft.endTime} and a.end_time > #{draft.startTime}
         )
     </select>
     <!-- 首次请求留存报名主键，后续发布、关闭和重试都在该主键上串行。 -->
@@ -122,9 +118,15 @@
         on duplicate key update submission_id = submission_id
     </insert>
     <select id="findCampaignProductForUpdate" resultMap="campaignProduct">
-        select activity_id, mall_id, merchant_id, is_offline
+        select activity_id, mall_id, merchant_id, is_offline, campaign_request
         from group_buy_campaign_product where submission_id = #{submissionId} for update
     </select>
+    <update id="recordCampaignOfferPublication">
+        update group_buy_campaign_product
+        set mall_id = #{owner.mallId}, merchant_id = #{owner.merchantId}, activity_id = #{activityId},
+            campaign_request = #{campaignRequest}
+        where submission_id = #{submissionId} and activity_id is null and is_offline = 0
+    </update>
     <update id="recordCampaignPublication">
         update group_buy_campaign_product
         set activity_id = #{activityId}, mall_id = #{owner.mallId}, merchant_id = #{owner.merchantId}

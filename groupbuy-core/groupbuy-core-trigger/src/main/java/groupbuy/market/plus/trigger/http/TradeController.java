@@ -141,6 +141,16 @@ public class TradeController implements TradeService {
                 throw new AppException(ResponseCodeEnum.E0033.getCode(), ResponseCodeEnum.E0033.getInfo());
             }
 
+            var selectedActivity = trialBalanceEntity.getActivityVO();
+            if (openingMallTeam && selectedActivity.getCampaignOriginalPrice() != null
+                    && selectedActivity.getTiers().size() > 1 && lockOrderRequestDTO.getTierId() == null) {
+                throw failure(ResponseCodeEnum.E0035);
+            }
+            boolean skipOnly = selectedActivity.isCampaignSkipOnly();
+            if (owner != null && Boolean.TRUE.equals(lockOrderRequestDTO.getSkipGroup()) != skipOnly) {
+                throw failure(ResponseCodeEnum.E0044);
+            }
+
             // 锁单
             lockOrderEntity = lockOrderService.lockOrder(
                     UserEntity.builder()
@@ -484,7 +494,9 @@ public class TradeController implements TradeService {
                     || !validMallOrderNo(request.getOutTradeNo())
                     || (StringUtils.isNotBlank(request.getTeamId()) && !validId(request.getTeamId(), 32))
                     || (StringUtils.isNotBlank(request.getInviteId()) && !validId(request.getInviteId(), 32))
-                    || Boolean.TRUE.equals(request.getSkipGroup()) || request.getNotifyConfig() != null) {
+                    || Boolean.TRUE.equals(request.getSkipGroup()) && (StringUtils.isNotBlank(request.getTeamId())
+                        || StringUtils.isNotBlank(request.getInviteId()) || request.getTierId() != null)
+                    || request.getNotifyConfig() != null) {
                 throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
             }
             return;
@@ -519,6 +531,9 @@ public class TradeController implements TradeService {
     }
 
     private Long scopedTier(LockOrderRequestDTO request) {
+        if (Boolean.TRUE.equals(request.getSkipGroup())) {
+            return null;
+        }
         if (request.getTierId() != null) {
             return request.getTierId();
         }
@@ -531,7 +546,7 @@ public class TradeController implements TradeService {
     private MallTradeQueryService.LockIntent lockIntent(LockOrderRequestDTO request) {
         return new MallTradeQueryService.LockIntent(request.getUserId(), request.getGoodsId(), request.getActivityId(),
                 StringUtils.defaultIfBlank(request.getTeamId(), null), StringUtils.defaultIfBlank(request.getInviteId(), null),
-                scopedTier(request));
+                Boolean.TRUE.equals(request.getSkipGroup()) ? 0L : scopedTier(request));
     }
 
     private NotifyConfigVO lockNotifyConfig(ActivityOwnerVO owner, LockOrderRequestDTO.NotifyConfig config,

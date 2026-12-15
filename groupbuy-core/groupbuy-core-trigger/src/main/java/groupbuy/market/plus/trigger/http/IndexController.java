@@ -140,10 +140,11 @@ public class IndexController implements IndexService {
                     .build();
 
             IndexResponseDTO.SkipGroup skipGroup = null;
-            if (owner.isLegacy() && eligible && canOpen && !oldBringsNewEnabled
+            if ((owner.isLegacy() || activity.isCampaignSkipOnly()) && eligible && canOpen && !oldBringsNewEnabled
                     && GroupBuyPrice.isValidOffer(activity.getSkipGroupPrice(), trialBalanceEntity.getOriginalPrice())) {
-                SkipGroupBalanceVO balance = lockOrderService.getSkipGroupBalance(indexRequestDTO.getUserId(),
-                        source, channel);
+                SkipGroupBalanceVO balance = owner.isLegacy()
+                        ? lockOrderService.getSkipGroupBalance(indexRequestDTO.getUserId(), source, channel)
+                        : lockOrderService.getSkipGroupBalance(owner, indexRequestDTO.getUserId(), source, channel);
                 skipGroup = new IndexResponseDTO.SkipGroup(activity.getSkipGroupPrice(), balance.available(), balance.ordersUntilNext());
             }
             IndexResponseDTO indexResponseDTO = IndexResponseDTO.builder()
@@ -151,7 +152,7 @@ public class IndexController implements IndexService {
                     .goods(goods)
                     .tiers(tiers)
                     .skipGroup(skipGroup)
-                    .customerEligibility(owner.isLegacy()
+                    .customerEligibility(owner.isLegacy() || oldBringsNewEnabled
                             ? customerEligibility(indexRequestDTO.getUserId(), oldBringsNewEnabled, eligible, canOpen)
                             : null)
                     .teamList(teamList)

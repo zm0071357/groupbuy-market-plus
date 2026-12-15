@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
+import groupbuy.market.plus.domain.activity.model.valobj.CampaignProductOfferVO;
+import groupbuy.market.plus.domain.activity.service.admin.CampaignProductPricing;
+import groupbuy.market.plus.domain.activity.service.discount.impl.ZKServiceImpl;
 import groupbuy.market.plus.infrastructure.adapter.repository.ActivityAdminRepositoryImpl;
 import groupbuy.market.plus.infrastructure.dao.ActivityAdminDao;
 import groupbuy.market.plus.infrastructure.dao.ActivityDao;
@@ -18,10 +21,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -103,6 +108,53 @@ public class CampaignProductRepositoryUnitTest {
 
         assertEquals("E0041", assertThrows(AppException.class, () -> repository.offline(OWNER, ACTIVITY_ID)).getCode());
         verify(adminDao, never()).stopManagedOpening(OWNER, ACTIVITY_ID);
+    }
+
+    @Test
+    public void campaignOfferUsesActualPriceAndReplaysAfterNameOrOriginalPriceChanges() {
+        CampaignProductPricing pricing = new CampaignProductPricing();
+        ReflectionTestUtils.setField(pricing, "disCountServiceMap", Map.of("ZK", new ZKServiceImpl()));
+        ReflectionTestUtils.setField(repository, "campaignPricing", pricing);
+        var offer = pricing.normalize(new CampaignProductOfferVO(CampaignProductOfferVO.PlayType.LADDER, List.of(
+                new CampaignProductOfferVO.Tier(2, "ZK", new BigDecimal("0.90"), null),
+                new CampaignProductOfferVO.Tier(4, "ZK", new BigDecimal("0.80"), null))));
+        CampaignProduct publication = new CampaignProduct();
+        ManagedActivity draftRow = new ManagedActivity();
+        when(adminDao.findCampaignProductForUpdate(SUBMISSION_ID)).thenReturn(publication);
+        when(adminDao.campaignMallEnabled("mall-a", true)).thenReturn(true);
+        when(adminDao.product(OWNER, "sku-1", "open", "default", true)).thenReturn(Sku.builder()
+                .goodsId("internal-01").source("open").channel("default").originalPrice(new BigDecimal("90.00")).build());
+        when(adminDao.create(eq(OWNER), any())).thenAnswer(invocation -> {
+            ManagedActivity row = invocation.getArgument(1);
+            row.setId(ACTIVITY_ID);
+            draftRow.setId(ACTIVITY_ID);
+            draftRow.setState("DRAFT");
+            draftRow.setDraftJson(row.getDraftJson());
+            return 1;
+        });
+        when(adminDao.find(OWNER, ACTIVITY_ID, true)).thenReturn(draftRow);
+        when(activityDao.insertManaged(any())).thenReturn(1);
+        when(adminDao.findMappedActivity(eq(OWNER), any())).thenReturn(null);
+        when(adminDao.insertMapping(eq(OWNER), any())).thenReturn(1);
+        when(adminDao.changeState(eq(OWNER), any())).thenReturn(1);
+        when(adminDao.recordCampaignOfferPublication(eq(SUBMISSION_ID), eq(OWNER), eq(ACTIVITY_ID), any()))
+                .thenAnswer(invocation -> {
+                    publication.setMallId(OWNER.getMallId());
+                    publication.setMerchantId(OWNER.getMerchantId());
+                    publication.setActivityId(ACTIVITY_ID);
+                    publication.setCampaignRequest(invocation.getArgument(3));
+                    return 1;
+                });
+
+        assertEquals(ACTIVITY_ID, repository.publishCampaignOffer(SUBMISSION_ID, OWNER, DRAFT, offer));
+        ActivityDraftVO renamed = new ActivityDraftVO("新活动名", DRAFT.goodsId(), DRAFT.source(), DRAFT.channel(),
+                DRAFT.startTime(), DRAFT.endTime(), DRAFT.validMinutes(), DRAFT.userLimit(), List.of(), false, null, null);
+        assertEquals(ACTIVITY_ID, repository.publishCampaignOffer(SUBMISSION_ID, OWNER, renamed, offer));
+
+        verify(adminDao).product(OWNER, "sku-1", "open", "default", true);
+        verify(adminDao).insertMapping(eq(OWNER), argThat(mapping ->
+                new BigDecimal("90.00").equals(mapping.getCampaignOriginalPrice())
+                        && mapping.getTiersJson().contains("81.00") && mapping.getTiersJson().contains("72.00")));
     }
 
     @Test
