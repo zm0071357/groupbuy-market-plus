@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { ChevronRight, ClipboardList, LogOut, Menu, Store, UserRound, X } from 'lucide-vue-next'
+import { ChevronRight, ClipboardList, LogOut, Megaphone, Menu, Store, UserRound, X } from 'lucide-vue-next'
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, DialogTrigger } from 'reka-ui'
 import { useSessionStore } from '../stores/session'
 import { NAVIGATION_GROUPS, canAccessNavigation } from '../system-navigation'
@@ -16,14 +16,23 @@ const displayName = computed(() => session.operator?.displayName || session.merc
 const initial = computed(() => Array.from(displayName.value)[0] || '员')
 const merchantNavigation = [
   { label: '商城接入', items: [{ name: 'merchant-applications', label: '我的申请', icon: ClipboardList }] },
+  { label: '商城运营', items: [{ name: 'mall-campaigns', label: '商城大促', icon: Megaphone }] },
   { label: '商铺经营', items: [{ name: 'merchant-shops', label: '我的商铺', icon: Store }] },
 ]
 const visibleGroups = computed(() => session.merchant
-  ? merchantNavigation.filter(group => session.canApply || group.label === '商铺经营')
+  ? merchantNavigation.filter(group => {
+    if (group.label === '商城接入') return session.canApply
+    if (group.label === '商城运营') return session.campaignAccess.length > 0
+    return true
+  })
   : NAVIGATION_GROUPS.map(group => ({
     label: group.label,
     items: group.items.filter(link => canAccessNavigation(link, session.hasPermission)),
   })).filter(group => group.items.length > 0))
+
+watch(() => session.merchant?.id, (accountId) => {
+  if (accountId) void session.refreshCampaignAccess().catch(() => {})
+}, { immediate: true })
 
 function sectionSelected(name: string) {
   return (name === 'merchant-applications' && route.meta.merchantOnboarding)
