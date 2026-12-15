@@ -22,6 +22,10 @@ public class MerchantWebConfiguration implements WebMvcConfigurer {
         registry.addInterceptor(sessionInterceptor)
                 .addPathPatterns("/merchant/api/v1/auth/me", "/merchant/api/v1/auth/logout",
                         MerchantOnboardingApi.BASE, MerchantOnboardingApi.ONBOARDING_BASE + "/**",
-                        ShopMembershipApi.BASE, ShopMembershipApi.BASE + "/**");
+                        ShopMembershipApi.BASE, ShopMembershipApi.BASE + "/**",
+                        "/merchant/api/v1/campaign-access", "/merchant/api/v1/malls/*/campaigns",
+                        "/merchant/api/v1/malls/*/campaigns/**", "/merchant/api/v1/malls/*/campaign-grants",
+                        "/merchant/api/v1/shops/*/campaigns", "/merchant/api/v1/shops/*/campaigns/**",
+                        "/merchant/api/v1/shops/*/campaign-products");
     }
 }

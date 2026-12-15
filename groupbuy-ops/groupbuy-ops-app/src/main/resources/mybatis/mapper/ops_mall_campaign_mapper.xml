@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.ICampaignDao">
+    <resultMap id="access" type="groupbuy.ops.domain.campaign.CampaignModels$Access">
+        <constructor>
+            <arg column="mall_id" javaType="string"/>
+            <arg column="can_publish" javaType="_boolean"/>
+            <arg column="can_review" javaType="_boolean"/>
+            <arg column="is_owner" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="grant" type="groupbuy.ops.domain.campaign.CampaignModels$Grant">
+        <constructor>
+            <arg column="account_id" javaType="_long"/>
+            <arg column="can_publish" javaType="_boolean"/>
+            <arg column="can_review" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="campaign" type="groupbuy.ops.infrastructure.dao.ICampaignDao$CampaignRow">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="mall_id" javaType="string"/>
+            <arg column="name" javaType="string"/>
+            <arg column="rules" javaType="string"/>
+            <arg column="registration_start" javaType="java.time.Instant"/>
+            <arg column="registration_end" javaType="java.time.Instant"/>
+            <arg column="start_time" javaType="java.time.Instant"/>
+            <arg column="end_time" javaType="java.time.Instant"/>
+            <arg column="campaign_rules" javaType="string"/>
+            <arg column="status" javaType="groupbuy.ops.domain.campaign.CampaignModels$CampaignStatus"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="submission" type="groupbuy.ops.infrastructure.dao.ICampaignDao$SubmissionRow">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="campaign_id" javaType="_long"/>
+            <arg column="mall_id" javaType="string"/>
+            <arg column="shop_account_id" javaType="_long"/>
+            <arg column="merchant_id" javaType="string"/>
+            <arg column="offer_json" javaType="string"/>
+            <arg column="status" javaType="groupbuy.ops.domain.campaign.CampaignModels$SubmissionStatus"/>
+            <arg column="reason" javaType="string"/>
+            <arg column="activity_id" javaType="long"/>
+            <arg column="needs_offline" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+    <sql id="campaignColumns">
+        id, mall_id, name, rules, registration_start, registration_end, start_time, end_time, campaign_rules, status
+    </sql>
+    <sql id="submissionColumns">
+        s.id, s.campaign_id, s.mall_id, s.shop_account_id, s.merchant_id, s.offer_json, s.status,
+        s.reason, s.activity_id, s.needs_offline
+    </sql>
+
+    <!-- 已正式入驻的申请人是本商城授权入口。独立读写角色权限只在该商城生效。 -->
+    <select id="access" resultMap="access">
+        SELECT mall_id, MAX(can_publish) AS can_publish, MAX(can_review) AS can_review, MAX(is_owner) AS is_owner
+        FROM (
+            SELECT mall_id, 1 AS can_publish, 1 AS can_review, 1 AS is_owner FROM ops_mall_application
+            WHERE applicant_source = 'MERCHANT' AND applicant_id = #{applicantId} AND status = 'OPENED' AND mall_id IS NOT NULL
+            UNION ALL
+            SELECT mall_id, can_publish, can_review, 0 AS is_owner FROM ops_mall_campaign_grant
+            WHERE account_id = #{accountId} AND (can_publish = 1 OR can_review = 1)
+        ) grants_by_mall
+        GROUP BY mall_id ORDER BY mall_id LIMIT 100
+    </select>
+    <select id="grants" resultMap="grant">
+        SELECT account_id, can_publish, can_review FROM ops_mall_campaign_grant
+        WHERE mall_id = #{mallId} AND account_id > #{after}
+        ORDER BY account_id LIMIT #{limit}
+    </select>
+    <select id="accountExists" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM merchant_account WHERE id = #{accountId})
+    </select>
+    <insert id="saveGrant">
+        INSERT INTO ops_mall_campaign_grant (mall_id, account_id, can_publish, can_review)
+        VALUES (#{mallId}, #{grant.accountId}, #{grant.canPublish}, #{grant.canReview})
+        ON DUPLICATE KEY UPDATE can_publish = #{grant.canPublish}, can_review = #{grant.canReview}
+    </insert>
+    <insert id="reserveGuard">
+        INSERT INTO ops_mall_campaign_guard (mall_id) VALUES (#{mallId})
+        ON DUPLICATE KEY UPDATE mall_id = #{mallId}
+    </insert>
+    <select id="lockMall" resultType="string">
+        SELECT mall_id FROM ops_mall_campaign_guard WHERE mall_id = #{mallId} FOR UPDATE
+    </select>
+    <select id="overlaps" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM ops_campaign WHERE mall_id = #{campaign.mallId} AND id != #{campaign.id}
+            AND status = 'PUBLISHED' AND start_time &lt; #{campaign.draft.endAt} AND end_time > #{campaign.draft.startAt}
+        )
+    </select>
+    <insert id="insertCampaign" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO ops_campaign
+            (mall_id, name, rules, registration_start, registration_end, start_time, end_time,
+             target_count, valid_minutes, campaign_rules, status)
+        VALUES (#{mallId}, #{draft.name}, #{draft.description}, #{draft.enrollStart}, #{draft.enrollEnd},
+                #{draft.startAt}, #{draft.endAt}, #{draft.rules.minPeople}, #{draft.rules.minMinutes}, #{rules}, 'DRAFT')
+    </insert>
+    <select id="find" resultMap="campaign">
+        SELECT <include refid="campaignColumns"/> FROM ops_campaign WHERE id = #{id} AND mall_id = #{mallId}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <select id="campaigns" resultMap="campaign">
+        SELECT <include refid="campaignColumns"/> FROM ops_campaign WHERE mall_id = #{mallId} AND id > #{after}
+        <if test="publicOnly">AND status IN ('PUBLISHED', 'ENDED')</if>
+        ORDER BY id LIMIT #{limit}
+    </select>
+    <update id="updateCampaign">
+        UPDATE ops_campaign SET name = #{campaign.draft.name}, rules = #{campaign.draft.description},
+            registration_start = #{campaign.draft.enrollStart}, registration_end = #{campaign.draft.enrollEnd},
+            start_time = #{campaign.draft.startAt}, end_time = #{campaign.draft.endAt},
+            target_count = #{campaign.draft.rules.minPeople}, valid_minutes = #{campaign.draft.rules.minMinutes},
+            campaign_rules = #{rules}, status = #{campaign.status}
+        WHERE id = #{campaign.id} AND mall_id = #{campaign.mallId}
+    </update>
+    <select id="findSubmission" resultMap="submission">
+        SELECT <include refid="submissionColumns"/> FROM ops_campaign_submission s
+        WHERE s.mall_id = #{mallId} AND s.campaign_id = #{campaignId} AND s.id = #{id} AND s.shop_account_id IS NOT NULL
+        <if test="lock">FOR UPDATE</if>
+    </select>
+    <select id="findProduct" resultMap="submission">
+        SELECT <include refid="submissionColumns"/> FROM ops_campaign_submission s
+        WHERE s.mall_id = #{mallId} AND s.campaign_id = #{campaignId} AND s.shop_account_id = #{shopId} AND s.goods_id = #{goodsId}
+    </select>
+    <insert id="insertSubmission" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO ops_campaign_submission
+            (campaign_id, mall_id, merchant_id, goods_id, submitter_id, status, shop_account_id, offer_json)
+        VALUES (#{campaign.id}, #{campaign.mallId}, #{merchantId}, #{goodsId}, #{actorId}, 'PENDING', #{shopId}, #{offer})
+    </insert>
+    <select id="submissions" resultMap="submission">
+        SELECT <include refid="submissionColumns"/> FROM ops_campaign_submission s
+        WHERE s.mall_id = #{mallId} AND s.campaign_id = #{campaignId} AND s.id > #{after} AND s.shop_account_id IS NOT NULL
+        <if test="shopId != null">AND s.shop_account_id = #{shopId}</if>
+        ORDER BY s.id LIMIT #{limit}
+    </select>
+    <update id="revise">
+        UPDATE ops_campaign_submission SET offer_json = #{offer}, status = 'PENDING', reason = NULL
+        WHERE id = #{application.id} AND mall_id = #{application.mallId} AND status = #{application.status}
+    </update>
+    <update id="transition">
+        UPDATE ops_campaign_submission
+        SET status = #{status}, reason = #{reason,jdbcType=VARCHAR}, activity_id = #{activityId,jdbcType=BIGINT},
+            needs_offline = #{needsOffline}, retry_after = #{retryAfter,jdbcType=TIMESTAMP}
+        WHERE id = #{application.id} AND mall_id = #{application.mallId} AND status = #{application.status}
+            AND needs_offline = #{application.needsOffline}
+    </update>
+    <update id="closeCampaignSubmissions">
+        UPDATE ops_campaign_submission
+        SET needs_offline = CASE WHEN status IN ('APPROVED', 'ACTIVE') THEN 1 ELSE needs_offline END,
+            status = CASE WHEN status = 'PENDING' THEN 'AUDIT_TIMEOUT' ELSE 'OFFLINE' END,
+            reason = '活动已结束', retry_after = #{now}
+        WHERE mall_id = #{campaign.mallId} AND campaign_id = #{campaign.id}
+        AND shop_account_id IS NOT NULL AND status IN ('PENDING', 'APPROVED', 'ACTIVE')
+    </update>
+    <update id="expireAudits">
+        UPDATE ops_campaign_submission s SET status = 'AUDIT_TIMEOUT', reason = '开场前未完成审核'
+        WHERE s.status = 'PENDING' AND s.shop_account_id IS NOT NULL
+        AND EXISTS (SELECT 1 FROM ops_campaign c WHERE c.id = s.campaign_id AND c.mall_id = s.mall_id
+                    AND c.status = 'PUBLISHED' AND c.start_time &lt;= #{now})
+    </update>
+    <select id="duePublishing" resultMap="submission">
+        SELECT <include refid="submissionColumns"/> FROM ops_campaign_submission s
+        INNER JOIN ops_campaign c ON c.id = s.campaign_id AND c.mall_id = s.mall_id
+        WHERE s.status = 'APPROVED' AND s.shop_account_id IS NOT NULL AND c.status = 'PUBLISHED'
+        AND c.start_time &lt;= #{now} AND c.end_time > #{now}
+        AND (s.retry_after IS NULL OR s.retry_after &lt;= #{now})
+        ORDER BY s.id LIMIT #{limit}
+    </select>
+    <select id="dueOffline" resultMap="submission">
+        SELECT <include refid="submissionColumns"/> FROM ops_campaign_submission s
+        WHERE s.needs_offline = 1 AND s.shop_account_id IS NOT NULL AND (s.retry_after IS NULL OR s.retry_after &lt;= #{now})
+        ORDER BY s.id LIMIT #{limit}
+    </select>
+    <select id="dueEnding" resultMap="campaign">
+        SELECT <include refid="campaignColumns"/> FROM ops_campaign
+        WHERE status = 'PUBLISHED' AND mall_id IS NOT NULL AND end_time &lt;= #{now}
+        ORDER BY end_time, id LIMIT #{limit}
+    </select>
+</mapper>
