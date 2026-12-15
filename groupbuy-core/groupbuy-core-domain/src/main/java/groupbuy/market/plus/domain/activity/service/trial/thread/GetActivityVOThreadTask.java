@@ -46,6 +46,7 @@ public class GetActivityVOThreadTask implements Callable<ActivityVO> {
         if (activity != null) {
             activity.setTiers(scSkuActivityVO.getTiers());
             activity.setSkipGroupPrice(scSkuActivityVO.getSkipGroupPrice());
+            activity.setCampaignOriginalPrice(scSkuActivityVO.getCampaignOriginalPrice());
             activity.setEligibilityShopId(scSkuActivityVO.getEligibilityShopId());
         }
         return activity;

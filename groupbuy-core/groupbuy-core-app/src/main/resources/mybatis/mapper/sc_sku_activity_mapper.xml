@@ -10,6 +10,7 @@
         <result column="goods_id" property="goodsId"/>
         <result column="tiers_json" property="tiersJson"/>
         <result column="skip_group_price" property="skipGroupPrice"/>
+        <result column="campaign_original_price" property="campaignOriginalPrice"/>
         <result column="eligibility_shop_id" property="eligibilityShopId"/>
         <result column="create_time" property="createTime"/>
         <result column="update_time" property="updateTime"/>
@@ -24,7 +25,7 @@
 
     <!-- 外部商品号仅在商城和商家范围内唯一，映射也必须拥有同一归属。 -->
     <select id="getScopedActivityMapping" resultMap="dataMap">
-        select m.source, m.channel, m.activity_id, m.goods_id, m.tiers_json, m.skip_group_price, m.eligibility_shop_id
+        select m.source, m.channel, m.activity_id, m.goods_id, m.tiers_json, m.skip_group_price, m.eligibility_shop_id, m.campaign_original_price
         from sku s
         join sc_sku_activity m on m.goods_id = s.goods_id and m.source = s.source and m.channel = s.channel
             and m.mall_id = s.mall_id and m.merchant_id = s.merchant_id

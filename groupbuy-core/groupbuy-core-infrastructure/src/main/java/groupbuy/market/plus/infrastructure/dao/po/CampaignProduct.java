@@ -7,6 +7,9 @@ import lombok.Data;
 public class CampaignProduct {
     /** 核心活动主键，尚未发布时为空。 */
     private Long activityId;
+
+    /** 首次发布生效的报名意图，供请求超时后的幂等校验。 */
+    private String campaignRequest;
     /** 发布结果的商城归属，尚未发布时为空。 */
     private String mallId;
     /** 发布结果的店铺归属，尚未发布时为空。 */

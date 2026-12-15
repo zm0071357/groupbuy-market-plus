@@ -40,7 +40,8 @@ public class MallActivityAdminController {
     public Response<Void> syncProduct(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
                                       @PathVariable String merchantId, @PathVariable String goodsId,
                                       @RequestBody MallActivityAdminDTO.ProductRequest request) {
-        service.syncProduct(ActivityOwnerVO.merchant(mallId, merchantId), goodsId, request.name(), request.originalPrice());
+        service.syncProduct(ActivityOwnerVO.merchant(mallId, merchantId), goodsId, request.name(),
+                request.originalPrice(), request.enabled());
         return success(null);
     }
 

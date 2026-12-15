@@ -12,6 +12,7 @@ public enum DccParameter {
     DOWNGRADE_SWITCH("downgradeSwitch", "0"),
     CUT_RANGE("cutRange", "100"),
     SC_BLACK("scBlack", "s02,c02"),
+    PAYMENT_REPORT_WINDOW("paymentReportWindowSeconds", "300"),
     ;
 
     private static final Pattern PERCENT = Pattern.compile("[0-9]{1,3}");
@@ -63,6 +64,16 @@ public enum DccParameter {
                 yield Integer.toString(Integer.parseInt(value));
             }
             case SC_BLACK -> normalizeBlacklist(value);
+            case PAYMENT_REPORT_WINDOW -> {
+                if (!value.matches("[0-9]{1,4}")) {
+                    throw invalidParameter();
+                }
+                int seconds = Integer.parseInt(value);
+                if (seconds < 1 || seconds > 3600) {
+                    throw invalidParameter();
+                }
+                yield Integer.toString(seconds);
+            }
         };
     }
 

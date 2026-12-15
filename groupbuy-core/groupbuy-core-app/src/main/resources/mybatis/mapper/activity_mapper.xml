@@ -37,16 +37,16 @@
           and mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId}
     </select>
 
-    <select id="getManagedOpeningForUpdate" resultMap="dataMap">
+    <select id="getManagedOpeningForShare" resultMap="dataMap">
         select opening_enabled, start_time, end_time from activity
-        where activity_id = #{activityId} and status = 1 and mall_id = '' and merchant_id = '' for update
+        where activity_id = #{activityId} and status = 1 and mall_id = '' and merchant_id = '' for share
     </select>
 
-    <select id="getScopedManagedOpeningForUpdate" resultMap="dataMap">
+    <select id="getScopedManagedOpeningForShare" resultMap="dataMap">
         select opening_enabled, start_time, end_time from activity
         where activity_id = #{activityId} and status = 1
           and mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId}
-        for update
+        for share
     </select>
 
     <insert id="insertManaged">

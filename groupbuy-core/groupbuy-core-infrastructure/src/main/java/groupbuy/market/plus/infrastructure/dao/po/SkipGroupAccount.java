@@ -8,6 +8,8 @@ public class SkipGroupAccount {
     private String userId;
     private String source;
     private String channel;
+    private String mallId;
+    private String merchantId;
     private long earnedCount;
     private long heldCount;
     private long usedCount;

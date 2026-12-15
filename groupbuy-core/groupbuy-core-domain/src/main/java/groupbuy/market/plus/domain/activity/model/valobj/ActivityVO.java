@@ -25,6 +25,14 @@ public class ActivityVO {
     /** 活动配置的免拼实付价，空表示未启用。 */
     private BigDecimal skipGroupPrice;
 
+    /** 大促生效时确认的单件商品原价，组队报价以此为基准。 */
+    private BigDecimal campaignOriginalPrice;
+
+    /** 当前大促商品是否仅开放免拼。 */
+    public boolean isCampaignSkipOnly() {
+        return campaignOriginalPrice != null && skipGroupPrice != null && (tiers == null || tiers.isEmpty());
+    }
+
     /** 运营活动的开团开关，历史活动为空。 */
     private Boolean openingEnabled;
 

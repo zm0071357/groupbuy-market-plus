@@ -23,7 +23,7 @@ public class LegacyActivityScopeUnitTest {
         assertLegacyScope(configuration, "SCSkuActivityDao.getSCSkuActivityByIdWithSC",
                 SCSkuActivity.builder().goodsId("SKU").source("open").channel("default").build());
         assertLegacyScope(configuration, "ActivityDao.getActivityById", 1L);
-        assertLegacyScope(configuration, "ActivityDao.getManagedOpeningForUpdate", 1L);
+        assertLegacyScope(configuration, "ActivityDao.getManagedOpeningForShare", 1L);
     }
 
     @Test

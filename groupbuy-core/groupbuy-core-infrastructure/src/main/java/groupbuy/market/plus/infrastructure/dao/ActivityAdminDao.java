@@ -64,6 +64,10 @@ public interface ActivityAdminDao {
     CampaignProduct findCampaignProductForUpdate(@Param("submissionId") long submissionId);
 
     /** 把首次发布的活动编号和归属写回报名。 */
+    int recordCampaignOfferPublication(@Param("submissionId") long submissionId, @Param("owner") ActivityOwnerVO owner,
+                                       @Param("activityId") long activityId,
+                                       @Param("campaignRequest") String campaignRequest);
+
     int recordCampaignPublication(@Param("submissionId") long submissionId, @Param("owner") ActivityOwnerVO owner,
                                   @Param("activityId") long activityId);
 

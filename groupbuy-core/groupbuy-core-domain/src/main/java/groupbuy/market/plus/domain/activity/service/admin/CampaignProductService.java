@@ -3,12 +3,14 @@ package groupbuy.market.plus.domain.activity.service.admin;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.activity.model.valobj.CampaignProductOfferVO;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
 import java.time.Instant;
+import java.util.List;
 
 /** 将运营平台的商品报名校验、发布和下架为归属内普通拼团。 */
 @Service
@@ -19,6 +21,45 @@ public class CampaignProductService {
 
     @Resource
     private ActivityAdminRepository repository;
+
+    @Resource
+    private CampaignProductPricing pricing;
+
+    /** 查询归属内可提报商品。 */
+    public List<ActivityAdminRepository.Product> catalog(ActivityOwnerVO owner, long afterId, int limit) {
+        return activityService.products(owner, afterId, limit);
+    }
+
+    /** 预览扩展报价，不占用商品映射。 */
+    public void preview(long submissionId, ActivityOwnerVO owner, ActivityDraftVO draft, CampaignProductOfferVO offer) {
+        requireSubmission(submissionId);
+        activityService.validateCampaignOfferDraft(draft);
+        CampaignProductOfferVO normalized = pricing.normalize(offer);
+        if (!repository.campaignMallEnabled(owner)) {
+            throw failure(ResponseCodeEnum.E0043);
+        }
+        ActivityAdminRepository.Product product = repository.product(owner, draft);
+        if (product == null) {
+            throw failure(ResponseCodeEnum.E0040);
+        }
+        if (Boolean.FALSE.equals(product.enabled())) {
+            throw new AppException(ResponseCodeEnum.E0040.getCode(), "商品已下架");
+        }
+        pricing.price(owner, draft, normalized, product.originalPrice());
+        if (!draft.endTime().isAfter(Instant.now())) {
+            throw failure(ResponseCodeEnum.E0041);
+        }
+        if (repository.hasCampaignConflict(owner, draft)) {
+            throw failure(ResponseCodeEnum.E0042);
+        }
+    }
+
+    /** 交给持久化事务锁定商品并按实价发布，重试复用原活动。 */
+    public long publish(long submissionId, ActivityOwnerVO owner, ActivityDraftVO draft, CampaignProductOfferVO offer) {
+        requireSubmission(submissionId);
+        activityService.validateCampaignOfferDraft(draft);
+        return repository.publishCampaignOffer(submissionId, owner, draft, pricing.normalize(offer));
+    }
 
     /** 只校验规则和冲突，不占用商品映射。 */
     public void preview(long submissionId, ActivityOwnerVO owner, ActivityDraftVO draft) {

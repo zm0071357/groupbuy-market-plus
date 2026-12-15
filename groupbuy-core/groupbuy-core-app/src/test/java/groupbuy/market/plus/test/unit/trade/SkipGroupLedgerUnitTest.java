@@ -1,5 +1,6 @@
 package groupbuy.market.plus.test.unit.trade;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupBalanceVO;
 import groupbuy.market.plus.infrastructure.adapter.repository.SkipGroupLedger;
 import groupbuy.market.plus.infrastructure.dao.SkipGroupDao;
@@ -46,6 +47,23 @@ public class SkipGroupLedgerUnitTest {
         ledger.reserve("o-2", "u", "s", "c");
 
         verify(dao).insertRecord(argThat(record -> record.getOrderId().equals("o-2") && record.getState().equals("HELD")));
+    }
+
+    @Test
+    public void scopesBalanceReservationAndEarningsToMallAndStore() {
+        ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "store-a");
+        when(dao.reserve(any())).thenReturn(1);
+        ledger.balance(owner, "u", "open", "default");
+        ledger.reserve(owner, "reserved", "u", "open", "default");
+        ledger.earn(List.of(GroupBuyTeamOrder.builder().orderId("earned").userId("u")
+                .mallId("mall-b").merchantId("store-b").source("open").channel("default").build()));
+
+        verify(dao).getAccount(argThat(account -> account.getMallId().equals("mall-a")
+                && account.getMerchantId().equals("store-a")));
+        verify(dao).insertRecord(argThat(record -> record.getOrderId().equals("reserved")
+                && record.getMallId().equals("mall-a") && record.getMerchantId().equals("store-a")));
+        verify(dao).insertRecord(argThat(record -> record.getOrderId().equals("earned")
+                && record.getMallId().equals("mall-b") && record.getMerchantId().equals("store-b")));
     }
 
     @Test

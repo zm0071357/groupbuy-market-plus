@@ -12,6 +12,13 @@ public class SkipGroupRecord {
     private final String source;
     private final String channel;
     private final String state;
+    private final String mallId;
+    private final String merchantId;
+
+    /** 保留历史来源与渠道下的免拼记录。 */
+    public SkipGroupRecord(String orderId, String userId, String source, String channel, String state) {
+        this(orderId, userId, source, channel, state, "", "");
+    }
 
     /** 按资格操作读写同一用户账户。 */
     public SkipGroupAccount account() {
@@ -19,6 +26,8 @@ public class SkipGroupRecord {
         account.setUserId(userId);
         account.setSource(source);
         account.setChannel(channel);
+        account.setMallId(mallId);
+        account.setMerchantId(merchantId);
         return account;
     }
 }

@@ -6,11 +6,25 @@ import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamStatistics;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Set;
 
 @Mapper
 public interface GroupBuyTeamDao {
+
+    /** 自然停止售卖后，为待成团组队固定补报截止时间。 */
+    int openExpiredPaymentWindows();
+
+    /** 支付补报可能先于超时扫描到达，在组队行锁下固定该团窗口。 */
+    int openTeamPaymentWindow(@Param("teamId") String teamId);
+
+    /** 返回组队锁内刚固定的补报截止时间。 */
+    Date getPaymentReportDeadline(@Param("teamId") String teamId);
+
+    /** 手动下架时提前停止组队售卖，并固定补报截止时间。 */
+    int stopActivityTeamSales(@Param("owner") ActivityOwnerVO owner,
+                              @Param("activityId") long activityId);
 
     /** 按商城及商家范围查询组队。 */
     GroupBuyTeam getScopedTeam(GroupBuyTeam team);

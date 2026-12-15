@@ -167,16 +167,14 @@ public class LockOrderLinkUnitTest {
     }
 
     @Test
-    public void offlineActivityRejectsOpeningButAllowsAnExistingInviteTeam() throws Exception {
+    public void offlineActivityRejectsOpeningAndJoiningAnExistingTeam() throws Exception {
         ActivityEntity activity = tradeRepository.getActivityById(ACTIVITY_ID);
         activity.setOpeningEnabled(false);
         activity.setEndTime(new Date(System.currentTimeMillis() - 1_000));
-        when(tradeRepository.checkUserTakeTeamCount(TEAM_ID, USER_ID)).thenReturn(0);
 
         assertReject(buildCheckLock(null, null), ResponseCodeEnum.E0038);
-        CheckLockResEntity result = lockOrderLink.apply(buildCheckLock(null, INVITE_ID), new LockOrderLinkFactory.DynamicContext());
-        Assert.assertFalse(result.getIsHeader());
-        Assert.assertEquals(TEAM_ID, result.getJoinedTeam().getTeamId());
+        assertReject(buildCheckLock(null, INVITE_ID), ResponseCodeEnum.E0038);
+        assertReject(buildCheckLock(TEAM_ID, null), ResponseCodeEnum.E0038);
     }
 
     @Test

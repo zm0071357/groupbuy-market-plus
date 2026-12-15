@@ -75,7 +75,7 @@ public class TeamTimeoutFailUnitTest {
                 .getBoundSql(null).getSql().replaceAll("\\s+", " ");
 
         Assert.assertTrue(sql, sql.contains("set t.status = 2"));
-        Assert.assertTrue(sql, sql.contains("where t.status = 0 and now() > t.end_time"));
+        Assert.assertTrue(sql, sql.contains("where t.status = 0 and t.payment_report_deadline <= now(3)"));
         // 仅同归属下仍待支付、已支付的订单会阻塞关闭，历史退单和商城关单均为终态。
         Assert.assertTrue(sql, sql.contains("not exists ( select 1 from group_buy_team_order o where o.team_id = t.team_id and o.status in (0, 1)"));
         Assert.assertTrue(sql, sql.contains("o.mall_id = t.mall_id and o.merchant_id = t.merchant_id"));
@@ -83,7 +83,7 @@ public class TeamTimeoutFailUnitTest {
         String scoped = configuration.getMappedStatement("groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao.failScopedTimeoutTeam")
                 .getBoundSql(null).getSql().replaceAll("\\s+", " ");
         Assert.assertTrue(scoped, scoped.contains("t.team_id = ? and t.mall_id = ? and t.merchant_id = ?"));
-        Assert.assertTrue(scoped, scoped.contains("t.status = 0 and now() > t.end_time and not exists"));
+        Assert.assertTrue(scoped, scoped.contains("t.status = 0 and t.payment_report_deadline <= now(3) and not exists"));
         Assert.assertTrue(scoped, scoped.contains("o.status in (0, 1)"));
     }
 

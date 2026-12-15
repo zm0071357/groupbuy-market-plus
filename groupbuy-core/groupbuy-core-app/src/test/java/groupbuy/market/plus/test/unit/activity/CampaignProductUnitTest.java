@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
+import groupbuy.market.plus.domain.activity.service.discount.impl.MJServiceImpl;
+import groupbuy.market.plus.domain.activity.service.discount.impl.NServiceImpl;
+import groupbuy.market.plus.domain.tag.adapter.repository.TagRepository;
 import org.junit.Test;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -16,11 +19,13 @@ import org.springframework.web.context.support.AnnotationConfigWebApplicationCon
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -55,6 +60,26 @@ public class CampaignProductUnitTest {
             mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
                             .contentType("application/json").content(PAYLOAD))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"));
+            String ladderPayload = PAYLOAD.replace("\"targetCount\":3,\"memberPrice\":79",
+                    "\"playType\":\"LADDER\",\"tiers\":[{\"targetCount\":2,\"strategy\":\"N\",\"value\":79},"
+                    + "{\"targetCount\":4,\"strategy\":\"MJ\",\"value\":40,\"threshold\":120}]");
+            mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
+                            .contentType("application/json").content(ladderPayload))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("E0036"))
+                    .andExpect(jsonPath("$.info").value("第 2 档未达到优惠门槛"));
+            when(repository.products(owner, 0, 20)).thenReturn(List.of(new ActivityAdminRepository.Product(
+                    1L, "sku-1", "商品", "open", "default", new BigDecimal("100.00"))));
+            mvc.perform(get("/admin/group-buy/campaign-products/catalog").header("Authorization", "Bearer " + TOKEN)
+                            .param("mallId", "mall-a").param("merchantId", "store-1"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].goodsId").value("sku-1"));
+            when(repository.product(eq(owner), any())).thenReturn(new ActivityAdminRepository.Product(
+                    1L, "sku-1", "商品", "open", "default", new BigDecimal("100.00"), false));
+            mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
+                            .contentType("application/json").content(ladderPayload))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("E0040"))
+                    .andExpect(jsonPath("$.info").value("商品已下架"));
+            when(repository.product(eq(owner), any())).thenReturn(new ActivityAdminRepository.Product(
+                    1L, "sku-1", "商品", "open", "default", new BigDecimal("100.00")));
             ActivityOwnerVO otherShop = ActivityOwnerVO.merchant("mall-a", "store-2");
             when(repository.campaignMallEnabled(otherShop)).thenReturn(true);
             mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
@@ -83,12 +108,27 @@ public class CampaignProductUnitTest {
     @TestConfiguration
     @ComponentScan(basePackages = {"groupbuy.market.plus.trigger.http", "groupbuy.market.plus.domain.activity.service.admin"},
             useDefaultFilters = false, includeFilters = @ComponentScan.Filter(type = FilterType.REGEX,
-            pattern = ".*\\.(CampaignProductAdminController|CampaignProductService|ActivityAdminService)"))
+            pattern = ".*\\.(CampaignProductAdminController|CampaignProductService|ActivityAdminService|CampaignProductPricing)"))
     static class WebConfig {
 
         @Bean
         ActivityAdminRepository activityAdminRepository() {
             return mock(ActivityAdminRepository.class);
+        }
+
+        @Bean
+        TagRepository tagRepository() {
+            return mock(TagRepository.class);
+        }
+
+        @Bean("MJ")
+        MJServiceImpl fullReduction() {
+            return new MJServiceImpl();
+        }
+
+        @Bean("N")
+        NServiceImpl fixedPrice() {
+            return new NServiceImpl();
         }
 
         @Bean

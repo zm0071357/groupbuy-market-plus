@@ -2,14 +2,32 @@ package groupbuy.market.plus.api.dto;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
-/** 运营服务将审核通过的大促商品转成普通拼团所使用的接口对象。 */
+/** 大促商品试算与发布的管理接口对象。 */
 public final class CampaignProductDTO {
     private CampaignProductDTO() {}
 
-    /** 商品按商城和店铺归属，时间须带时区，价格以元计，单团有效期以分钟计。 */
+    /** 商品按商城和店铺归属，使用带时区的时间，单团有效期单位为分钟。 */
     public record Product(String mallId, String merchantId, String goodsId, String name, Instant startTime,
-                          Instant endTime, Integer targetCount, BigDecimal memberPrice, Integer validMinutes) {}
+                          Instant endTime, Integer targetCount, BigDecimal memberPrice, Integer validMinutes,
+                          PlayType playType, List<OfferTier> tiers) {
+        /** 保留原有普通团报价构造方式。 */
+        public Product(String mallId, String merchantId, String goodsId, String name, Instant startTime,
+                       Instant endTime, Integer targetCount, BigDecimal memberPrice, Integer validMinutes) {
+            this(mallId, merchantId, goodsId, name, startTime, endTime, targetCount, memberPrice, validMinutes,
+                    null, null);
+        }
+    }
+
+    /** 第二批大促使用的拼团玩法。 */
+    public enum PlayType { ORDINARY, LADDER, OLD_BRINGS_NEW, SKIP_GROUP }
+
+    /** 金额单位为元，折扣以 0 到 1 之间的小数传递。 */
+    public record OfferTier(Integer targetCount, String strategy, BigDecimal value, BigDecimal threshold) {}
+
+    /** 店铺可报名的商品。 */
+    public record CatalogProduct(long id, String goodsId, String name, BigDecimal originalPrice) {}
 
     /** 已发布的核心活动编号，使用同一个报名编号重试时保持稳定。 */
     public record Published(long activityId) {}

@@ -53,6 +53,9 @@ public class SCSkuActivity {
     /** 可选拼团档位 JSON，NULL 表示普通拼团。 */
     private String tiersJson;
 
+    /** 大促首次生效时用于报价的单件原价，普通活动为空。 */
+    private BigDecimal campaignOriginalPrice;
+
     /**
      * 创建时间
      */

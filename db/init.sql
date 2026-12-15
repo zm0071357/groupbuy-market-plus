@@ -48,6 +48,7 @@ CREATE TABLE sku (
     source VARCHAR(32) NOT NULL COMMENT '业务来源标识',
     channel VARCHAR(32) NOT NULL COMMENT '业务渠道标识',
     original_price DECIMAL(12,2) NOT NULL COMMENT '商品原价，单位为元',
+    enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 上架，0 下架',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
     PRIMARY KEY (id),
@@ -118,7 +119,8 @@ CREATE TABLE group_buy_team (
     lock_count INT NOT NULL DEFAULT 0 COMMENT '已锁定的名额数',
     status TINYINT NOT NULL DEFAULT 0 COMMENT '0 拼单中，1 完成，2 失败，3 完成后有退单',
     start_time DATETIME NOT NULL COMMENT '组队开始时间',
-    end_time DATETIME NOT NULL COMMENT '组队有效期截止时间',
+    end_time DATETIME(3) NOT NULL COMMENT '组队售卖截止时间',
+    payment_report_deadline DATETIME(3) NULL COMMENT '支付补报截止时间，进入补报阶段后固定',
     notify_type VARCHAR(8) NOT NULL COMMENT 'HTTP 或 MQ',
     notify_url VARCHAR(2048) NULL COMMENT '成团 HTTP 回调地址，未配置时为空',
     notify_mq VARCHAR(255) NULL COMMENT '成团 MQ 回调路由键，未配置时为空',
@@ -130,7 +132,8 @@ CREATE TABLE group_buy_team (
     PRIMARY KEY (id),
     UNIQUE KEY uk_group_buy_team_id (team_id),
     KEY idx_team_activity_goods_route (activity_id, goods_id, source, channel),
-    KEY idx_team_expiry (status, end_time)
+    KEY idx_team_expiry (status, end_time),
+    KEY idx_team_payment_report (status, payment_report_deadline, end_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='拼团组队';
 
 CREATE TABLE group_buy_team_order (
@@ -771,3 +774,30 @@ CREATE TABLE ops_shop_notification (
     UNIQUE KEY uk_shop_notice_event (event_id, channel),
     KEY idx_shop_notice_retry (delivery_status, next_attempt_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商铺审核结果通知任务';
+
+-- groupbuy-core/db/migration/2026-12-14-4-campaign-publication.sql
+-- 大促报价固定在首次生效时的单件原价，普通活动保持空值。
+ALTER TABLE sc_sku_activity
+    ADD COLUMN campaign_original_price DECIMAL(12, 2) NULL COMMENT '大促首次生效时的单件原价';
+
+ALTER TABLE group_buy_campaign_product
+    ADD COLUMN campaign_request TEXT NULL COMMENT '用于幂等比较的已审大促报名意图';
+
+-- 旧账本记录使用空商城和店铺，保持原有份额与历史订单关联。
+ALTER TABLE group_buy_skip_account
+    ADD COLUMN mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+    ADD COLUMN merchant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+    DROP PRIMARY KEY,
+    ADD PRIMARY KEY (mall_id, merchant_id, user_id, source, channel);
+
+ALTER TABLE group_buy_skip_record
+    ADD COLUMN mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
+    ADD COLUMN merchant_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '';
+
+-- 支付补报动态配置的生效历史。
+CREATE TABLE group_buy_payment_window_config (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    effective_at DATETIME(3) NOT NULL COMMENT '配置生效时间',
+    window_seconds INT NOT NULL COMMENT '支付补报窗口长度，单位为秒',
+    KEY idx_payment_window_effective (effective_at, id)
+) ENGINE=InnoDB;

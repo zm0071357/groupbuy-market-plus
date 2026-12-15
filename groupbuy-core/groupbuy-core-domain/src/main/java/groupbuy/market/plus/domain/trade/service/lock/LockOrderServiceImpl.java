@@ -2,6 +2,7 @@ package groupbuy.market.plus.domain.trade.service.lock;
 
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.model.aggregate.LockOrderAggregate;
 import groupbuy.market.plus.domain.trade.model.entity.*;
@@ -120,6 +121,11 @@ public class LockOrderServiceImpl implements LockOrderService{
     @Override
     public SkipGroupBalanceVO getSkipGroupBalance(String userId, String source, String channel) {
         return tradeRepository.getSkipGroupBalance(userId, source, channel);
+    }
+
+    @Override
+    public SkipGroupBalanceVO getSkipGroupBalance(ActivityOwnerVO owner, String userId, String source, String channel) {
+        return tradeRepository.getSkipGroupBalance(owner, userId, source, channel);
     }
 
     private void applyOpeningTier(GroupBuyTeamEntity team, OrderDetailEntity order) {

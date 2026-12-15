@@ -17,6 +17,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
+import java.util.Date;
 import java.util.concurrent.*;
 
 /**
@@ -66,6 +67,12 @@ public class TagNode extends AbstractGroupBuyMarketSupport<MarketProductEntity, 
         if (activityVO == null || dynamicContext.getSkuVO() == null) {
             log.info("拼团商品试算服务-标签节点，不存在拼团营销配置，用户ID：{}，商品ID：{}", marketProductEntity.getUserId(), marketProductEntity.getGoodsId());
             throw new AppException(ResponseCodeEnum.E0002.getCode(), ResponseCodeEnum.E0002.getInfo());
+        }
+        if (activityVO.getCampaignOriginalPrice() != null && !Boolean.FALSE.equals(activityVO.getOpeningEnabled())) {
+            Date now = new Date();
+            if (!now.before(activityVO.getStartTime()) && now.before(activityVO.getEndTime())) {
+                dynamicContext.getSkuVO().setOriginalPrice(activityVO.getCampaignOriginalPrice());
+            }
         }
         String tagId = activityVO.getTagId();
         // 人群标签为空 - 默认都可以参与优惠试算

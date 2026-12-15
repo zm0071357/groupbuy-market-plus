@@ -106,6 +106,9 @@ public class GroupBuyTeam {
      */
     private Date endTime;
 
+    /** 已确定的支付补报截止时点。 */
+    private Date paymentReportDeadline;
+
     /**
      * 回调类型
      */

@@ -4,17 +4,19 @@
     <select id="getAccount" resultType="groupbuy.market.plus.infrastructure.dao.po.SkipGroupAccount">
         select earned_count as earnedCount, held_count as heldCount, used_count as usedCount
         from group_buy_skip_account
-        where user_id = #{userId} and source = #{source} and channel = #{channel}
+        where mall_id = #{mallId} and merchant_id = #{merchantId}
+          and user_id = #{userId} and source = #{source} and channel = #{channel}
     </select>
     <!-- 唯一键冲突时锁定已有记录，确保首笔累计和并发占用串行。 -->
     <insert id="ensureAccount">
-        insert into group_buy_skip_account (user_id, source, channel)
-        values (#{userId}, #{source}, #{channel})
+        insert into group_buy_skip_account (user_id, source, channel, mall_id, merchant_id)
+        values (#{userId}, #{source}, #{channel}, #{mallId}, #{merchantId})
         on duplicate key update earned_count = earned_count
     </insert>
     <update id="reserve">
         update group_buy_skip_account set held_count = held_count + 1
-        where user_id = #{userId} and source = #{source} and channel = #{channel}
+        where mall_id = #{mallId} and merchant_id = #{merchantId}
+          and user_id = #{userId} and source = #{source} and channel = #{channel}
           and earned_count div 2 > held_count + used_count
     </update>
     <!-- 计数更新随订单事务提交，退款可能使已消耗次数高于当前可赚取次数。 -->
@@ -22,7 +24,8 @@
         update group_buy_skip_account
         set earned_count = earned_count + #{earnedCount}, held_count = held_count + #{heldCount},
             used_count = used_count + #{usedCount}
-        where user_id = #{userId} and source = #{source} and channel = #{channel}
+        where mall_id = #{mallId} and merchant_id = #{merchantId}
+          and user_id = #{userId} and source = #{source} and channel = #{channel}
           and earned_count + #{earnedCount} >= 0 and held_count + #{heldCount} >= 0
     </update>
     <resultMap id="record" type="groupbuy.market.plus.infrastructure.dao.po.SkipGroupRecord">
@@ -32,15 +35,17 @@
             <arg column="source" javaType="String"/>
             <arg column="channel" javaType="String"/>
             <arg column="state" javaType="String"/>
+            <arg column="mall_id" javaType="String"/>
+            <arg column="merchant_id" javaType="String"/>
         </constructor>
     </resultMap>
     <select id="getRecordForUpdate" resultMap="record">
-        select order_id, user_id, source, channel, state
+        select order_id, user_id, source, channel, state, mall_id, merchant_id
         from group_buy_skip_record where order_id = #{orderId} for update
     </select>
     <insert id="insertRecord">
-        insert into group_buy_skip_record (order_id, user_id, source, channel, state)
-        values (#{orderId}, #{userId}, #{source}, #{channel}, #{state})
+        insert into group_buy_skip_record (order_id, user_id, source, channel, state, mall_id, merchant_id)
+        values (#{orderId}, #{userId}, #{source}, #{channel}, #{state}, #{mallId}, #{merchantId})
     </insert>
     <update id="updateRecord">
         update group_buy_skip_record set state = #{to}

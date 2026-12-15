@@ -38,6 +38,9 @@ public class SCSkuActivityVO {
     /** 活动配置的免拼实付价，空表示未启用。 */
     private BigDecimal skipGroupPrice;
 
+    /** 大促生效时确认的单件商品原价。 */
+    private BigDecimal campaignOriginalPrice;
+
     /**
      * 商品ID
      */
