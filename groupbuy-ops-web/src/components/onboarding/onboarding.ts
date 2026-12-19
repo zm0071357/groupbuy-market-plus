@@ -3,8 +3,8 @@ import type { ApplicationInput, ApplicationState, MallApplication } from '../../
 const labels: Record<ApplicationState, string> = {
   PENDING_REVIEW: '待审核',
   REJECTED: '已驳回',
-  PENDING_OPEN: '待开通',
-  OPENED: '已开通',
+  PENDING_ACTIVATION: '登记待确认',
+  ACTIVE: '已接入',
 }
 
 const dateTime = new Intl.DateTimeFormat('zh-CN', {
@@ -12,8 +12,8 @@ const dateTime = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
 
-export function applicationStatus(application: Pick<MallApplication, 'status' | 'openingPending'>) {
-  return application.openingPending ? '开通结果待确认' : labels[application.status]
+export function applicationStatus(application: Pick<MallApplication, 'status'>) {
+  return labels[application.status]
 }
 
 export function formatApplicationTime(value: string) {
@@ -21,19 +21,8 @@ export function formatApplicationTime(value: string) {
   return Number.isNaN(date.valueOf()) ? '—' : dateTime.format(date)
 }
 
-export function validateCallback(value: string) {
-  try {
-    const url = new URL(value)
-    if (value.length <= 2048 && /^https:\/\//i.test(value) && url.protocol === 'https:' && url.hostname
-      && !url.username && !url.password && !/[?#\\\s]/.test(value)) return ''
-  } catch {
-    // 地址解析失败时给出一致的字段提示。
-  }
-  return '请输入有效的 HTTPS 地址，且地址中不得包含账号、密码、查询参数或片段。'
-}
-
 export function emptyApplication(): ApplicationInput {
-  return { name: '', contactName: '', contactInfo: '', callbackUrl: '' }
+  return { name: '', legalEntity: '', website: '', contactName: '', contactInfo: '' }
 }
 
 interface PendingSubmission {
@@ -53,7 +42,13 @@ export function pendingSubmission(accountId: number) {
   if (inMemory) return inMemory
   try {
     const stored = sessionStorage.getItem(submissionStorageKey(accountId))
-    return stored ? JSON.parse(stored) as PendingSubmission : null
+    if (!stored) return null
+    const previous = JSON.parse(stored) as PendingSubmission
+    if (typeof previous.input?.legalEntity !== 'string' || typeof previous.input?.website !== 'string') {
+      // 旧版待确认请求字段已变化，引导用户先核对已存在的记录。
+      return { id: previous.id, input: emptyApplication(), conflict: true }
+    }
+    return previous
   } catch {
     return null
   }

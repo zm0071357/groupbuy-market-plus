@@ -14,7 +14,7 @@ const cards = computed(() => {
   if (!counts.value) return []
   return [
     { label: '待审核入驻', count: counts.value.pendingApplications, target: 'applications', status: 'PENDING_REVIEW' },
-    { label: '待开通商城', count: counts.value.pendingOpening, target: 'applications', status: 'PENDING_OPEN' },
+    { label: '待确认登记', count: counts.value.pendingOpening, target: 'applications', status: 'PENDING_ACTIVATION' },
     { label: '待审核商品', count: counts.value.pendingSubmissions, target: 'submissions', status: 'PENDING' },
   ].filter(item => item.count !== null)
 })

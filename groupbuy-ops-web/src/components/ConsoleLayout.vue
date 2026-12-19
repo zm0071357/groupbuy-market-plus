@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { ChevronRight, ClipboardList, LogOut, Megaphone, Menu, Store, UserRound, X } from 'lucide-vue-next'
+import { ChevronRight, ClipboardList, LogOut, Megaphone, Menu, Store, UsersRound, X } from 'lucide-vue-next'
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle, DialogTrigger } from 'reka-ui'
 import { useSessionStore } from '../stores/session'
 import { NAVIGATION_GROUPS, canAccessNavigation } from '../system-navigation'
 import BrandMark from './BrandMark.vue'
+import ConsoleNavigation from './ConsoleNavigation.vue'
 
 const session = useSessionStore()
 const route = useRoute()
@@ -15,13 +16,17 @@ const signingOut = ref(false)
 const displayName = computed(() => session.operator?.displayName || session.merchant?.email || session.user?.username || '用户')
 const initial = computed(() => Array.from(displayName.value)[0] || '员')
 const merchantNavigation = [
-  { label: '商城接入', items: [{ name: 'merchant-applications', label: '我的申请', icon: ClipboardList }] },
+  { label: '开发者中心', items: [
+    { name: 'developer-malls', label: '我的商城', icon: Store },
+    { name: 'merchant-applications', label: '我的申请', icon: ClipboardList },
+    { name: 'developer-collaboration', label: '邀请与交接', icon: UsersRound },
+  ] },
   { label: '商城运营', items: [{ name: 'mall-campaigns', label: '商城大促', icon: Megaphone }] },
   { label: '商铺经营', items: [{ name: 'merchant-shops', label: '我的商铺', icon: Store }] },
 ]
 const visibleGroups = computed(() => session.merchant
   ? merchantNavigation.filter(group => {
-    if (group.label === '商城接入') return session.canApply
+    if (group.label === '开发者中心') return session.canApply
     if (group.label === '商城运营') return session.campaignAccess.length > 0
     return true
   })
@@ -30,12 +35,18 @@ const visibleGroups = computed(() => session.merchant
     items: group.items.filter(link => canAccessNavigation(link, session.hasPermission)),
   })).filter(group => group.items.length > 0))
 
+const navigationGroups = computed(() => visibleGroups.value.map(group => ({
+  label: group.label,
+  items: group.items.map(link => ({ ...link, current: Boolean(sectionSelected(link.name)) })),
+})))
+
 watch(() => session.merchant?.id, (accountId) => {
   if (accountId) void session.refreshCampaignAccess().catch(() => {})
 }, { immediate: true })
 
 function sectionSelected(name: string) {
-  return (name === 'merchant-applications' && route.meta.merchantOnboarding)
+  return (name === 'merchant-applications' && ['merchant-applications', 'merchant-application-create', 'merchant-application'].includes(String(route.name)))
+    || (name === 'developer-malls' && route.meta.developerMall)
     || (name === 'merchant-shops' && route.meta.merchantShops)
     || (name === 'shop-applications' && route.meta.shopApplication)
 }
@@ -60,20 +71,7 @@ async function logout() {
         <span>团一团<small>开放平台</small></span>
       </RouterLink>
 
-      <nav class="navigation-stack" aria-label="主菜单">
-        <section v-for="group in visibleGroups" :key="group.label" class="navigation-group" :aria-label="group.label">
-          <div class="navigation-label">{{ group.label }}</div>
-          <RouterLink
-            v-for="link in group.items" :key="link.name" :to="{ name: link.name }" class="navigation-link"
-            :class="{ 'navigation-current': sectionSelected(link.name) }"
-          >
-            <component :is="link.icon" :size="17" aria-hidden="true" /> {{ link.label }}
-          </RouterLink>
-        </section>
-        <RouterLink :to="{ name: 'account' }" class="navigation-link account-link">
-          <UserRound :size="17" aria-hidden="true" /> 我的账号
-        </RouterLink>
-      </nav>
+      <ConsoleNavigation label="主菜单" :groups="navigationGroups" />
 
       <div class="sidebar-account">
         <span class="account-initial" aria-hidden="true">{{ initial }}</span>
@@ -104,21 +102,7 @@ async function logout() {
                 <button type="button" class="icon-button" aria-label="关闭菜单"><X :size="20" /></button>
               </DialogClose>
             </div>
-            <nav class="navigation-stack" aria-label="移动端主菜单">
-              <section v-for="group in visibleGroups" :key="group.label" class="navigation-group" :aria-label="group.label">
-                <div class="navigation-label">{{ group.label }}</div>
-                <RouterLink
-                  v-for="link in group.items" :key="link.name" :to="{ name: link.name }"
-                  class="navigation-link" @click="navigationOpen = false"
-                  :class="{ 'navigation-current': sectionSelected(link.name) }"
-                >
-                  <component :is="link.icon" :size="17" aria-hidden="true" /> {{ link.label }}
-                </RouterLink>
-              </section>
-              <RouterLink :to="{ name: 'account' }" class="navigation-link" @click="navigationOpen = false">
-                <UserRound :size="17" aria-hidden="true" /> 我的账号
-              </RouterLink>
-            </nav>
+            <ConsoleNavigation label="移动端主菜单" :groups="navigationGroups" @select="navigationOpen = false" />
             <button class="button button-secondary mobile-logout" type="button" :disabled="signingOut" @click="logout">
               <LogOut :size="16" aria-hidden="true" /> 退出登录
             </button>
