@@ -45,7 +45,7 @@ public class MallAccessService {
     public IssuedMallCredentialVO registerOnboarding(String onboardingId, String mallId, String name,
                                                     String callbackUrl) {
         if (onboardingId == null || !ONBOARDING_ID.matcher(onboardingId).matches()
-                || !WebhookAddress.isValid(callbackUrl)) {
+                || (callbackUrl != null && !WebhookAddress.isValid(callbackUrl))) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
         validateProfile(mallId, name);

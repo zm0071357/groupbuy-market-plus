@@ -70,6 +70,16 @@ public class MallAccessUnitTest {
     }
 
     @Test
+    public void onboardingCanRegisterWithoutAnApplicationWebhook() {
+        String registrationId = "d1ce5d52-8225-4030-b2fd-a8201bc365a5";
+        when(repository.registerOnboarding(any(MallConnectionEntity.class), anyString(), eq(registrationId)))
+                .thenReturn(true);
+        assertNotNull(service.registerOnboarding(registrationId, "mall-a", "试点商城", null).token());
+        verify(repository).registerOnboarding(
+                argThat(mall -> mall.enabled() && mall.callbackUrl() == null), anyString(), eq(registrationId));
+    }
+
+    @Test
     public void onboardingConflictDistinguishesOtherRegistrationsFromDisabledReplay() {
         String applicationId = "d1ce5d52-8225-4030-b2fd-a8201bc365a5";
         String callback = "https://mall.example.com/group-buy";
