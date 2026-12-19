@@ -2,7 +2,7 @@
 import { Primitive } from 'reka-ui'
 
 withDefaults(defineProps<{
-  variant?: 'primary' | 'secondary' | 'danger'
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
   type?: 'button' | 'submit' | 'reset'
 }>(), { variant: 'primary', type: 'button' })
 </script>
