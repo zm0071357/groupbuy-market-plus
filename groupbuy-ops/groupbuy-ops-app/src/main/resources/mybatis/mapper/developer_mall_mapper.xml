@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.IDeveloperMallDao">
+    <resultMap id="mall" type="groupbuy.ops.domain.developer.model.valobj.DeveloperMallVO$Mall">
+        <constructor>
+            <idArg column="mall_id" javaType="string"/>
+            <arg column="mall_name" javaType="string"/>
+            <arg column="owner_account_id" javaType="_long"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="access" type="groupbuy.ops.infrastructure.dao.po.DeveloperMallPO$Access">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="mall_id" javaType="string"/>
+            <arg column="mall_name" javaType="string"/>
+            <arg column="is_owner" javaType="_boolean"/>
+            <arg column="permissions" javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="member" type="groupbuy.ops.infrastructure.dao.po.DeveloperMallPO$Member">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="account_id" javaType="_long"/>
+            <arg column="display_name" javaType="string"/>
+            <arg column="is_owner" javaType="_boolean"/>
+            <arg column="permissions" javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="invitation" type="groupbuy.ops.infrastructure.dao.po.DeveloperMallPO$Invitation">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="mall_id" javaType="string"/>
+            <arg column="mall_name" javaType="string"/>
+            <arg column="email" javaType="string"/>
+            <arg column="permissions" javaType="string"/>
+            <arg column="expires_at" javaType="java.time.Instant"/>
+            <arg column="status" javaType="groupbuy.ops.domain.developer.model.entity.DeveloperMallInvitationEntity$InvitationStatus"/>
+        </constructor>
+    </resultMap>
+
+    <resultMap id="transfer" type="groupbuy.ops.infrastructure.dao.po.DeveloperMallPO$Transfer">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="mall_id" javaType="string"/>
+            <arg column="mall_name" javaType="string"/>
+            <arg column="transfer_type" javaType="groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity$TransferType"/>
+            <arg column="status" javaType="groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity$TransferStatus"/>
+            <arg column="from_account_id" javaType="_long"/>
+            <arg column="to_account_id" javaType="_long"/>
+            <arg column="evidence" javaType="string"/>
+            <arg column="review_note" javaType="string"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findMall" resultMap="mall">
+        SELECT mall_id, mall_name, owner_account_id FROM ops_developer_mall
+        WHERE mall_id = #{mallId}
+        <if test="lock">FOR UPDATE</if>
+    </select>
+
+    <insert id="insertMall">
+        INSERT INTO ops_developer_mall (mall_id, mall_name, owner_account_id)
+        VALUES (#{mallId}, #{name}, #{accountId})
+    </insert>
+
+    <sql id="members">
+        SELECT d.id, d.account_id, COALESCE(p.username, CONCAT('', d.account_id)) AS display_name,
+               m.owner_account_id = d.account_id AS is_owner, d.permissions
+        FROM ops_developer_mall_member d
+        JOIN ops_developer_mall m ON m.mall_id = d.mall_id
+        LEFT JOIN platform_login_identity p ON p.account_type = 'MERCHANT' AND p.account_id = d.account_id
+    </sql>
+
+    <select id="findMember" resultMap="member">
+        <include refid="members"/>
+        WHERE d.mall_id = #{mallId} AND d.account_id = #{accountId}
+    </select>
+
+    <select id="listAccess" resultMap="access">
+        SELECT d.id, m.mall_id, m.mall_name, m.owner_account_id = d.account_id AS is_owner, d.permissions
+        FROM ops_developer_mall_member d JOIN ops_developer_mall m ON m.mall_id = d.mall_id
+        WHERE d.account_id = #{accountId} AND d.id &gt; #{after}
+        ORDER BY d.id LIMIT #{limit}
+    </select>
+
+    <select id="listMembers" resultMap="member">
+        <include refid="members"/>
+        WHERE d.mall_id = #{mallId} AND d.id &gt; #{after}
+        ORDER BY d.id LIMIT #{limit}
+    </select>
+
+    <insert id="insertMember">
+        INSERT INTO ops_developer_mall_member (mall_id, account_id, permissions)
+        VALUES (#{mallId}, #{accountId}, #{permissions})
+    </insert>
+
+    <update id="updateMember">
+        UPDATE ops_developer_mall_member SET permissions = #{permissions}
+        WHERE mall_id = #{mallId} AND account_id = #{accountId}
+    </update>
+
+    <delete id="removeMember">
+        DELETE FROM ops_developer_mall_member WHERE mall_id = #{mallId} AND account_id = #{accountId}
+    </delete>
+
+    <!-- 只能在原负责人仍有效时交接，员工权限与历史记录在同一事务处理。 -->
+    <update id="assignOwner">
+        UPDATE ops_developer_mall SET owner_account_id = #{nextOwner}
+        WHERE mall_id = #{mallId} AND owner_account_id = #{previousOwner}
+    </update>
+
+    <sql id="invitations">
+        SELECT i.id, i.mall_id, m.mall_name, i.email, i.permissions, i.expires_at, i.status
+        FROM ops_developer_mall_invitation i JOIN ops_developer_mall m ON m.mall_id = i.mall_id
+    </sql>
+
+    <select id="findInvitation" resultMap="invitation">
+        <include refid="invitations"/> WHERE i.id = #{id}
+    </select>
+
+    <select id="findPendingInvitation" resultMap="invitation">
+        <include refid="invitations"/>
+        WHERE i.mall_id = #{mallId} AND i.email = #{email} AND i.status = 'PENDING'
+        ORDER BY i.id DESC LIMIT 1
+    </select>
+
+    <select id="listInvitations" resultMap="invitation">
+        <include refid="invitations"/>
+        WHERE i.id &gt; #{after}
+        <if test="mallId != null">AND i.mall_id = #{mallId}</if>
+        <if test="email != null">AND i.email = #{email} AND i.status = 'PENDING' AND i.expires_at &gt; #{now}</if>
+        ORDER BY i.id LIMIT #{limit}
+    </select>
+
+    <insert id="insertInvitation" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO ops_developer_mall_invitation (mall_id, email, permissions, expires_at, issued_by, status)
+        VALUES (#{mallId}, #{email}, #{permissions}, #{expiresAt}, #{issuedBy}, 'PENDING')
+    </insert>
+
+    <update id="updateInvitation">
+        UPDATE ops_developer_mall_invitation SET status = #{status}, accepted_by = #{acceptedBy,jdbcType=BIGINT}
+        WHERE id = #{id} AND status = 'PENDING'
+    </update>
+
+    <sql id="transfers">
+        SELECT t.id, t.mall_id, m.mall_name, t.transfer_type, t.status, t.from_account_id, t.to_account_id,
+               t.evidence, t.review_note, t.created_at
+        FROM ops_developer_mall_transfer t JOIN ops_developer_mall m ON m.mall_id = t.mall_id
+    </sql>
+
+    <select id="findTransfer" resultMap="transfer">
+        <include refid="transfers"/> WHERE t.id = #{id}
+    </select>
+
+    <select id="hasActiveTransfer" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM ops_developer_mall_transfer
+            WHERE mall_id = #{mallId} AND transfer_type = #{type} AND status IN ('PENDING_REVIEW', 'AWAITING_ACCEPTANCE')
+            <if test="nextOwner != null">AND to_account_id = #{nextOwner}</if>
+        )
+    </select>
+
+    <select id="listTransfers" resultMap="transfer">
+        <include refid="transfers"/> WHERE t.id &gt; #{after}
+        <if test="mallId != null">AND t.mall_id = #{mallId}</if>
+        <if test="nextOwner != null">AND t.to_account_id = #{nextOwner}</if>
+        <if test="type != null">AND t.transfer_type = #{type}</if>
+        <if test="status != null">AND t.status = #{status}</if>
+        ORDER BY t.id LIMIT #{limit}
+    </select>
+
+    <insert id="insertTransfer" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO ops_developer_mall_transfer
+            (mall_id, transfer_type, status, from_account_id, to_account_id, evidence, created_at)
+        VALUES (#{mallId}, #{type}, #{status}, #{fromAccountId}, #{toAccountId}, #{evidence,jdbcType=VARCHAR}, #{createdAt})
+    </insert>
+
+    <!-- 接任人确认时保留平台已写入的核验意见。 -->
+    <update id="updateTransfer">
+        UPDATE ops_developer_mall_transfer SET status = #{next}, updated_at = CURRENT_TIMESTAMP(3)
+        <if test="reviewerId != null">, reviewer_id = #{reviewerId}, review_note = #{reviewNote}</if>
+        WHERE id = #{id} AND status = #{expected}
+    </update>
+
+    <!-- 移除成员时撤销尚待该成员确认的正常交接。 -->
+    <update id="cancelMemberTransfers">
+        UPDATE ops_developer_mall_transfer SET status = 'CANCELED', updated_at = CURRENT_TIMESTAMP(3)
+        WHERE mall_id = #{mallId} AND to_account_id = #{accountId}
+          AND transfer_type = 'NORMAL' AND status = 'AWAITING_ACCEPTANCE'
+    </update>
+
+    <update id="cancelOtherTransfers">
+        UPDATE ops_developer_mall_transfer SET status = 'CANCELED', updated_at = CURRENT_TIMESTAMP(3)
+        WHERE mall_id = #{mallId} AND from_account_id = #{previousOwner} AND id &lt;&gt; #{acceptedId}
+          AND status IN ('PENDING_REVIEW', 'AWAITING_ACCEPTANCE')
+    </update>
+</mapper>
