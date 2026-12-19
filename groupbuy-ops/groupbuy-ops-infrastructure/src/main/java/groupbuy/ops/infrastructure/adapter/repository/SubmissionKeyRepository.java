@@ -27,4 +27,8 @@ public class SubmissionKeyRepository implements ISubmissionKeyRepository {
         }
         return key;
     }
+    @Override
+    public boolean hasKey(long applicantId, String key) {
+        return key != null && dao.hasKey(applicantId, key);
+    }
 }

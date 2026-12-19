@@ -14,7 +14,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -53,6 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 + "classpath:db/migration/2026-12-07-3-ops-platform-permissions.sql,"
                 + "classpath:db/migration/2026-12-08-1-mall-onboarding-restore.sql,"
                 + "classpath:db/migration/2026-12-09-1-platform-login-identity.sql",
+        "spring.sql.init.data-locations=classpath:db/migration/2026-12-19-1-developer-mall-application.sql",
         "groupbuy.ops.merchant-service-token=merchant-service-onboarding-test-only",
         "groupbuy.ops.bootstrap.username=onboarding-test-admin",
         "groupbuy.ops.bootstrap.password=onboarding-admin-test-pass"
@@ -103,8 +103,6 @@ class MallOnboardingHttpIntegrationTest {
                 .andExpect(status().isConflict());
         mvc.perform(merchant(get(MERCHANT + "/{id}", id), "applicant-2")).andExpect(status().isNotFound());
         mvc.perform(merchant(get(MERCHANT), "applicant-2")).andExpect(jsonPath("$.data.length()").value(0));
-        changeApplicant("applicant-1", id, "callback", withVersion("{\"callbackUrl\":\"https://mall.example.test/new\"}", first))
-                .andExpect(status().isConflict());
     }
 
     @Test
@@ -122,8 +120,6 @@ class MallOnboardingHttpIntegrationTest {
         mvc.perform(merchant(get(MERCHANT + "/{id}", historicalId), actor)).andExpect(status().isNotFound());
         mvc.perform(merchant(get(MERCHANT), actor)).andExpect(jsonPath("$.data.length()").value(0));
         changeApplicant(actor, historicalId, "resubmit", withVersion(APPLICATION, 0)).andExpect(status().isNotFound());
-        changeApplicant(actor, historicalId, "callback", withVersion("{\"callbackUrl\":\"https://mall.example.test/new\"}", 0))
-                .andExpect(status().isNotFound());
         var fresh = data(submit(actor, "fresh-submission-for-same-number", APPLICATION));
         assertThat(fresh.path("id").asLong()).isNotEqualTo(historicalId);
         mvc.perform(merchant(get(MERCHANT), actor)).andExpect(jsonPath("$.data.length()").value(1))
@@ -132,7 +128,7 @@ class MallOnboardingHttpIntegrationTest {
     }
 
     @Test
-    void reviewVersionAndCallbackVersionProtectTheOpeningDecision() throws Exception {
+    void reviewVersionProtectsTheRegistrationDecision() throws Exception {
         long id = data(submit("applicant-3", "submission-2", APPLICATION)).path("id").asLong();
         String admin = admin();
         long version = data(mvc.perform(get(OPS + "/{id}", id).header("Authorization", admin))
@@ -153,28 +149,9 @@ class MallOnboardingHttpIntegrationTest {
         var approved = data(operation(admin, id, "approve",
                 "{\"version\":" + (rejected.path("version").asLong() + 1) + "}").andExpect(status().isOk()));
         assertThat(approved.path("mallId").asText()).matches("[a-z0-9][a-z0-9_-]{0,31}");
-        assertThat(approved.path("commissionPassed").isNull()).isTrue();
-        assertThat(detail(admin, id).path("commissionPassed").isNull()).isTrue();
-        var failed = data(operation(admin, id, "commission", "{\"version\":"
-                + approved.path("version").asLong() + ",\"passed\":false,\"note\":\"测试未通过\"}")
-                .andExpect(status().isOk()));
-        assertThat(failed.path("commissionPassed").isBoolean()).isTrue();
-        assertThat(failed.path("commissionPassed").asBoolean()).isFalse();
-        var commissioned = data(operation(admin, id, "commission", "{\"version\":"
-                + failed.path("version").asLong() + ",\"passed\":true,\"note\":\"测试通过\"}")
-                .andExpect(status().isOk()));
-        assertThat(commissioned.path("commissionPassed").asBoolean()).isTrue();
-        String newAddress = "{\"callbackUrl\":\"https://mall.example.test/new\"}";
-        changeApplicant("applicant-3", id, "callback", newAddress).andExpect(status().isBadRequest());
-        changeApplicant("applicant-3", id, "callback", withVersion(newAddress, commissioned)).andExpect(status().isOk());
-        changeApplicant("applicant-3", id, "callback", withVersion(newAddress.replace("/new", "/old"), commissioned))
-                .andExpect(status().isConflict());
-        var changed = data(mvc.perform(get(OPS + "/{id}", id).header("Authorization", admin))
-                .andExpect(status().isOk()));
-        assertThat(changed.path("commissionPassed").isNull()).isTrue();
-        assertThat(changed.path("callbackUrl").asText()).isEqualTo("https://mall.example.test/new");
-        operation(admin, id, "open", "{\"version\":" + changed.path("version").asLong() + "}")
-                .andExpect(status().isConflict());
+        assertThat(approved.path("status").asText()).isEqualTo("ACTIVE");
+        assertThat(approved.path("token").isMissingNode()).isTrue();
+        assertThat(detail(admin, id).path("status").asText()).isEqualTo("ACTIVE");
     }
 
     @Test
@@ -197,66 +174,53 @@ class MallOnboardingHttpIntegrationTest {
     }
 
     @Test
-    void concurrentReviewChangesOneVersionAndOpeningReturnsOneCredential() throws Exception {
-        long id = data(submit("applicant-race", "review-open-race", APPLICATION)).path("id").asLong();
+    void concurrentApprovalsCreateOneRegistrationAndOneReviewDecision() throws Exception {
+        long id = data(submit("applicant-race", "review-race", APPLICATION)).path("id").asLong();
         String admin = admin();
         String reviewVersion = version(detail(admin, id));
         var workers = Executors.newFixedThreadPool(2);
         try {
             Callable<Integer> review = () -> operation(admin, id, "approve", reviewVersion)
                     .andReturn().getResponse().getStatus();
-            var approvals = workers.invokeAll(List.of(review, review));
-            assertThat(List.of(approvals.get(0).get(), approvals.get(1).get())).containsExactlyInAnyOrder(200, 409);
-            JsonNode approved = detail(admin, id);
-            JsonNode commissioned = data(operation(admin, id, "commission", "{\"version\":"
-                    + approved.path("version").asLong() + ",\"passed\":true,\"note\":\"联调通过\"}").andExpect(status().isOk()));
-            String openingVersion = version(commissioned);
-            Callable<MockHttpServletResponse> open = () -> operation(admin, id, "open", openingVersion).andReturn().getResponse();
-            var openings = workers.invokeAll(List.of(open, open));
-            var returnedCredentials = new ArrayList<String>();
-            for (var reply : openings) {
-                MockHttpServletResponse result = reply.get();
-                assertThat(result.getStatus()).isIn(200, 409);
-                JsonNode token = mapper.readTree(result.getContentAsByteArray()).at("/data/token");
-                if (token.isTextual()) {
-                    returnedCredentials.add(token.asText());
-                }
+            for (var approval : workers.invokeAll(List.of(review, review))) {
+                assertThat(approval.get()).isIn(200, 409);
             }
-            assertThat(returnedCredentials).containsExactly("first-credential-for-test-only");
-            assertThat(detail(admin, id).path("status").asText()).isEqualTo("OPENED");
+            JsonNode approved = detail(admin, id);
+            assertThat(approved.path("status").asText()).isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ops_mall_application_review WHERE application_id = ?",
+                    Integer.class, id)).isEqualTo(1);
+            assertThat(REGISTRATIONS.values().stream()
+                    .filter(payload -> payload.path("mallId").asText().equals(approved.path("mallId").asText())))
+                    .hasSize(1);
         } finally {
             workers.shutdownNow();
         }
     }
 
     @Test
-    void coreSuccessFollowedByLostResponseFreezesTheAddressAndReplaysTheSameRegistration() throws Exception {
+    void coreSuccessFollowedByLostResponseReplaysTheSameRegistration() throws Exception {
         String applicant = "applicant-replay";
         long id = data(submit(applicant, "uncertain-open", APPLICATION.replace("/onboarding", "/timeout"))).path("id").asLong();
         String admin = admin();
-        JsonNode commissioned = commission(admin, id);
-        operation(admin, id, "open", version(commissioned)).andExpect(status().isGatewayTimeout())
+        JsonNode original = detail(admin, id);
+        operation(admin, id, "approve", version(original)).andExpect(status().isGatewayTimeout())
                 .andExpect(jsonPath("$.code").value("E1007"));
         JsonNode pending = detail(admin, id);
-        assertThat(pending.path("openingPending").asBoolean()).isTrue();
-        operation(admin, id, "open", version(commissioned)).andExpect(status().isConflict());
-        changeApplicant(applicant, id, "callback",
-                withVersion("{\"callbackUrl\":\"https://mall.example.test/other\"}", pending))
-                .andExpect(status().isConflict());
-        operation(admin, id, "open", version(pending)).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.data.mallId").value(commissioned.path("mallId").asText()))
-                .andExpect(jsonPath("$.data.token").isEmpty());
+        assertThat(pending.path("status").asText()).isEqualTo("PENDING_ACTIVATION");
+        operation(admin, id, "approve", version(original)).andExpect(status().isConflict());
+        operation(admin, id, "approve", version(pending)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mallId").value(pending.path("mallId").asText()))
+                .andExpect(jsonPath("$.data.token").doesNotExist());
         mvc.perform(merchant(get(MERCHANT + "/{id}", id), applicant)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("OPENED"))
                 .andExpect(jsonPath("$.data.openingPending").value(false));
         assertThat(REGISTRATIONS.values().stream()
-                .filter(payload -> payload.path("mallId").asText().equals(commissioned.path("mallId").asText())))
+                .filter(payload -> payload.path("mallId").asText().equals(pending.path("mallId").asText())))
                 .hasSize(1);
     }
 
     @Test
-    void operatorCanReviewButOnlySuperAdminCanOpenAndReceiveFirstCredential() throws Exception {
+    void operatorCanReviewAndRegisterButCannotReceiveACredential() throws Exception {
         String admin = admin();
         String operatorPayload = """
                 {"username":"review-operator","displayName":"运营","password":"operator-test-password","roles":["OPERATOR"]}
@@ -267,25 +231,41 @@ class MallOnboardingHttpIntegrationTest {
                 .content("{\"username\":\"review-operator\",\"password\":\"operator-test-password\"}"))
                 .andExpect(status().isOk())).path("token").asText();
         long id = data(submit("applicant-open", "open", APPLICATION)).path("id").asLong();
-        JsonNode commissioned = commission(operator, id);
-        operation(operator, id, "open", version(commissioned)).andExpect(status().isForbidden());
-        operation(admin, id, "open", version(commissioned)).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.data.token").value("first-credential-for-test-only"));
-        operation(admin, id, "open", version(commissioned)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.token").isEmpty());
+        operation(operator, id, "approve", version(detail(operator, id))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.token").doesNotExist());
+    }
+
+    @Test
+    void historicalApprovedApplicationRegistersTheOriginalMallNumberAndCallback() throws Exception {
+        String registration = "e99e07b4-97d6-417a-8baa-c252d6edf59e";
+        jdbc.update("""
+                INSERT INTO ops_mall_application (registration_id, applicant_id, mall_id, name, callback_url,
+                    contact_name, contact_info, status, created_at, updated_at)
+                VALUES (?, 'old-applicant', 'historic-mall', '历史商城', 'https://legacy.example.test/shop-review',
+                    '历史联系人', 'legacy@example.test', 'PENDING_OPEN', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """, registration);
+        long id = jdbc.queryForObject("SELECT id FROM ops_mall_application WHERE registration_id = ?", Long.class,
+                registration);
+        String admin = admin();
+        JsonNode original = detail(admin, id);
+        assertThat(original.path("status").asText()).isEqualTo("PENDING_ACTIVATION");
+        operation(admin, id, "approve", version(original)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.mallId").value("historic-mall"))
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
+        assertThat(REGISTRATIONS.get(registration).path("callbackUrl").asText())
+                .isEqualTo("https://legacy.example.test/shop-review");
     }
 
     @Test
     void occupiedMallNumberKeepsTheOriginalApplicationAvailableForReconciliation() throws Exception {
         long id = data(submit("applicant-conflict", "conflict", APPLICATION.replace("/onboarding", "/conflict"))).path("id").asLong();
         String admin = admin();
-        JsonNode commissioned = commission(admin, id);
-        operation(admin, id, "open", version(commissioned)).andExpect(status().isConflict())
+        operation(admin, id, "approve", version(detail(admin, id))).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("E1008"));
         JsonNode pending = detail(admin, id);
-        assertThat(pending.path("status").asText()).isEqualTo("PENDING_OPEN");
-        assertThat(pending.path("mallId").asText()).isEqualTo(commissioned.path("mallId").asText());
+        assertThat(pending.path("status").asText()).isEqualTo("PENDING_ACTIVATION");
+        assertThat(pending.path("mallId").asText()).isNotBlank();
     }
 
     @Test
@@ -313,20 +293,20 @@ class MallOnboardingHttpIntegrationTest {
     void successfulCoreWriteCanBeReplayedAfterLocalTransactionFails() throws Exception {
         long id = data(submit("applicant-local-fail", "local-fail", APPLICATION)).path("id").asLong();
         String admin = admin();
-        JsonNode commissioned = commission(admin, id);
+        JsonNode original = detail(admin, id);
         jdbc.execute("ALTER TABLE ops_audit_log ADD CONSTRAINT reject_test_open CHECK "
-                + "(action <> 'OPEN_MALL_APPLICATION' OR target <> '" + id + "' OR outcome <> 'SUCCESS')");
+                + "(action <> 'ACTIVATE_MALL_APPLICATION' OR target <> '" + id + "' OR outcome <> 'SUCCESS')");
         try {
-            operation(admin, id, "open", version(commissioned)).andExpect(status().isGatewayTimeout());
+            operation(admin, id, "approve", version(original)).andExpect(status().isGatewayTimeout());
         } finally {
             jdbc.execute("ALTER TABLE ops_audit_log DROP CONSTRAINT reject_test_open");
         }
         JsonNode pending = detail(admin, id);
         assertThat(pending.path("openingPending").asBoolean()).isTrue();
-        assertThat(pending.path("status").asText()).isEqualTo("PENDING_OPEN");
-        operation(admin, id, "open", version(pending)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.token").isEmpty());
-        assertThat(detail(admin, id).path("status").asText()).isEqualTo("OPENED");
+        assertThat(pending.path("status").asText()).isEqualTo("PENDING_ACTIVATION");
+        operation(admin, id, "approve", version(pending)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.token").doesNotExist());
+        assertThat(detail(admin, id).path("status").asText()).isEqualTo("ACTIVE");
     }
 
     @Test
@@ -379,12 +359,6 @@ class MallOnboardingHttpIntegrationTest {
                 "POST /admin/group-buy/malls {\"mallId\":\"managed-mall\",\"name\":\"新商城\"}",
                 "PUT /admin/group-buy/malls/managed-mall/enabled {\"enabled\":false}",
                 "POST /admin/group-buy/malls/managed-mall/rotate-credential ");
-    }
-
-    private JsonNode commission(String session, long id) throws Exception {
-        JsonNode approved = data(operation(session, id, "approve", version(detail(session, id))).andExpect(status().isOk()));
-        return data(operation(session, id, "commission", "{\"version\":"
-                + approved.path("version").asLong() + ",\"passed\":true,\"note\":\"联调通过\"}").andExpect(status().isOk()));
     }
 
     private JsonNode detail(String session, long id) throws Exception {
@@ -474,8 +448,7 @@ class MallOnboardingHttpIntegrationTest {
 
     private ResultActions changeApplicant(String applicant, long id, String action, String payload) throws Exception {
         String path = MERCHANT + "/{id}/{action}";
-        var request = "callback".equals(action) ? put(path, id, action) : post(path, id, action);
-        return mvc.perform(merchant(request, applicant).contentType(APPLICATION_JSON).content(payload));
+        return mvc.perform(merchant(post(path, id, action), applicant).contentType(APPLICATION_JSON).content(payload));
     }
 
     private ResultActions submit(String actor, String key, String payload) throws Exception {

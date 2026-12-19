@@ -1,5 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
+import groupbuy.ops.domain.mall.model.valobj.MallApplicationActorVO;
 import groupbuy.ops.domain.mall.adapter.repository.IMallApplicationRepository;
 import groupbuy.ops.domain.mall.model.entity.MallApplicationEntity;
 import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetailsVO;
@@ -28,27 +29,27 @@ public class MallApplicationRepository implements IMallApplicationRepository {
     private IOpsSystemDao auditDao;
 
     @Override
-    public Optional<MallApplicationEntity> find(long id, String applicantId, boolean lock) {
-        return Optional.ofNullable(dao.find(id, applicantId, lock)).map(this::restore);
+    public Optional<MallApplicationEntity> find(long id, MallApplicationActorVO applicant, boolean lock) {
+        return Optional.ofNullable(dao.find(id, applicant, lock)).map(this::restore);
     }
 
     /** 持有申请记录的数据库锁，直到领域决策与后续写入完成。 */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public <T> T withLockedApplication(long id, String applicantId, Function<MallApplicationEntity, T> operation) {
-        MallApplicationEntity application = find(id, applicantId, true)
+    public <T> T withLockedApplication(long id, MallApplicationActorVO applicant, Function<MallApplicationEntity, T> operation) {
+        MallApplicationEntity application = find(id, applicant, true)
                 .orElseThrow(() -> new OpsException(OpsErrorCodeEnum.NOT_FOUND));
         return operation.apply(application);
     }
 
     @Override
-    public Optional<MallApplicationEntity> findSubmission(String applicantId, String submissionKey) {
-        return Optional.ofNullable(dao.findSubmission(applicantId, submissionKey)).map(this::restore);
+    public Optional<MallApplicationEntity> findSubmission(MallApplicationActorVO applicant, String submissionKey) {
+        return Optional.ofNullable(dao.findSubmission(applicant, submissionKey)).map(this::restore);
     }
 
     @Override
-    public List<MallApplicationEntity> list(String applicantId, MallApplicationStatusEnum status, long afterId, int limit) {
-        return dao.list(applicantId, status, afterId, limit).stream().map(this::restore).toList();
+    public List<MallApplicationEntity> list(MallApplicationActorVO applicant, MallApplicationStatusEnum status, long afterId, int limit) {
+        return dao.list(applicant, status, afterId, limit).stream().map(this::restore).toList();
     }
 
     @Override
@@ -89,23 +90,20 @@ public class MallApplicationRepository implements IMallApplicationRepository {
     }
 
     private MallApplicationEntity restore(MallApplicationPO row) {
-        var details = new MallApplicationDetailsVO(row.name(), row.callbackUrl(), row.contactName(), row.contactInfo());
+        var details = new MallApplicationDetailsVO(row.name(), row.callbackUrl(), row.contactName(), row.contactInfo(),
+                row.legalEntity(), row.website());
         return MallApplicationEntity.builder()
                 .id(row.id())
                 .registrationId(row.registrationId())
                 .applicantId(row.applicantId())
+                .applicantSource(row.applicantSource())
                 .submissionKey(row.submissionKey())
                 .submissionFingerprint(row.submissionFingerprint())
                 .mallId(row.mallId())
                 .details(details)
                 .status(row.status())
                 .rejectionReason(row.rejectionReason())
-                .commissionPassed(row.commissionPassed())
-                .commissionNote(row.commissionNote())
                 .version(row.version())
-                .callbackVersion(row.callbackVersion())
-                .commissionCallbackVersion(row.commissionCallbackVersion())
-                .openingCallbackVersion(row.openingCallbackVersion())
                 .createdAt(row.createdAt())
                 .updatedAt(row.updatedAt())
                 .build();
@@ -114,11 +112,9 @@ public class MallApplicationRepository implements IMallApplicationRepository {
     private MallApplicationPO persist(MallApplicationEntity application) {
         MallApplicationDetailsVO details = application.getDetails();
         return new MallApplicationPO(application.getId(), application.getRegistrationId(), application.getApplicantId(),
-                application.getSubmissionKey(), application.getSubmissionFingerprint(), application.getMallId(),
+                application.getApplicantSource(), application.getSubmissionKey(), application.getSubmissionFingerprint(), application.getMallId(),
                 details.name(), details.callbackUrl(), details.contactName(), details.contactInfo(),
-                application.getStatus(), application.getRejectionReason(), application.isCommissionPassed(),
-                application.getCommissionNote(), application.getVersion(), application.getCallbackVersion(),
-                application.getCommissionCallbackVersion(), application.getOpeningCallbackVersion(),
-                application.getCreatedAt(), application.getUpdatedAt());
+                details.legalEntity(), details.website(), application.getStatus(), application.getRejectionReason(),
+                application.getVersion(), application.getCreatedAt(), application.getUpdatedAt());
     }
 }

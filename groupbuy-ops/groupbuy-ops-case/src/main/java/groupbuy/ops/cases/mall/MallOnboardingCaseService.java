@@ -1,31 +1,36 @@
 package groupbuy.ops.cases.mall;
 
+import groupbuy.ops.domain.mall.model.valobj.MallApplicationActorVO;
 import groupbuy.ops.cases.IMallOnboardingCaseService;
+import groupbuy.ops.domain.account.adapter.repository.IMerchantAccountRepository;
+import groupbuy.ops.domain.account.model.valobj.AccountRoleEnum;
+import groupbuy.ops.domain.developer.service.DeveloperMallService;
 import groupbuy.ops.domain.mall.adapter.port.ICoreMallRegistrationPort;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallRegistrationPort.MallRegistrationCredentialVO;
 import groupbuy.ops.domain.mall.adapter.repository.IMallApplicationRepository;
 import groupbuy.ops.domain.mall.model.entity.MallApplicationEntity;
 import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetailsVO;
 import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatusEnum;
 import groupbuy.ops.domain.mall.model.valobj.MallOnboardingPermissionEnum;
+import groupbuy.ops.domain.onboarding.adapter.repository.ISubmissionKeyRepository;
 import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import groupbuy.ops.types.common.SanitizedException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
-/** 编排申请人的入驻操作及运营审核、联调和开通。 */
+/** 编排开发者入驻、运营审核和自动登记。 */
 @Slf4j
 @Service
 public class MallOnboardingCaseService implements IMallOnboardingCaseService {
     private static final Pattern SUBMISSION_KEY = Pattern.compile("[A-Za-z0-9._-]{1,64}");
-    private static final String OPEN_ACTION = "OPEN_MALL_APPLICATION";
+    private static final String ACTIVATE_ACTION = "ACTIVATE_MALL_APPLICATION";
 
     @Resource
     private IMallApplicationRepository applications;
@@ -33,9 +38,18 @@ public class MallOnboardingCaseService implements IMallOnboardingCaseService {
     @Resource
     private ICoreMallRegistrationPort core;
 
+    @Resource
+    private DeveloperMallService developers;
+
+    @Resource
+    private ObjectProvider<IMerchantAccountRepository> merchantAccounts;
+
+    @Resource
+    private ObjectProvider<ISubmissionKeyRepository> merchantSubmissions;
+
     /** 首次提交无需商城编号，重试按可信申请人及幂等键定位。 */
     @Override
-    public MallApplicationEntity submit(String applicant, String key, MallApplicationDetailsVO details) {
+    public MallApplicationEntity submit(MallApplicationActorVO applicant, String key, MallApplicationDetailsVO details) {
         if (key == null || !SUBMISSION_KEY.matcher(key).matches()) {
             throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "缺少有效的提交幂等键");
         }
@@ -55,33 +69,22 @@ public class MallOnboardingCaseService implements IMallOnboardingCaseService {
 
     /** 按编号分页返回当前申请人的申请。 */
     @Override
-    public List<MallApplicationEntity> applicantList(String applicant, long afterId, int limit) {
+    public List<MallApplicationEntity> applicantList(MallApplicationActorVO applicant, long afterId, int limit) {
         return list(applicant, null, afterId, limit);
     }
 
     /** 仅查询当前申请人名下的指定申请。 */
     @Override
-    public MallApplicationEntity applicantDetail(String applicant, long id) {
+    public MallApplicationEntity applicantDetail(MallApplicationActorVO applicant, long id) {
         return load(id, applicant);
     }
 
     /** 补交已驳回的申请，沿用原申请编号。 */
     @Override
-    public MallApplicationEntity resubmit(String applicant, long id, long version, MallApplicationDetailsVO details) {
+    public MallApplicationEntity resubmit(MallApplicationActorVO applicant, long id, long version, MallApplicationDetailsVO details) {
         return withLockedApplication(id, applicant, application -> {
             application.resubmit(version, details);
             applications.update(application, version);
-            return application;
-        });
-    }
-
-    /** 为本人待开通申请更新回调地址。 */
-    @Override
-    public MallApplicationEntity updateCallback(String applicant, long id, long version, String callbackUrl) {
-        return withLockedApplication(id, applicant, application -> {
-            if (application.updateCallback(version, callbackUrl)) {
-                applications.update(application, version);
-            }
             return application;
         });
     }
@@ -100,15 +103,27 @@ public class MallOnboardingCaseService implements IMallOnboardingCaseService {
         return load(id, null);
     }
 
-    /** 审核通过及分配编号与审核历史一起提交。 */
+    /** 先持久化审批及稳定登记标识，再调用核心。核心确认后与首任负责人成员关系一并提交。 */
     @Override
     public MallApplicationEntity approve(SessionIdentityVO actor, long id, long version) {
         MallOnboardingPermissionEnum.REVIEW.require(actor);
-        return withLockedApplication(id, null, application -> {
-            application.approve(version);
-            applications.saveReview(application, version, actor.id(), "APPROVE_MALL_APPLICATION");
+        MallApplicationEntity pending = withLockedApplication(id, null, application -> {
+            if (application.getStatus() == MallApplicationStatusEnum.OPENED) {
+                return application;
+            }
+            if (application.getStatus() == MallApplicationStatusEnum.PENDING_REVIEW) {
+                application.approve(version);
+                applications.saveReview(application, version, actor.id(), "APPROVE_MALL_APPLICATION");
+            } else {
+                application.requireActivation(version);
+            }
+            applications.appendAudit(id, actor.id(), ACTIVATE_ACTION, "STARTED");
             return application;
         });
+        if (pending.getStatus() == MallApplicationStatusEnum.OPENED) {
+            return pending;
+        }
+        return activate(actor, pending);
     }
 
     /** 驳回申请并保存此次审核原因。 */
@@ -122,77 +137,84 @@ public class MallOnboardingCaseService implements IMallOnboardingCaseService {
         });
     }
 
-    /** 保存当前地址的联调结果及运营审计。 */
-    @Override
-    public MallApplicationEntity commission(SessionIdentityVO actor, long id, long version, boolean passed, String note) {
-        MallOnboardingPermissionEnum.REVIEW.require(actor);
-        return withLockedApplication(id, null, application -> {
-            application.commission(version, passed, note);
-            applications.update(application, version);
-            applications.appendAudit(id, actor.id(), "COMMISSION_MALL_APPLICATION", "SUCCESS");
-            return application;
-        });
-    }
-
-    /** 超管先冻结开通资料，核心确认后使用另一个本地事务写回。 */
-    @Override
-    public MallRegistrationCredentialVO open(SessionIdentityVO actor, long id, long version) {
-        MallOnboardingPermissionEnum.OPEN.require(actor);
-        MallApplicationEntity frozen = withLockedApplication(id, null, application -> {
-            if (application.getStatus() != MallApplicationStatusEnum.OPENED) {
-                if (application.freezeOpening(version)) {
-                    applications.update(application, version);
-                }
-                applications.appendAudit(id, actor.id(), OPEN_ACTION, "STARTED");
-            }
-            return application;
-        });
-        if (frozen.getStatus() == MallApplicationStatusEnum.OPENED) {
-            return new MallRegistrationCredentialVO(frozen.getMallId(), null);
-        }
+    private MallApplicationEntity activate(SessionIdentityVO actor, MallApplicationEntity pending) {
+        long id = pending.getId();
         try {
-            MallRegistrationCredentialVO issued = core.register(frozen.getRegistrationId(), frozen.getMallId(),
-                    frozen.getDetails().name(), frozen.getDetails().callbackUrl());
-            if (issued == null || !frozen.getMallId().equals(issued.mallId())) {
+            var registered = core.register(pending.getRegistrationId(), pending.getMallId(),
+                    pending.getDetails().name(), pending.getDetails().callbackUrl());
+            if (registered == null || !pending.getMallId().equals(registered.mallId())) {
                 throw new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN);
             }
-            withLockedApplication(id, null, current -> {
-                if (current.getStatus() != MallApplicationStatusEnum.OPENED) {
-                    current.confirmOpening(frozen.getVersion());
-                    applications.update(current, frozen.getVersion());
+            return withLockedApplication(id, null, current -> {
+                if (current.getStatus() == MallApplicationStatusEnum.OPENED) {
+                    return current;
                 }
-                applications.appendAudit(id, actor.id(), OPEN_ACTION, "SUCCESS");
-                return null;
+                current.confirmActivation(pending.getVersion());
+                establishInitialOwner(current);
+                applications.update(current, pending.getVersion());
+                applications.appendAudit(id, actor.id(), ACTIVATE_ACTION, "SUCCESS");
+                return current;
             });
-            return issued;
         } catch (RuntimeException failure) {
             OpsException result = failure instanceof OpsException business
                     && (business.getError() == OpsErrorCodeEnum.MALL_IDENTIFIER_TAKEN
                         || business.getError() == OpsErrorCodeEnum.CORE_UNAVAILABLE)
-                    ? business : new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN, "开通结果待确认，请刷新后按原申请重试");
-            recordOpenFailure(actor.id(), id, result, failure);
+                    ? business : new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN, "商城登记结果待确认，请刷新后重试");
+            recordActivationFailure(actor.id(), id, result, failure);
             throw result;
         }
     }
 
-    private void recordOpenFailure(long actorId, long id, OpsException result, RuntimeException failure) {
-        String outcome = result.getError() == OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN ? "UNKNOWN" : "FAILED";
-        if (result != failure) {
-            log.warn("商城开通结果待确认，申请编号={}", id, SanitizedException.forLogging(failure));
+    private void establishInitialOwner(MallApplicationEntity application) {
+        String source = application.getApplicantSource();
+        if ("DEVELOPER".equals(source)) {
+            // 新申请已由开发者中心会话绑定账号，登记确认时与申请状态原子写入。
+            developers.establishInitialOwner(application.getMallId(), application.getDetails().name(),
+                    Long.parseLong(application.getApplicantId()));
+            return;
         }
-        try {
-            applications.appendAudit(id, actorId, OPEN_ACTION, outcome);
-        } catch (RuntimeException auditFailure) {
-            log.error("商城开通审计写入失败，申请编号={}", id, SanitizedException.forLogging(auditFailure));
+        if ("MERCHANT".equals(source)) {
+            // 历史内网申请的标识不一定是开发者账号，仅补建可验证的成员关系。
+            String applicant = application.getApplicantId();
+            if (applicant.matches("[1-9][0-9]{0,18}")) {
+                IMerchantAccountRepository accounts = merchantAccounts.getIfAvailable();
+                ISubmissionKeyRepository keys = merchantSubmissions.getIfAvailable();
+                if (accounts != null && keys != null) {
+                    long applicantId;
+                    try {
+                        applicantId = Long.parseLong(applicant);
+                    } catch (NumberFormatException invalid) {
+                        return;
+                    }
+                    if (keys.hasKey(applicantId, application.getSubmissionKey())) {
+                        accounts.findById(applicantId)
+                                .filter(account -> account.identity().role() == AccountRoleEnum.MALL_DEVELOPER)
+                                .ifPresent(account -> developers.establishInitialOwner(application.getMallId(),
+                                        application.getDetails().name(), applicantId));
+                    }
+                }
+            }
         }
     }
 
-    private <T> T withLockedApplication(long id, String applicant, Function<MallApplicationEntity, T> operation) {
+    private void recordActivationFailure(long actorId, long id, OpsException result, RuntimeException failure) {
+        String outcome = result.getError() == OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN ? "UNKNOWN" : "FAILED";
+        if (result != failure) {
+            log.warn("商城登记结果待确认，申请编号={}", id, SanitizedException.forLogging(failure));
+        }
+        try {
+            applications.appendAudit(id, actorId, ACTIVATE_ACTION, outcome);
+        } catch (RuntimeException auditFailure) {
+            log.error("商城登记审计写入失败，申请编号={}", id, SanitizedException.forLogging(auditFailure));
+        }
+    }
+
+    private <T> T withLockedApplication(long id, MallApplicationActorVO applicant, Function<MallApplicationEntity, T> operation) {
         requireApplicationId(id);
         return applications.withLockedApplication(id, applicant, operation);
     }
 
-    private MallApplicationEntity load(long id, String applicant) {
+    private MallApplicationEntity load(long id, MallApplicationActorVO applicant) {
         requireApplicationId(id);
         return applications.find(id, applicant, false).orElseThrow(() -> new OpsException(OpsErrorCodeEnum.NOT_FOUND));
     }
@@ -203,7 +225,7 @@ public class MallOnboardingCaseService implements IMallOnboardingCaseService {
         }
     }
 
-    private List<MallApplicationEntity> list(String applicant, MallApplicationStatusEnum state, long afterId, int limit) {
+    private List<MallApplicationEntity> list(MallApplicationActorVO applicant, MallApplicationStatusEnum state, long afterId, int limit) {
         if (afterId < 0 || limit < 1 || limit > 100) {
             throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER);
         }

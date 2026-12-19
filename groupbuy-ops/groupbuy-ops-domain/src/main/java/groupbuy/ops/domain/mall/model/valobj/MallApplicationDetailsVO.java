@@ -9,16 +9,52 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
-/** 申请人提交的商城资料，长度及回调地址约束与核心登记兼容。 */
-public record MallApplicationDetailsVO(String name, String callbackUrl, String contactName, String contactInfo) {
+/** 商城申请资料。历史商铺审核回调仅用于恢复已有登记。 */
+public record MallApplicationDetailsVO(String name, String callbackUrl, String contactName, String contactInfo,
+                                       String legalEntity, String website) {
     public MallApplicationDetailsVO {
         name = requiredText(name, 100, "请核对商城名称");
-        callbackUrl = validateCallback(callbackUrl);
+        if (callbackUrl != null) {
+            callbackUrl = validateCallback(callbackUrl);
+        }
         contactName = requiredText(contactName, 100, "请核对联系人");
         contactInfo = requiredText(contactInfo, 200, "请核对联系方式");
+        if (legalEntity != null || website != null) {
+            legalEntity = requiredText(legalEntity, 200, "请核对商城主体");
+            website = validateWebsite(website);
+        }
     }
 
-    /** 校验回调地址并保留传入的准确值，用于区分联调地址版本。 */
+    /** 供历史申请和旧版调用入口保留原始审核回调。 */
+    public MallApplicationDetailsVO(String name, String callbackUrl, String contactName, String contactInfo) {
+        this(name, callbackUrl, contactName, contactInfo, null, null);
+    }
+
+    /** 新申请声明经营主体和站点，在运营审核时核验归属。 */
+    public static MallApplicationDetailsVO developerApplication(String name, String legalEntity, String website,
+                                                               String contactName, String contactInfo) {
+        if (legalEntity == null && website == null) {
+            throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "请核对商城主体及站点");
+        }
+        return new MallApplicationDetailsVO(name, null, contactName, contactInfo, legalEntity, website);
+    }
+
+    private static String validateWebsite(String address) {
+        String value = requiredText(address, 2048, "请填写有效的商城网站地址");
+        try {
+            URI uri = URI.create(value);
+            if (("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+                    && uri.getHost() != null && uri.getRawUserInfo() == null
+                    && uri.getPort() != 0 && uri.getPort() <= 65535) {
+                return value;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // 统一返回商城站点地址错误。
+        }
+        throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "请填写有效的商城网站地址");
+    }
+
+    /** 校验历史商铺审核回调地址。 */
     public static String validateCallback(String address) {
         if (address != null && address.length() <= 2048) {
             try {
@@ -35,9 +71,11 @@ public record MallApplicationDetailsVO(String name, String callbackUrl, String c
         throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "请填写有效的 HTTPS 回调地址");
     }
 
-    /** 保存首次提交的摘要，补交或回调变化后仍可识别首次请求重试。 */
+    /** 保存首次提交的摘要。历史请求保留原编码，使已提交的申请仍可重放。 */
     public String fingerprint() {
-        String payload = String.join("\n", name, callbackUrl, contactName, contactInfo);
+        String payload = legalEntity == null
+                ? String.join("\n", name, callbackUrl, contactName, contactInfo)
+                : String.join("\n", name, legalEntity, website, contactName, contactInfo);
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(payload.getBytes(StandardCharsets.UTF_8)));

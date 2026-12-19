@@ -24,6 +24,4 @@ public interface IMerchantOnboardingCaseService {
     /** 按当前版本沿用原编号补交。 */
     MallApplicationEntity resubmit(long applicantId, long id, long version, ApplicationDetailsVO details);
 
-    /** 按当前版本修改待开通申请的回调地址。 */
-    MallApplicationEntity updateCallback(long applicantId, long id, long version, String callbackUrl);
 }

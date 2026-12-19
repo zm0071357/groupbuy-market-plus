@@ -13,4 +13,7 @@ public interface ISubmissionKeyDao {
 
     /** 返回已经持久化的幂等键。 */
     String find(@Param("applicantId") long applicantId, @Param("submissionId") String submissionId);
+
+    /** 按账号和后端幂等键核对历史申请归属。 */
+    boolean hasKey(@Param("applicantId") long applicantId, @Param("key") String key);
 }

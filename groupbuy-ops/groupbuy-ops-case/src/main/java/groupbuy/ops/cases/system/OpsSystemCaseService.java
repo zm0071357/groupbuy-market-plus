@@ -79,7 +79,7 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
         if (granted.contains(MallOnboardingPermissionEnum.LIST.code())) {
             onboardingPermissions.addAll(Set.of(MallOnboardingPermissionEnum.DIRECTORY.code(),
                     MallOnboardingPermissionEnum.MENU.code(), MallOnboardingPermissionEnum.LIST.code(),
-                    MallOnboardingPermissionEnum.REVIEW.code(), MallOnboardingPermissionEnum.OPEN.code()));
+                    MallOnboardingPermissionEnum.REVIEW.code()));
         }
         if (granted.contains(ShopOnboardingPermissionEnum.LIST.code())) {
             onboardingPermissions.addAll(Set.of(MallOnboardingPermissionEnum.DIRECTORY.code(),

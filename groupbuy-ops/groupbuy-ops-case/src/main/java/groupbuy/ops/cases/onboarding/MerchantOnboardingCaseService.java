@@ -1,5 +1,6 @@
 package groupbuy.ops.cases.onboarding;
 
+import groupbuy.ops.domain.mall.model.valobj.MallApplicationActorVO;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import groupbuy.ops.cases.IMerchantOnboardingCaseService;
 
@@ -41,21 +42,21 @@ public class MerchantOnboardingCaseService implements IMerchantOnboardingCaseSer
     public MallApplicationEntity submit(long applicantId, UUID submissionId, ApplicationDetailsVO details) {
         MallApplicationDetailsVO validDetails = mallDetails(details);
         String key = keys.getOrCreate(applicantId, submissionId);
-        return invoke(() -> onboarding.submit(Long.toString(applicantId), key, validDetails),
+        return invoke(() -> onboarding.submit(MallApplicationActorVO.developer(applicantId), key, validDetails),
                 MerchantErrorCodeEnum.OPS_WRITE_UNCERTAIN);
     }
 
     /** 按申请编号升序查询从指定游标之后的本人申请。 */
     @Override
     public List<MallApplicationEntity> list(long applicantId, long afterId, int limit) {
-        return invoke(() -> onboarding.applicantList(Long.toString(applicantId), afterId, limit),
+        return invoke(() -> onboarding.applicantList(MallApplicationActorVO.developer(applicantId), afterId, limit),
                 MerchantErrorCodeEnum.OPS_UNAVAILABLE);
     }
 
     /** 查看本人申请的进度。 */
     @Override
     public MallApplicationEntity detail(long applicantId, long id) {
-        return invoke(() -> onboarding.applicantDetail(Long.toString(applicantId), id),
+        return invoke(() -> onboarding.applicantDetail(MallApplicationActorVO.developer(applicantId), id),
                 MerchantErrorCodeEnum.OPS_UNAVAILABLE);
     }
 
@@ -63,28 +64,15 @@ public class MerchantOnboardingCaseService implements IMerchantOnboardingCaseSer
     @Override
     public MallApplicationEntity resubmit(long applicantId, long id, long version, ApplicationDetailsVO details) {
         MallApplicationDetailsVO validDetails = mallDetails(details);
-        return invoke(() -> onboarding.resubmit(Long.toString(applicantId), id, version, validDetails), MerchantErrorCodeEnum.OPS_WRITE_UNCERTAIN);
-    }
-
-    /** 校验 HTTPS 地址后更新本人申请的回调地址。 */
-    @Override
-    public MallApplicationEntity updateCallback(long applicantId, long id, long version, String callbackUrl) {
-        String address = validateCallback(callbackUrl);
-        return invoke(() -> onboarding.updateCallback(Long.toString(applicantId), id, version, address),
-                MerchantErrorCodeEnum.OPS_WRITE_UNCERTAIN);
+        return invoke(() -> onboarding.resubmit(MallApplicationActorVO.developer(applicantId), id, version, validDetails), MerchantErrorCodeEnum.OPS_WRITE_UNCERTAIN);
     }
 
     private MallApplicationDetailsVO mallDetails(ApplicationDetailsVO details) {
-        String address = validateCallback(details.callbackUrl());
-        return invoke(() -> new MallApplicationDetailsVO(details.name(), address, details.contactName(),
-                details.contactInfo()), MerchantErrorCodeEnum.OPS_WRITE_UNCERTAIN);
-    }
-
-    private String validateCallback(String address) {
         try {
-            return MallApplicationDetailsVO.validateCallback(address);
+            return MallApplicationDetailsVO.developerApplication(details.name(), details.legalEntity(),
+                    details.website(), details.contactName(), details.contactInfo());
         } catch (OpsException failure) {
-            throw invalid("回调地址必须是有效的 HTTPS 地址，且不含账号信息、查询参数或片段");
+            throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, failure.getMessage());
         }
     }
 
@@ -110,7 +98,4 @@ public class MerchantOnboardingCaseService implements IMerchantOnboardingCaseSer
         }
     }
 
-    private MerchantException invalid(String message) {
-        return new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, message);
-    }
 }
