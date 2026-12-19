@@ -20,12 +20,16 @@ import MerchantShopView from './views/merchant/ShopView.vue'
 import MerchantApplicationCreateView from './views/merchant/ApplicationCreateView.vue'
 import MerchantApplicationView from './views/merchant/ApplicationView.vue'
 import MerchantApplicationsView from './views/merchant/ApplicationsView.vue'
+import DeveloperMallsView from './views/developer/DeveloperMallsView.vue'
+import DeveloperMallView from './views/developer/DeveloperMallView.vue'
+import DeveloperCollaborationView from './views/developer/DeveloperCollaborationView.vue'
+import DeveloperMallRecoveryView from './views/DeveloperMallRecoveryView.vue'
 import { WORKFLOW_PERMISSIONS } from './api/ops'
 import { ALL_NAVIGATION, canAccessNavigation } from './system-navigation'
 
 const workbenchViews = {
   users: UsersView, roles: RolesView, permissions: PermissionsView, menus: MenusView,
-  applications: ApplicationsView, 'shop-applications': ShopApplicationsView, malls: MallConfigView,
+  applications: ApplicationsView, 'mall-recovery': DeveloperMallRecoveryView, 'shop-applications': ShopApplicationsView, malls: MallConfigView,
 }
 
 export function createOpsRouter(pinia: Pinia) {
@@ -45,15 +49,27 @@ export function createOpsRouter(pinia: Pinia) {
           { path: 'account', name: 'account', component: AccountView, meta: { title: '我的账号' } },
           {
             path: 'onboarding', name: 'merchant-applications', component: MerchantApplicationsView,
-            meta: { title: '我的申请', section: '商城接入', merchantOnboarding: true },
+            meta: { title: '我的申请', section: '开发者中心', merchantOnboarding: true },
           },
           {
             path: 'onboarding/new', name: 'merchant-application-create', component: MerchantApplicationCreateView,
-            meta: { title: '提交入驻申请', section: '商城接入', merchantOnboarding: true },
+            meta: { title: '提交入驻申请', section: '开发者中心', merchantOnboarding: true },
           },
           {
             path: 'onboarding/:id(\\d+)', name: 'merchant-application', component: MerchantApplicationView,
-            meta: { title: '申请详情', section: '商城接入', merchantOnboarding: true },
+            meta: { title: '申请详情', section: '开发者中心', merchantOnboarding: true },
+          },
+          {
+            path: 'developer/malls', name: 'developer-malls', component: DeveloperMallsView,
+            meta: { title: '我的商城', section: '开发者中心', merchantOnboarding: true, developerMall: true },
+          },
+          {
+            path: 'developer/malls/:mallId', name: 'developer-mall', component: DeveloperMallView,
+            meta: { title: '商城接入', section: '开发者中心', merchantOnboarding: true, developerMall: true },
+          },
+          {
+            path: 'developer/collaboration', name: 'developer-collaboration', component: DeveloperCollaborationView,
+            meta: { title: '邀请与交接', section: '开发者中心', merchantOnboarding: true },
           },
           {
             path: 'onboarding/shop-applications/:id(\\d+)', name: 'shop-application', component: ShopApplicationView,
@@ -115,7 +131,7 @@ export function createOpsRouter(pinia: Pinia) {
 
     if (to.name === 'home' || to.name === 'login' || to.name === 'register') {
       if (redirect) return redirect
-      if (session.canApply) return { name: 'merchant-applications' }
+      if (session.canApply) return { name: 'developer-malls' }
       if (session.merchant?.landingPath === '/shops') return { name: 'merchant-shops' }
       return { name: ALL_NAVIGATION.find(item => canAccessNavigation(item, session.hasPermission))?.name ?? 'account' }
     }

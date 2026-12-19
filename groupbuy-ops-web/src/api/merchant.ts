@@ -12,16 +12,19 @@ interface AuthResult {
   username: string
 }
 
-export type ApplicationState = 'PENDING_REVIEW' | 'REJECTED' | 'PENDING_OPEN' | 'OPENED'
+export type ApplicationState = 'PENDING_REVIEW' | 'REJECTED' | 'PENDING_ACTIVATION' | 'ACTIVE'
 
 export interface ApplicationInput {
   name: string
   contactName: string
   contactInfo: string
-  callbackUrl: string
+  legalEntity: string
+  website: string
 }
 
-export interface MallApplication extends ApplicationInput {
+export interface MallApplication extends Omit<ApplicationInput, 'legalEntity' | 'website'> {
+  legalEntity: string | null
+  website: string | null
   id: number
   version: number
   mallId: string | null
@@ -63,7 +66,7 @@ export function setMerchantToken(value: string | null, onUnauthorized?: () => vo
 }
 
 interface RequestOptions {
-  method?: 'POST' | 'PUT'
+  method?: 'POST' | 'PUT' | 'DELETE'
   body?: unknown
   anonymous?: boolean
   signal?: AbortSignal
@@ -205,8 +208,5 @@ export const merchantApi = {
   },
   resubmitApplication(id: number, input: ApplicationInput, version: number) {
     return requestMerchant<MallApplication>(`${APPLICATIONS}/${id}/resubmit`, { method: 'POST', body: { ...input, version } })
-  },
-  updateCallback(id: number, callbackUrl: string, version: number) {
-    return requestMerchant<MallApplication>(`${APPLICATIONS}/${id}/callback`, { method: 'PUT', body: { callbackUrl, version } })
   },
 }

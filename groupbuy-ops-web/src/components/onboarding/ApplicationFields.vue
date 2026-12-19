@@ -1,74 +1,73 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import type { ApplicationInput } from '../../api/merchant'
-import { validateCallback } from './onboarding'
 
 const props = defineProps<{
   initial: ApplicationInput
   submitLabel: string
   busy: boolean
-  callbackOnly?: boolean
   locked?: boolean
 }>()
 const emit = defineEmits<{ submit: [input: ApplicationInput] }>()
-const { name, contactName, contactInfo, callbackUrl } = props.initial
-const draft = reactive({ name, contactName, contactInfo, callbackUrl })
-const callbackError = ref('')
-const incomplete = computed(() => props.callbackOnly
-  ? !draft.callbackUrl.trim()
-  : Object.values(draft).some(value => !value.trim()))
+const draft = reactive({ ...props.initial })
+const websiteError = ref('')
+const websiteInput = ref<HTMLInputElement | null>(null)
+const incomplete = computed(() => Object.values(draft).some(value => !value.trim()))
 
 function submit() {
   if (props.busy || incomplete.value) return
-  const callbackUrl = draft.callbackUrl.trim()
-  callbackError.value = validateCallback(callbackUrl)
-  if (callbackError.value) {
-    document.getElementById('application-callback')?.focus()
+  const website = draft.website.trim()
+  try {
+    const url = new URL(website)
+    if (!/^https?:\/\//i.test(website) || !url.hostname || url.username || url.password || url.port === '0') {
+      throw new Error()
+    }
+  } catch {
+    websiteError.value = '请填写有效的 HTTP 或 HTTPS 商城站点地址。'
+    websiteInput.value?.focus()
     return
   }
   emit('submit', {
-    name: draft.name.trim(), contactName: draft.contactName.trim(), contactInfo: draft.contactInfo.trim(), callbackUrl,
+    name: draft.name.trim(),
+    legalEntity: draft.legalEntity.trim(),
+    website,
+    contactName: draft.contactName.trim(),
+    contactInfo: draft.contactInfo.trim(),
   })
 }
 </script>
 
 <template>
-  <form class="application-form" @submit.prevent="submit">
-    <fieldset class="fields form-grid" :disabled="busy">
-      <div v-if="!callbackOnly" class="field full-width">
+  <form class="workflow-form" @submit.prevent="submit">
+    <fieldset class="workflow-form-grid onboarding-fields" :disabled="busy">
+      <div class="onboarding-field">
         <label for="application-name">商城名称</label>
-        <input class="field-input" id="application-name" v-model="draft.name" name="name" maxlength="100" :readonly="locked" required />
+        <input id="application-name" v-model="draft.name" class="field-input" name="name" maxlength="100" :readonly="locked" required />
       </div>
-      <div v-if="!callbackOnly" class="field">
+      <div class="onboarding-field">
+        <label for="application-entity">商城主体</label>
+        <input id="application-entity" v-model="draft.legalEntity" class="field-input" name="legalEntity" autocomplete="organization" maxlength="200" :readonly="locked" required />
+      </div>
+      <div class="onboarding-field onboarding-full-row">
+        <label for="application-website">商城站点</label>
+        <input id="application-website" ref="websiteInput" v-model="draft.website" class="field-input" name="website" type="url" autocomplete="url" maxlength="2048"
+          placeholder="https://" :readonly="locked" :aria-invalid="websiteError ? 'true' : undefined"
+          :aria-describedby="websiteError ? 'website-error' : undefined" required @input="websiteError = ''" />
+        <p v-if="websiteError" id="website-error" class="field-hint field-error" role="alert">{{ websiteError }}</p>
+      </div>
+      <div class="onboarding-field">
         <label for="application-contact-name">联系人</label>
-        <input class="field-input" id="application-contact-name" v-model="draft.contactName" name="contactName" maxlength="100" autocomplete="name" :readonly="locked" required />
+        <input id="application-contact-name" v-model="draft.contactName" class="field-input" name="contactName" maxlength="100" autocomplete="name" :readonly="locked" required />
       </div>
-      <div v-if="!callbackOnly" class="field">
+      <div class="onboarding-field">
         <label for="application-contact-info">联系方式</label>
-        <input class="field-input"
-          id="application-contact-info" v-model="draft.contactInfo" name="contactInfo" maxlength="200"
-          placeholder="手机号码或电子邮箱" :readonly="locked" required
-        />
-      </div>
-      <div class="field full-width">
-        <label for="application-callback">HTTPS 回调地址</label>
-        <input class="field-input"
-          id="application-callback" v-model="draft.callbackUrl" name="callbackUrl" type="url"
-          autocapitalize="none" spellcheck="false" maxlength="2048" placeholder="https://example.com/callback"
-          aria-describedby="callback-hint" :aria-invalid="callbackError ? true : undefined"
-          :readonly="locked" required @input="callbackError = ''"
-        />
-        <p v-if="callbackError" id="callback-hint" class="field-hint field-error" role="alert">{{ callbackError }}</p>
-        <p v-else id="callback-hint" class="field-hint">
-          {{ callbackOnly ? '地址变更后，平台会按新地址重新联调。' : '填写用于接收团一团通知的 HTTPS 地址。' }}
-        </p>
+        <input id="application-contact-info" v-model="draft.contactInfo" class="field-input" name="contactInfo" maxlength="200"
+          placeholder="手机号码或电子邮箱" :readonly="locked" required />
       </div>
     </fieldset>
-    <div class="actions">
-      <button type="submit" class="button button-primary" :disabled="busy || incomplete">
-        {{ busy ? '提交中…' : submitLabel }}
-      </button>
+    <div class="workflow-actions onboarding-detail-actions">
       <slot />
+      <button type="submit" class="button button-primary" :disabled="busy || incomplete">{{ busy ? '提交中…' : submitLabel }}</button>
     </div>
   </form>
 </template>

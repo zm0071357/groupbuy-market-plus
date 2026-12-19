@@ -2,9 +2,9 @@ import type { ApplicationStatus, CampaignStatus, ShopApplicationStatus, Submissi
 
 export const applicationLabels: Record<ApplicationStatus, string> = {
   PENDING_REVIEW: '待审核',
-  PENDING_OPEN: '待开通',
+  PENDING_ACTIVATION: '登记待确认',
   REJECTED: '已驳回',
-  OPENED: '已开通',
+  ACTIVE: '已接入',
 }
 
 export const shopApplicationLabels: Record<ShopApplicationStatus, string> = {

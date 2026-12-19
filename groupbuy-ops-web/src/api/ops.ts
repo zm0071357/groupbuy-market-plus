@@ -30,13 +30,12 @@ export const WORKFLOW_PERMISSIONS = {
   reviewApplications: 'onboarding:application:review',
   shopApplications: 'onboarding:shop-application:list',
   reviewShopApplications: 'onboarding:shop-application:review',
-  openMall: 'onboarding:application:commission',
   campaigns: 'campaign:list',
   writeCampaigns: 'campaign:write',
   reviewSubmissions: 'campaign:review',
 } as const
 
-export type ApplicationStatus = 'PENDING_REVIEW' | 'PENDING_OPEN' | 'REJECTED' | 'OPENED'
+export type ApplicationStatus = 'PENDING_REVIEW' | 'PENDING_ACTIVATION' | 'REJECTED' | 'ACTIVE'
 
 export interface MallApplication {
   id: number
@@ -44,13 +43,12 @@ export interface MallApplication {
   version: number
   openingPending: boolean
   name: string
-  callbackUrl: string
+  legalEntity: string | null
+  website: string | null
   contactName: string
   contactInfo: string
   status: ApplicationStatus
   rejectionReason: string | null
-  commissionPassed: boolean | null
-  commissionNote: string | null
   createdAt: string
   updatedAt: string
 }
@@ -443,18 +441,6 @@ export const opsApi = {
     })
   },
 
-  commissionApplication(id: number, passed: boolean, note: string, version: number) {
-    return request<MallApplication>(workflowPath('/onboarding/applications', id, 'commission'), {
-      method: 'POST', body: { passed, note, version },
-    })
-  },
-
-  openApplication(id: number, version: number) {
-    return request<{ mallId: string; token: string | null }>(workflowPath('/onboarding/applications', id, 'open'), {
-      method: 'POST', body: { version },
-    })
-  },
-
   async listShopApplications(afterId: number, limit: number, status?: ShopApplicationStatus, signal?: AbortSignal) {
     const query = new URLSearchParams({ afterId: String(afterId), limit: String(limit) })
     if (status) query.set('status', status)
@@ -575,3 +561,5 @@ function checkMallCredential(credential: MallCredential, mallId: string) {
   }
   return credential
 }
+
+export { request as requestOps }
