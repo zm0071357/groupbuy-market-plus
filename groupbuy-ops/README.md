@@ -52,17 +52,21 @@
 
 ## 商城入驻
 
-商城开发者登录团一团开放平台后提交本人申请，运营负责审核与记录联调结果，超级管理员负责开通。正式开通均关联申请编号。首次申请提交商城名称、联系人、联系方式和 HTTPS 回调地址。运营审核通过后，平台分配 `mallId`。驳回后可以用原申请编号补交。修改尚未冻结的待开通申请的回调地址会使旧联调结果失效，运营须对新地址重新联调。
+开发者使用邮箱注册并提交商城名称、经营主体、网站及联系人。审核通过时，平台按原登记标识在拼团核心登记并启用商城，分配 `mallId`，申请人成为首任负责人。整团结果回调地址在商城开团锁单时传入。
 
-运营页面使用 `/ops/api/v1/onboarding/applications`。列表和详情需要 `onboarding:application:list`，审核与联调需要 `onboarding:application:review`，开通需要超级管理员与 `onboarding:application:commission`。`POST /{id}/approve`、`/reject`、`/commission`、`/open` 都发送页面读取到的 `version`。驳回同时发送 `reason`，联调发送 `passed` 和 `note`。版本冲突时刷新详情。`openingPending` 为真时申请资料已冻结，超管可刷新后沿原申请重试开通。核心使用原 `registrationId` 核对登记。凭证只由首次成功登记响应返回，后续如需复发，走正式商城凭证轮换流程。
+开发者使用 `/merchant/api/v1/onboarding/applications` 提交和查询本人的申请。首次提交发送 `X-Submission-Id`，同一次提交的重试沿用原标识。驳回后使用 `POST /{id}/resubmit` 按当前版本补交。在审核及登记期间保留提交资料。列表按 `afterId` 和 `limit` 升序分页，单页最多 100 条。
 
-商城入驻页面使用 `/merchant/api/v1/onboarding/applications`，后端从商城申请人会话取得账号 ID，直接调用现有入驻用例。接口支持 `POST` 首次提交、`GET` 列表、`GET /{id}` 详情、`POST /{id}/resubmit` 补交和 `PUT /{id}/callback` 更新地址。首次提交携带页面生成的 `X-Submission-Id`，服务端复用对应的持久化幂等键。补交和地址更新须携带当前申请的 `version`。列表用 `afterId` 和 `limit` 作升序分页，单页上限 100。申请状态为 `PENDING_REVIEW`、`REJECTED`、`PENDING_OPEN`、`OPENED`。待确认期间保持 `PENDING_OPEN` 并返回 `openingPending: true`。
+运营使用 `/ops/api/v1/onboarding/applications`。查看需要 `onboarding:application:list`，审核需要 `onboarding:application:review`。审核通过和驳回分别调用 `POST /{id}/approve` 和 `POST /{id}/reject`，传入当前 `version`，驳回附带 `reason`。状态为 `PENDING_REVIEW`、`REJECTED`、`PENDING_ACTIVATION` 和 `ACTIVE`。登记结果待确认时刷新进度，通过原申请重试登记，避免重复分配编号。核心登记标识冲突时，先用 `registration_id` 和 `mall_id` 在核心对账。
 
-旧版商家服务回滚时仍可经受控网络调用 `/internal/merchant/v1/onboarding/applications`，沿用服务凭证、`X-Merchant-Actor-Id` 和旧的 `Idempotency-Key` 契约。
+旧版商家服务在回滚窗口内可以继续调用受控网络的 `/internal/merchant/v1/onboarding/applications`，沿用服务凭证、`X-Merchant-Actor-Id` 和 `Idempotency-Key`。按部署约定配置 `GROUPBUY_CORE_BASE_URL` 和 `GROUPBUY_CORE_ADMIN_TOKEN`，后者与核心的 `GROUPBUY_ADMIN_TOKEN` 一致。
 
-只在兼容旧版商家后端的回滚窗口内设置 `GROUPBUY_OPS_MERCHANT_SERVICE_TOKEN`，值与旧商家服务凭证一致。设置 `GROUPBUY_CORE_BASE_URL` 和 `GROUPBUY_CORE_ADMIN_TOKEN`，后者与核心的 `GROUPBUY_ADMIN_TOKEN` 一致。两个凭证各自使用至少 32 个可打印的非空格 ASCII 字符。内部路由部署在受控网络。核心登记编号冲突时返回 `E1008`，保留原申请的冻结资料。维护人员先以 `registration_id` 和 `mall_id` 在核心核对占用关系和在途结果。核心确认同一登记标识对应的商城已登记并启用后，沿原申请重试。确需修复编号时，先停用本申请的开通操作并备份申请和核心记录，确认原登记标识没有已提交或在途的开通请求。在维护事务中保留原 `registration_id`，核对并更换未占用的 `mall_id`，清除冻结和联调结果并递增申请版本。恢复操作后先对修复后的编号重新联调，再开通。
+## 商城开发者协作
 
-旧库在上述历史建表和权限迁移后，停写并执行 [商城入驻恢复迁移](db/migration/2026-12-08-1-mall-onboarding-restore.sql)。原申请人标识、申请编号及商城编号保留。运营仍可处理历史申请，历史申请与新商家账号使用不同身份来源。历史申请若需转交新商家账号，维护人员核实原申请人与新账号归属后再建立关联。升级前备份申请和审计表，并检查历次开通结果。迁移保留已有开通开始或结果未确认记录的历史待开通资料，供超管重试。需要回退应用时保留已提交的新申请和原登记关系。只有在完成数据归档和核心对账之后，才可将数据库恢复到迁移前快照。
+开发者可归属多个商城，每个商城的负责人和成员权限独立。负责人可向已注册或未注册的邮箱发出邀请，受邀者用该邮箱登录并验证后接受，邀请有效期为 72 小时。正常交接由负责人发起、接任人确认，原负责人保留普通成员关系并清空原授权。申诉交接由平台核验，接任人确认后移除原负责人在该商城的成员关系。
+
+获授权的开发者调用 `POST /merchant/api/v1/developer-malls/{mallId}/credential` 签发密钥。响应只在本次展示凭证。每次签发会轮换该商城的密钥，旧密钥立即失效。首任负责人可领取新商城的密钥。存量商城继续使用有效凭证，主动轮换后更新商城接入配置。
+
+同一商城签发期间，如遇成员撤权或负责人交接，请等待本次签发处理结束后再操作。OPS 先在短事务中确认授权并保留签发顺序，再调用核心。若返回 `E2007`，本次签发结果仍待确认，商城应核对实际接入状态后再由获授权人员决定是否重新签发。客户端无需自动重试。
 
 ## 已接入商城管理
 
@@ -103,6 +107,10 @@
 已有库继续按编号执行 [商铺入驻](db/migration/2026-12-10-1-shop-onboarding.sql)、[联系人激活](db/migration/2026-12-10-2-shop-contact-activation.sql)和[开户通知](db/migration/2026-12-10-3-shop-onboarding-notification.sql)迁移。前滚和回滚应用均保留这些增量数据。恢复旧版本时，待激活联系人仍由停用状态保护，重新部署支持激活的版本后即可继续处理。
 
 已有库执行[商城管理权限文案迁移](db/migration/2026-12-14-1-mall-management-permissions.sql)。
+
+新版入驻在已有迁移之后依次执行[商城申请升级](db/migration/2026-12-19-1-developer-mall-application.sql)、[商城成员迁移](db/migration/2026-12-19-2-developer-mall-membership.sql)和[凭证签发迁移](db/migration/2026-12-19-3-developer-mall-credential-issuance.sql)。升级采用维护窗口，先备份申请、账号、核心商城记录并暂停旧入口，再部署能够接收无回调登记的核心，随后切换 OPS 和前端。存量商城自动回填以旧申请的账号映射和已验证邮箱为依据。无法证明归属的存量商城由运营核验，原商城编号和密钥继续有效。
+
+切换前核对结果未知的旧登记与核心记录。切换后使用原登记标识处理待登记申请。业务切换后，如需回退至旧版 OPS，先核对新增申请、成员及在途状态。旧版要求申请回调地址，新产生的无回调申请需要单独处理。保留增量表和核心登记结果，按核对后的迁移方案恢复。
 
 ## 启动与测试
 
