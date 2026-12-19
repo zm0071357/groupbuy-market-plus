@@ -2,7 +2,6 @@ package groupbuy.ops.api.onboarding;
 
 import groupbuy.ops.api.dto.MerchantOnboardingDTO.ApplicationRequestDTO;
 import groupbuy.ops.api.dto.MerchantOnboardingDTO.ApplicationResponseDTO;
-import groupbuy.ops.api.dto.MerchantOnboardingDTO.CallbackRequestDTO;
 import groupbuy.ops.api.dto.MerchantOnboardingDTO.ResubmitRequestDTO;
 import groupbuy.ops.api.response.Response;
 import jakarta.validation.Valid;
@@ -14,7 +13,6 @@ import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -53,10 +51,4 @@ public interface MerchantOnboardingApi {
             @Valid @RequestBody ResubmitRequestDTO request,
             BindingResult validation);
 
-    /** 按当前版本修改本人待开通申请的回调地址。 */
-    @PutMapping("/{id}/callback")
-    Response<ApplicationResponseDTO> updateCallback(
-            @Positive(message = "申请编号不正确") @PathVariable("id") long id,
-            @Valid @RequestBody CallbackRequestDTO request,
-            BindingResult validation);
 }

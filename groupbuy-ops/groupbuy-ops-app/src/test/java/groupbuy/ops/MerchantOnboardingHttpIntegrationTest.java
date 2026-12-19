@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import groupbuy.ops.cases.IMerchantAuthCaseService;
 import groupbuy.ops.cases.IMerchantRegistrationCaseService;
+import groupbuy.ops.domain.mall.adapter.port.ICoreMallRegistrationPort;
+import groupbuy.ops.domain.mall.adapter.port.ICoreMallRegistrationPort.MallRegistrationCredentialVO;
+import groupbuy.ops.domain.mall.model.valobj.MallApplicationActorVO;
 import groupbuy.ops.domain.account.model.valobj.AccountRoleEnum;
 import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.account.service.MerchantUsernameGenerator;
@@ -35,7 +38,11 @@ import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
@@ -44,7 +51,6 @@ import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -63,6 +69,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 + "classpath:db/migration/legacy-merchant/2026-12-08-1-merchant-account.sql,"
                 + "classpath:db/migration/legacy-merchant/2026-12-08-2-onboarding-submission.sql,"
                 + "classpath:db/migration/2026-12-09-1-platform-login-identity.sql",
+        "spring.sql.init.data-locations=classpath:db/migration/2026-12-19-1-developer-mall-application.sql,"
+                + "classpath:db/migration/2026-12-19-2-developer-mall-membership.sql",
         "groupbuy.ops.merchant-service-token=merchant-legacy-integration-test-token",
         "groupbuy.ops.bootstrap.username=merchant-onboarding-admin",
         "groupbuy.ops.bootstrap.password=merchant-onboarding-test-password",
@@ -79,8 +87,11 @@ class MerchantOnboardingHttpIntegrationTest {
     private static final String DEVELOPER = "onboarding-developer-session";
     private static final String OTHER_DEVELOPER = "onboarding-developer-other-session";
     private static final String STORE = "onboarding-store-session";
-    private static final String CALLBACK = "https://mall.example.test/new";
     private static final String APPLICATION = """
+            {"name":"团一团测试商城","legalEntity":"测试公司","website":"https://mall.example.test",
+             "contactName":"联系人","contactInfo":"team@example.test"}
+            """;
+    private static final String LEGACY_APPLICATION = """
             {"name":"团一团测试商城","callbackUrl":"https://mall.example.test/onboarding",
              "contactName":"联系人","contactInfo":"team@example.test"}
             """;
@@ -91,6 +102,7 @@ class MerchantOnboardingHttpIntegrationTest {
     @Autowired private IMerchantRegistrationCaseService registration;
     @Autowired private PlatformTransactionManager transactionManager;
     @MockitoBean private IMerchantAuthCaseService auth;
+    @MockitoBean private ICoreMallRegistrationPort core;
     @MockitoSpyBean private MallApplicationRepository applications;
     @MockitoSpyBean private MerchantUsernameGenerator usernames;
 
@@ -103,6 +115,20 @@ class MerchantOnboardingHttpIntegrationTest {
                 .when(auth).current(OTHER_DEVELOPER);
         doReturn(new MerchantIdentityVO(43L, "shop@example.test", AccountRoleEnum.MERCHANT))
                 .when(auth).current(STORE);
+    }
+
+    @Test
+    void developerCanSubmitMallDetailsWithoutAWebhook() throws Exception {
+        mvc.perform(merchant(post(APPLICATIONS), DEVELOPER).header("X-Submission-Id", UUID.randomUUID().toString())
+                        .contentType(APPLICATION_JSON).content("""
+                                {"name":"团一团测试商城","legalEntity":"测试公司","website":"https://mall.example.test",
+                                 "contactName":"联系人","contactInfo":"team@example.test"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.legalEntity").value("测试公司"))
+                .andExpect(jsonPath("$.data.website").value("https://mall.example.test"))
+                .andExpect(jsonPath("$.data.callbackUrl").doesNotExist())
+                .andExpect(jsonPath("$.data.status").value("PENDING_REVIEW"));
     }
 
     @Test
@@ -179,7 +205,7 @@ class MerchantOnboardingHttpIntegrationTest {
         mvc.perform(merchant(post(APPLICATIONS), DEVELOPER).contentType(APPLICATION_JSON).content(APPLICATION))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E2001"))
                 .andExpect(jsonPath("$.info").value("提交标识不正确"));
-        submit(DEVELOPER, UUID.randomUUID().toString(), APPLICATION.replace("https:", "http:"))
+        submit(DEVELOPER, UUID.randomUUID().toString(), APPLICATION.replace("https:", "ftp:"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E2001"));
         mvc.perform(merchant(get(APPLICATIONS + "/unknown/path"), DEVELOPER))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("E2004"));
@@ -203,7 +229,7 @@ class MerchantOnboardingHttpIntegrationTest {
         mvc.perform(merchant(get(APPLICATIONS).param("limit", "101"), DEVELOPER))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E2001"))
                 .andExpect(jsonPath("$.info").value("分页参数不正确"));
-        callback(0, 0).andExpect(status().isBadRequest()).andExpect(jsonPath("$.info").value("申请编号不正确"));
+        resubmit(0, 0).andExpect(status().isBadRequest()).andExpect(jsonPath("$.info").value("申请编号不正确"));
 
         mvc.perform(get(LEGACY + "/{id}", -1).header(AUTHORIZATION, LEGACY_TOKEN)
                         .header("X-Merchant-Actor-Id", "41"))
@@ -230,8 +256,8 @@ class MerchantOnboardingHttpIntegrationTest {
         submit(STORE, submissionId, oversizedName)
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("E2003"));
 
-        mvc.perform(merchant(put(APPLICATIONS + "/1/callback"), DEVELOPER)
-                        .contentType(APPLICATION_JSON).content("{}"))
+        mvc.perform(merchant(post(APPLICATIONS + "/1/resubmit"), DEVELOPER)
+                        .contentType(APPLICATION_JSON).content(APPLICATION))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E2001"))
                 .andExpect(jsonPath("$.info").value("缺少有效的申请资料版本"));
 
@@ -244,17 +270,17 @@ class MerchantOnboardingHttpIntegrationTest {
     void readFailureAndUncertainWriteKeepDifferentMerchantErrors() throws Exception {
         long id = 991;
         doThrow(new DataAccessResourceFailureException("injected application lookup failure"))
-                .when(applications).find(id, "41", false);
+                .when(applications).find(id, MallApplicationActorVO.developer(41), false);
         doThrow(new DataAccessResourceFailureException("injected application locking failure"))
-                .when(applications).find(id, "41", true);
+                .when(applications).find(id, MallApplicationActorVO.developer(41), true);
 
         mvc.perform(merchant(get(APPLICATIONS + "/{id}", id), DEVELOPER))
                 .andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("E2006"));
-        callback(id, 0).andExpect(status().isGatewayTimeout()).andExpect(jsonPath("$.code").value("E2007"));
+        resubmit(id, 0).andExpect(status().isGatewayTimeout()).andExpect(jsonPath("$.code").value("E2007"));
     }
 
     @Test
-    void oldSubmissionKeyReplaysTheSameApplicationAcrossRoutes() throws Exception {
+    void oldSubmissionKeyRemainsBoundToTheOriginalApplication() throws Exception {
         String browserId = UUID.randomUUID().toString();
         String backendKey = UUID.randomUUID().toString();
         jdbc.update("""
@@ -263,13 +289,14 @@ class MerchantOnboardingHttpIntegrationTest {
                 """, browserId, backendKey);
         JsonNode existing = data(mvc.perform(post(LEGACY).header(AUTHORIZATION, LEGACY_TOKEN)
                 .header("X-Merchant-Actor-Id", "41").header("Idempotency-Key", backendKey)
-                .contentType(APPLICATION_JSON).content(APPLICATION)).andExpect(status().isOk()));
+                .contentType(APPLICATION_JSON).content(LEGACY_APPLICATION)).andExpect(status().isOk()));
         long id = existing.path("id").asLong();
 
-        JsonNode replayed = data(submit(DEVELOPER, browserId, APPLICATION).andExpect(status().isOk()));
-        assertThat(replayed).isEqualTo(existing);
-        assertThat(replayed.path("createdAt").isTextual()).isTrue();
-        submit(DEVELOPER, browserId, APPLICATION.replace("联系人", "另一个联系人"))
+        mvc.perform(post(LEGACY).header(AUTHORIZATION, LEGACY_TOKEN)
+                        .header("X-Merchant-Actor-Id", "41").header("Idempotency-Key", backendKey)
+                        .contentType(APPLICATION_JSON).content(LEGACY_APPLICATION))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(id));
+        submit(DEVELOPER, browserId, APPLICATION)
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("E2005"));
         mvc.perform(merchant(get(APPLICATIONS + "/{id}", id), OTHER_DEVELOPER).header("X-Merchant-Actor-Id", "41"))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("E2004"));
@@ -296,6 +323,23 @@ class MerchantOnboardingHttpIntegrationTest {
     }
 
     @Test
+    void separateApplicantIdentitySourcesCannotReadUnprovenApplications() throws Exception {
+        long legacyId = data(mvc.perform(post(LEGACY).header(AUTHORIZATION, LEGACY_TOKEN)
+                        .header("X-Merchant-Actor-Id", "41").header("Idempotency-Key", "legacy-without-page-mapping")
+                        .contentType(APPLICATION_JSON).content(LEGACY_APPLICATION))
+                .andExpect(status().isOk())).path("id").asLong();
+        mvc.perform(merchant(get(APPLICATIONS + "/{id}", legacyId), DEVELOPER))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("E2004"));
+        resubmit(legacyId, 0).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("E2004"));
+
+        long developerId = data(submit(DEVELOPER, UUID.randomUUID().toString(), APPLICATION)
+                .andExpect(status().isOk())).path("id").asLong();
+        mvc.perform(get(LEGACY + "/{id}", developerId).header(AUTHORIZATION, LEGACY_TOKEN)
+                        .header("X-Merchant-Actor-Id", "41"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void concurrentFirstSubmissionsShareOneDurableKeyAndApplication() throws Exception {
         String browserId = UUID.randomUUID().toString();
         var workers = Executors.newFixedThreadPool(3);
@@ -316,7 +360,11 @@ class MerchantOnboardingHttpIntegrationTest {
     }
 
     @Test
-    void applicantMayResubmitOrChangeCallbackOnlyAtTheExpectedVersion() throws Exception {
+    void approvalAfterResubmissionAutomaticallyRegistersMallAndInstallsFirstOwner() throws Exception {
+        jdbc.update("""
+                INSERT INTO merchant_account (id, email, password_hash, role)
+                VALUES (41, 'developer@example.test', 'test-only-hash', 'MALL_DEVELOPER')
+                """);
         String browserId = UUID.randomUUID().toString();
         JsonNode submitted = data(submit(DEVELOPER, browserId, APPLICATION).andExpect(status().isOk()));
         long id = submitted.path("id").asLong();
@@ -330,13 +378,20 @@ class MerchantOnboardingHttpIntegrationTest {
         assertThat(resubmitted.path("id").asLong()).isEqualTo(id);
         assertThat(resubmitted.path("status").asText()).isEqualTo("PENDING_REVIEW");
 
+        when(core.register(anyString(), anyString(), eq("团一团测试商城"), isNull()))
+                .thenAnswer(call -> new MallRegistrationCredentialVO(call.getArgument(1), "test-only-core-token"));
         JsonNode approved = data(mvc.perform(post(OPS + "/{id}/approve", id).header(AUTHORIZATION, operator)
                 .contentType(APPLICATION_JSON).content("{\"version\":" + resubmitted.path("version").asLong() + "}"))
-                .andExpect(status().isOk()));
-        long version = approved.path("version").asLong();
-        callback(id, version).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.callbackUrl").value(CALLBACK));
-        callback(id, version).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("E2005"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.token").doesNotExist())
+                .andExpect(jsonPath("$.data.status").value("ACTIVE")));
+        String mallId = approved.path("mallId").asText();
+        assertThat(jdbc.queryForObject("SELECT owner_account_id FROM ops_developer_mall WHERE mall_id = ?", Long.class,
+                mallId)).isEqualTo(41L);
+        mvc.perform(merchant(get("/merchant/api/v1/developer-malls/{mallId}", mallId), DEVELOPER))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.owner").value(true));
+        resubmit(id, approved.path("version").asLong()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("E2005"));
     }
 
     private ResultActions submit(String bearer, String browserId, String payload) throws Exception {
@@ -348,11 +403,6 @@ class MerchantOnboardingHttpIntegrationTest {
         String payload = ((ObjectNode) mapper.readTree(APPLICATION)).put("version", version).toString();
         return mvc.perform(merchant(post(APPLICATIONS + "/{id}/resubmit", id), DEVELOPER)
                 .contentType(APPLICATION_JSON).content(payload));
-    }
-
-    private ResultActions callback(long id, long version) throws Exception {
-        return mvc.perform(merchant(put(APPLICATIONS + "/{id}/callback", id), DEVELOPER).contentType(APPLICATION_JSON)
-                .content("{\"callbackUrl\":\"" + CALLBACK + "\",\"version\":" + version + "}"));
     }
 
     private static MockHttpServletRequestBuilder merchant(MockHttpServletRequestBuilder request, String token) {

@@ -3,7 +3,6 @@ package groupbuy.ops.trigger.http;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import groupbuy.ops.api.dto.MerchantOnboardingDTO.ApplicationRequestDTO;
 import groupbuy.ops.api.dto.MerchantOnboardingDTO.ApplicationResponseDTO;
-import groupbuy.ops.api.dto.MerchantOnboardingDTO.CallbackRequestDTO;
 import groupbuy.ops.api.dto.MerchantOnboardingDTO.ResubmitRequestDTO;
 import groupbuy.ops.api.onboarding.MerchantOnboardingApi;
 import groupbuy.ops.api.response.Response;
@@ -35,8 +34,9 @@ public class MerchantOnboardingController implements MerchantOnboardingApi {
     public Response<ApplicationResponseDTO> submit(String submissionId, ApplicationRequestDTO request,
                                                     BindingResult validation) {
         long applicantId = applicantId();
-        requireValid(validation, "name", "callbackUrl", "contactName", "contactInfo");
-        var details = new ApplicationDetailsVO(request.name(), request.callbackUrl(), request.contactName(), request.contactInfo());
+        requireValid(validation, "name", "legalEntity", "website", "contactName", "contactInfo");
+        var details = new ApplicationDetailsVO(request.name(), request.legalEntity(), request.website(),
+                request.contactName(), request.contactInfo());
         return Response.success(response(onboarding.submit(applicantId, submissionUuid(submissionId), details)));
     }
 
@@ -56,16 +56,10 @@ public class MerchantOnboardingController implements MerchantOnboardingApi {
     @Override
     public Response<ApplicationResponseDTO> resubmit(long id, ResubmitRequestDTO request, BindingResult validation) {
         long applicantId = applicantId();
-        requireValid(validation, "version", "name", "callbackUrl", "contactName", "contactInfo");
-        var details = new ApplicationDetailsVO(request.name(), request.callbackUrl(), request.contactName(), request.contactInfo());
+        requireValid(validation, "version", "name", "legalEntity", "website", "contactName", "contactInfo");
+        var details = new ApplicationDetailsVO(request.name(), request.legalEntity(), request.website(),
+                request.contactName(), request.contactInfo());
         return Response.success(response(onboarding.resubmit(applicantId, id, request.version(), details)));
-    }
-
-    @Override
-    public Response<ApplicationResponseDTO> updateCallback(long id, CallbackRequestDTO request, BindingResult validation) {
-        long applicantId = applicantId();
-        requireValid(validation, "version", "callbackUrl");
-        return Response.success(response(onboarding.updateCallback(applicantId, id, request.version(), request.callbackUrl())));
     }
 
     private long applicantId() {
@@ -105,8 +99,8 @@ public class MerchantOnboardingController implements MerchantOnboardingApi {
 
     private static ApplicationResponseDTO response(MallApplicationEntity row) {
         MallApplicationDetailsVO details = row.getDetails();
-        return new ApplicationResponseDTO(row.getId(), row.getMallId(), details.name(), details.callbackUrl(),
-                details.contactName(), details.contactInfo(), row.getStatus().name(), row.getRejectionReason(),
+        return new ApplicationResponseDTO(row.getId(), row.getMallId(), details.name(), details.legalEntity(), details.website(),
+                details.contactName(), details.contactInfo(), row.getStatus().publicStatus(), row.getRejectionReason(),
                 row.isOpeningPending(), row.getCreatedAt().toString(), row.getUpdatedAt().toString(), row.getVersion());
     }
 }

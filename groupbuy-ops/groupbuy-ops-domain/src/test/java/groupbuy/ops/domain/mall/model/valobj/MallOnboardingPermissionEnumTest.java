@@ -18,19 +18,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class MallOnboardingPermissionEnumTest {
 
     @Test
-    void openingRequiresBothPermissionAndSuperAdministratorRole() {
-        assertDenied(MallOnboardingPermissionEnum.OPEN,
-                actor(RoleCodeEnum.OPERATOR, "onboarding:application:commission"));
-        assertDenied(MallOnboardingPermissionEnum.OPEN,
-                actor(RoleCodeEnum.SUPER_ADMIN, "onboarding:application:review"));
-        assertDoesNotThrow(() -> MallOnboardingPermissionEnum.OPEN.require(
-                actor(RoleCodeEnum.SUPER_ADMIN, "onboarding:application:commission")));
-    }
-
-    @Test
     void reviewUsesTheReviewGrantIndependentlyOfReadAccess() {
         assertDenied(MallOnboardingPermissionEnum.REVIEW,
                 actor(RoleCodeEnum.OPERATOR, "onboarding:application:list"));
+        assertDenied(MallOnboardingPermissionEnum.REVIEW,
+                actor(RoleCodeEnum.SUPER_ADMIN, "onboarding:application:commission"));
         assertDoesNotThrow(() -> MallOnboardingPermissionEnum.REVIEW.require(
                 actor(RoleCodeEnum.OPERATOR, "onboarding:application:review")));
     }

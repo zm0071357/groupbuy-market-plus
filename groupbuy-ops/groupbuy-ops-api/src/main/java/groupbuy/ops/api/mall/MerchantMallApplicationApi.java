@@ -3,7 +3,6 @@ package groupbuy.ops.api.mall;
 import groupbuy.ops.api.dto.MallApplicationDTO.ProgressResponseDTO;
 import groupbuy.ops.api.dto.MallApplicationDTO.ResubmitRequestDTO;
 import groupbuy.ops.api.dto.MallApplicationDTO.SubmitRequestDTO;
-import groupbuy.ops.api.dto.MallApplicationDTO.UpdateCallbackRequestDTO;
 import groupbuy.ops.api.response.Response;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -13,7 +12,6 @@ import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -47,9 +45,4 @@ public interface MerchantMallApplicationApi {
             @Positive @PathVariable("id") long id,
             @Valid @RequestBody ResubmitRequestDTO request);
 
-    /** 修改本人尚未冻结的待开通申请的回调地址。 */
-    @PutMapping("/{id}/callback")
-    Response<ProgressResponseDTO> callback(
-            @Positive @PathVariable("id") long id,
-            @Valid @RequestBody UpdateCallbackRequestDTO request);
 }

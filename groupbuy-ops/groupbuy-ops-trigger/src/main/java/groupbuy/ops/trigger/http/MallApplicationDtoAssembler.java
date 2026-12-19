@@ -29,10 +29,9 @@ final class MallApplicationDtoAssembler {
 
     static ApplicationResponseDTO opsApplication(MallApplicationEntity application) {
         MallApplicationDetailsVO details = application.getDetails();
-        Boolean commissionPassed = application.getCommissionCallbackVersion() == null ? null : application.isCommissionPassed();
-        return new ApplicationResponseDTO(application.getId(), application.getMallId(), details.name(), details.callbackUrl(),
-                details.contactName(), details.contactInfo(), application.getStatus().name(), application.getRejectionReason(),
-                commissionPassed, application.getCommissionNote(), application.getCreatedAt(),
-                application.getUpdatedAt(), application.getVersion(), application.isOpeningPending());
+        return new ApplicationResponseDTO(application.getId(), application.getMallId(), details.name(), details.legalEntity(),
+                details.website(), details.contactName(), details.contactInfo(), application.getStatus().publicStatus(),
+                application.getRejectionReason(), application.getCreatedAt(), application.getUpdatedAt(), application.getVersion(),
+                application.isOpeningPending());
     }
 }

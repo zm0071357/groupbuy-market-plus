@@ -14,4 +14,10 @@
         FROM merchant_onboarding_submission
         WHERE applicant_id = #{applicantId} AND submission_id = #{submissionId}
     </select>
+    <select id="hasKey" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM merchant_onboarding_submission
+            WHERE applicant_id = #{applicantId} AND idempotency_key = #{key}
+        )
+    </select>
 </mapper>

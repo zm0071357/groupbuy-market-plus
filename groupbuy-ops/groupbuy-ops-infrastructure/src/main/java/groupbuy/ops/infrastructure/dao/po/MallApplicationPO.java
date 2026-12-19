@@ -5,10 +5,9 @@ import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatusEnum;
 import java.time.Instant;
 
 /** 运营入驻申请的数据库快照。 */
-public record MallApplicationPO(long id, String registrationId, String applicantId, String submissionKey,
+public record MallApplicationPO(long id, String registrationId, String applicantId, String applicantSource, String submissionKey,
                                 String submissionFingerprint, String mallId, String name, String callbackUrl,
-                                String contactName, String contactInfo, MallApplicationStatusEnum status,
-                                String rejectionReason, boolean commissionPassed, String commissionNote,
-                                long version, long callbackVersion, Long commissionCallbackVersion,
-                                Long openingCallbackVersion, Instant createdAt, Instant updatedAt) {
+                                String contactName, String contactInfo, String legalEntity, String website,
+                                MallApplicationStatusEnum status,
+                                String rejectionReason, long version, Instant createdAt, Instant updatedAt) {
 }

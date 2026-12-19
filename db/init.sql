@@ -831,6 +831,15 @@ CREATE TABLE group_buy_payment_window_config (
     KEY idx_payment_window_effective (effective_at, id)
 ) ENGINE=InnoDB;
 
+-- groupbuy-ops/db/migration/2026-12-19-1-developer-mall-application.sql
+-- 在商城入驻恢复迁移之后执行。原状态、商城编号及历史商铺审核回调原样保留。
+ALTER TABLE ops_mall_application
+    MODIFY COLUMN callback_url VARCHAR(2048) NULL;
+ALTER TABLE ops_mall_application
+    ADD COLUMN legal_entity VARCHAR(200) NULL;
+ALTER TABLE ops_mall_application
+    ADD COLUMN website VARCHAR(2048) NULL;
+
 -- groupbuy-ops/db/migration/2026-12-19-2-developer-mall-membership.sql
 -- 商城开发者工作区。每商城一条负责人记录，每商城、账号一条成员关系。
 CREATE TABLE ops_developer_mall (

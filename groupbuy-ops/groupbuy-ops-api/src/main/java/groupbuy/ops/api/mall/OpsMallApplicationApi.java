@@ -2,8 +2,6 @@ package groupbuy.ops.api.mall;
 
 import groupbuy.ops.api.dto.MallApplicationDTO.ApplicationResponseDTO;
 import groupbuy.ops.api.dto.MallApplicationDTO.ChangeRequestDTO;
-import groupbuy.ops.api.dto.MallApplicationDTO.CommissionRequestDTO;
-import groupbuy.ops.api.dto.MallApplicationDTO.CredentialResponseDTO;
 import groupbuy.ops.api.dto.MallApplicationDTO.RejectRequestDTO;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.system.OpsAuthApi;
@@ -12,7 +10,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,7 +35,7 @@ public interface OpsMallApplicationApi {
     @GetMapping("/{id}")
     Response<ApplicationResponseDTO> detail(@Positive @PathVariable("id") long id);
 
-    /** 审核通过并分配商城编号。 */
+    /** 审核通过并登记商城，登记结果未知时沿原申请及当前版本重试。 */
     @PostMapping("/{id}/approve")
     Response<ApplicationResponseDTO> approve(
             @Positive @PathVariable("id") long id,
@@ -50,15 +47,4 @@ public interface OpsMallApplicationApi {
             @Positive @PathVariable("id") long id,
             @Valid @RequestBody RejectRequestDTO request);
 
-    /** 记录当前地址对应的联调情况。 */
-    @PostMapping("/{id}/commission")
-    Response<ApplicationResponseDTO> commission(
-            @Positive @PathVariable("id") long id,
-            @Valid @RequestBody CommissionRequestDTO request);
-
-    /** 超管正式开通或重试确认已有开通结果。 */
-    @PostMapping("/{id}/open")
-    ResponseEntity<Response<CredentialResponseDTO>> open(
-            @Positive @PathVariable("id") long id,
-            @Valid @RequestBody ChangeRequestDTO request);
 }
