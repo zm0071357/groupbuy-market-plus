@@ -2,6 +2,7 @@ package groupbuy.ops.config;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import groupbuy.ops.api.onboarding.MerchantOnboardingApi;
+import groupbuy.ops.api.developer.DeveloperMallApi;
 import groupbuy.ops.api.shop.ShopMembershipApi;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
 import jakarta.annotation.Resource;
@@ -23,6 +24,7 @@ public class MerchantWebConfiguration implements WebMvcConfigurer {
                 .addPathPatterns("/merchant/api/v1/auth/me", "/merchant/api/v1/auth/logout",
                         MerchantOnboardingApi.BASE, MerchantOnboardingApi.ONBOARDING_BASE + "/**",
                         ShopMembershipApi.BASE, ShopMembershipApi.BASE + "/**",
+                        DeveloperMallApi.BASE, DeveloperMallApi.BASE + "/**",
                         "/merchant/api/v1/campaign-access", "/merchant/api/v1/malls/*/campaigns",
                         "/merchant/api/v1/malls/*/campaigns/**", "/merchant/api/v1/malls/*/campaign-grants",
                         "/merchant/api/v1/shops/*/campaigns", "/merchant/api/v1/shops/*/campaigns/**",
