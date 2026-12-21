@@ -14,6 +14,7 @@ export default defineConfig({
       '/ops/api': openPlatformProxy,
       '/merchant/api': openPlatformProxy,
       '/platform/api': openPlatformProxy,
+      '/workspace/api': openPlatformProxy,
     },
   },
 })

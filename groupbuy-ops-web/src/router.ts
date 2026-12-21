@@ -38,6 +38,11 @@ export function createOpsRouter(pinia: Pinia) {
     history: createWebHistory(),
     routes: [
       { path: '/login', name: 'login', component: LoginView, meta: { title: '登录' } },
+      {
+        path: '/workspace/shop', name: 'shop-workspace',
+        component: () => import('./views/workspace/ShopWorkspaceView.vue'),
+        meta: { title: '拼团管理', shopWorkspace: true },
+      },
       { path: '/register', name: 'register', component: LoginView, meta: { title: '商城开发者注册' } },
       { path: '/session-unavailable', name: 'session-error', component: SessionErrorView, meta: { title: '连接失败' } },
       {
@@ -113,6 +118,8 @@ export function createOpsRouter(pinia: Pinia) {
   }
 
   router.beforeEach(async (to) => {
+    if (to.meta.shopWorkspace) return true
+
     const redirect = to.name === 'home' ? requestedDestination(to.query.redirect)
       : to.meta.authenticated ? to.fullPath : requestedDestination(to.query.redirect)
     const query = redirect ? { redirect } : {}

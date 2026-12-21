@@ -17,6 +17,16 @@ export interface DeveloperMall {
   permissions: MallPermission[]
 }
 
+export interface ShopAuthorizationConfig {
+  verificationUrl: string | null
+  credentialConfigured: boolean
+}
+
+export interface ShopAuthorizationInput {
+  verificationUrl: string
+  credential?: string
+}
+
 export interface MallMember {
   accountId: string
   displayName: string
@@ -65,6 +75,10 @@ function merchantPage<T>(path: string, after: string, signal?: AbortSignal) {
 export const developerMallsApi = {
   list: (after: string, signal?: AbortSignal) => merchantPage<DeveloperMall>(malls, after, signal),
   get: (mallId: string, signal?: AbortSignal) => requestMerchant<DeveloperMall>(mallPath(mallId), { signal }),
+  getShopAuthorization: (mallId: string, signal?: AbortSignal) =>
+    requestMerchant<ShopAuthorizationConfig>(mallPath(mallId) + '/shop-authorization', { signal }),
+  saveShopAuthorization: (mallId: string, body: ShopAuthorizationInput, signal?: AbortSignal) =>
+    requestMerchant<ShopAuthorizationConfig>(mallPath(mallId) + '/shop-authorization', { method: 'PUT', body, signal }),
   members: (mallId: string, after: string, signal?: AbortSignal) => merchantPage<MallMember>(`${mallPath(mallId)}/members`, after, signal),
   setPermissions(mallId: string, accountId: string, permissions: MallPermission[]) {
     return requestMerchant<void>(`${mallPath(mallId)}/members/${part(accountId)}`, { method: 'PUT', body: { permissions } })
