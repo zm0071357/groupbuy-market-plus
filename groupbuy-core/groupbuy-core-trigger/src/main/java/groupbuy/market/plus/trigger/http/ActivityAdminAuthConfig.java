@@ -45,6 +45,6 @@ public class ActivityAdminAuthConfig implements WebMvcConfigurer {
                 return false;
             }
         }).addPathPatterns("/admin/group-buy", "/admin/group-buy/**", "/dcc/config", "/dcc/config/**",
-                "/internal/ops/v1/shop-workspace/**");
+                "/internal/ops/v1/shop-workspace/**", "/internal/ops/v1/shop-daily/**");
     }
 }

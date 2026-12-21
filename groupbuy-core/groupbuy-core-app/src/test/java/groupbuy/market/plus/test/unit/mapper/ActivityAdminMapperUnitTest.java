@@ -6,6 +6,7 @@ import groupbuy.market.plus.infrastructure.dao.po.SCSkuActivity;
 import org.apache.ibatis.session.Configuration;
 import org.junit.Test;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.List;
 
@@ -51,4 +52,21 @@ public class ActivityAdminMapperUnitTest {
         assertTrue(MapperTestSupport.sql(cfg, activity + "getManagedOpeningForShare", 1L).endsWith("for share"));
         assertTrue(MapperTestSupport.sql(cfg, admin + "stopManagedOpening", legacyParams).contains("opening_enabled = 1"));
     }
+    @Test
+    public void sharedScheduleConflictQueryChecksOwnedSkuAndStrictlyOverlappingSaleWindows() throws Exception {
+        var config = MapperTestSupport.parse("mybatis/mapper/activity_admin_mapper.xml",
+                "mybatis/mapper/sku_mapper.xml");
+        String statement = ActivityAdminDao.class.getName() + ".hasCampaignConflict";
+        var params = Map.of("owner", Map.of("mallId", "mall-a", "merchantId", "shop-1"), "goodsId", "sku-a",
+                "source", "open", "channel", "default", "startTime", Instant.parse("2026-12-21T09:00:00Z"),
+                "endTime", Instant.parse("2026-12-21T10:00:00Z"));
+        String sql = MapperTestSupport.sql(config, statement, params);
+        assertTrue(sql, sql.contains("s.mall_id = ? and s.merchant_id = ? and s.external_goods_id = ?"));
+        assertTrue(sql, sql.contains("a.status = 1 and coalesce(a.opening_enabled, 1) = 1"));
+        assertTrue(sql, sql.contains("a.start_time < ? and a.end_time > ?"));
+        assertEquals(List.of("owner.mallId", "owner.merchantId", "goodsId", "source", "channel",
+                        "endTime", "startTime"), config.getMappedStatement(statement).getBoundSql(params)
+                .getParameterMappings().stream().map(mapping -> mapping.getProperty()).toList());
+    }
+
 }

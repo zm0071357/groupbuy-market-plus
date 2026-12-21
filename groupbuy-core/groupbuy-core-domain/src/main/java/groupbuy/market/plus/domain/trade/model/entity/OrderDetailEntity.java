@@ -68,6 +68,9 @@ public class OrderDetailEntity {
      */
     private BigDecimal payPrice;
 
+    /** 当前开团档位的最终团长价，空值表示沿用历史折扣。 */
+    private BigDecimal leaderPrice;
+
     /** 活动配置的免拼实付价，空表示未启用。 */
     private BigDecimal skipGroupPrice;
 

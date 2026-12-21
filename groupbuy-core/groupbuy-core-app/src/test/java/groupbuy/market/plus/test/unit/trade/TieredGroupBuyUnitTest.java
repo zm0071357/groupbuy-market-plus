@@ -185,6 +185,26 @@ public class TieredGroupBuyUnitTest {
     }
 
     @Test
+    public void shopDailyTrialAndLockUseTheSavedLeaderPrices() throws Exception {
+        IndexController index = new IndexController();
+        ReflectionTestUtils.setField(index, "indexGroupBuyMarketService", trialService);
+        when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID, ActivityOwnerVO.LEGACY)).thenReturn(StatisticsVO.builder().build());
+        setTrial(List.of(new GroupBuyTierVO(3L, 3, new BigDecimal("79.00"), new BigDecimal("77.00")),
+                new GroupBuyTierVO(5L, 5, new BigDecimal("69.00"), new BigDecimal("69.00"))), "100");
+        IndexRequestDTO request = new ObjectMapper().readValue("""
+                {"userId":"buyer","goodsId":"%s","source":"%s","channel":"%s"}
+                """.formatted(GOODS_ID, SOURCE, CHANNEL), IndexRequestDTO.class);
+
+        List<IndexResponseDTO.Tier> tiers = index.index(request).getData().getTiers();
+        assertEquals(new BigDecimal("77.00"), tiers.get(0).getLeaderPrice());
+        assertEquals(new BigDecimal("69.00"), tiers.get(1).getLeaderPrice());
+        LockOrderResponseDTO leader = lock("leader-fixed", null, null, 3L);
+        assertEquals(new BigDecimal("77.00"), leader.getPayPrice());
+        assertEquals(new BigDecimal("79.00"), lock("member-fixed", leader.getTeamId(), null, null).getPayPrice());
+        assertEquals(new BigDecimal("69.00"), lock("leader-no-discount", null, null, 5L).getPayPrice());
+    }
+
+    @Test
     public void productTrialShowsNewAndReturningEligibilityFromPlatformProfile() throws Exception {
         IndexController index = new IndexController();
         CustomerEligibilityService eligibility = new CustomerEligibilityService();

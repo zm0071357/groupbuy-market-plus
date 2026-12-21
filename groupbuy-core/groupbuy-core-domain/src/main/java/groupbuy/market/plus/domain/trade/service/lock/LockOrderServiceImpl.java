@@ -140,6 +140,7 @@ public class LockOrderServiceImpl implements LockOrderService{
 
         team.setTargetCount(tier.targetCount());
         order.setPayPrice(tier.memberPrice());
+        order.setLeaderPrice(tier.leaderPrice());
         order.setDeductionPrice(order.getOriginalPrice().subtract(tier.memberPrice()));
     }
 

@@ -4,7 +4,6 @@ import groupbuy.market.plus.api.dto.ActivityAdminDTO;
 import groupbuy.market.plus.api.response.Response;
 import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
-import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.service.admin.ActivityAdminService;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
@@ -101,7 +100,7 @@ public class ActivityAdminController {
 
     private ActivityAdminDTO.Draft toDto(ActivityDraftVO draft) {
         List<ActivityAdminDTO.Tier> tiers = draft.tiers().stream().map(tier -> new ActivityAdminDTO.Tier(
-                tier.tierId(), tier.targetCount(), tier.memberPrice(), GroupBuyPrice.leaderPrice(tier.memberPrice()))).toList();
+                tier.tierId(), tier.targetCount(), tier.memberPrice(), tier.payableByLeader())).toList();
         String eligibilityMarker = draft.eligibilityShopId();
         return new ActivityAdminDTO.Draft(draft.name(), draft.goodsId(), draft.source(), draft.channel(),
                 draft.startTime(), draft.endTime(), draft.validMinutes(), draft.userLimit(), tiers,

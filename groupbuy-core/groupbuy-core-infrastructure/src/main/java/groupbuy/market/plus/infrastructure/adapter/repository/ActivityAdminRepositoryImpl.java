@@ -3,6 +3,7 @@ package groupbuy.market.plus.infrastructure.adapter.repository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
+import groupbuy.market.plus.domain.activity.adapter.repository.ShopDailyActivityRepository;
 import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
@@ -13,6 +14,7 @@ import groupbuy.market.plus.domain.activity.service.admin.CampaignProductPricing
 import groupbuy.market.plus.infrastructure.dao.ActivityAdminDao;
 import groupbuy.market.plus.infrastructure.dao.ActivityDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
+import groupbuy.market.plus.infrastructure.dao.ShopDailyPublicationDao;
 import groupbuy.market.plus.infrastructure.dao.po.Activity;
 import groupbuy.market.plus.infrastructure.dao.po.CampaignProduct;
 import groupbuy.market.plus.infrastructure.dao.po.ManagedActivity;
@@ -31,14 +33,16 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
-/** 运营管理持久化，活动与路由在同一个事务中生效。 */
+/** 运营管理持久化，活动与路由在同一个事务中生效，店铺日常活动和平台大促分别记录发布。 */
 @Repository
-public class ActivityAdminRepositoryImpl implements ActivityAdminRepository {
+public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, ShopDailyActivityRepository {
 
     @Resource
     private ActivityAdminDao adminDao;
     @Resource
     private ActivityDao activityDao;
+    @Resource
+    private ShopDailyPublicationDao shopDailyDao;
     @Resource
     private GroupBuyTeamDao groupBuyTeamDao;
     @Resource
@@ -107,7 +111,8 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository {
 
     @Override
     public boolean hasCampaignConflict(ActivityOwnerVO owner, ActivityDraftVO draft) {
-        return adminDao.hasCampaignConflict(owner, draft);
+        return adminDao.hasCampaignConflict(owner, draft.goodsId(), draft.source(), draft.channel(),
+                draft.startTime(), draft.endTime());
     }
 
     @Override
@@ -187,6 +192,100 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository {
         return activityId;
     }
 
+    @Override
+    @Transactional
+    public long publish(String dailyId, ActivityOwnerVO owner, String goodsName, BigDecimal originalPrice,
+                        ActivityDraftVO draft) {
+        shopDailyDao.reserve(owner, dailyId);
+        var publication = shopDailyDao.lock(owner, dailyId);
+        if (publication.isStopped()) {
+            throw failure(ResponseCodeEnum.E0041);
+        }
+        String request = encode(new ShopDailyPublicationIntent(goodsName, originalPrice, draft));
+        if (publication.getActivityId() != null) {
+            if (!request.equals(publication.getRequest())) {
+                throw failure(ResponseCodeEnum.E0041);
+            }
+            return publication.getActivityId();
+        }
+
+        Instant now = Instant.now();
+        if (draft.startTime().isAfter(now) || !draft.endTime().isAfter(now)) {
+            throw failure(ResponseCodeEnum.E0041);
+        }
+        if (!Boolean.TRUE.equals(adminDao.campaignMallEnabled(owner.getMallId(), true))) {
+            throw failure(ResponseCodeEnum.E0043);
+        }
+        // 商品行锁与所有管理发布共用，已保存的原价只固定在本场活动上。
+        Sku sku = lockDailySku(owner, draft, goodsName, originalPrice);
+        long id = create(owner, draft);
+        ManagedActivity row = adminDao.find(owner, id, true);
+        long activityId = publishDraft(owner, row, toEntity(row), draft, sku, originalPrice);
+        if (shopDailyDao.record(owner, dailyId, activityId, request) != 1) {
+            throw failure(ResponseCodeEnum.E0041);
+        }
+        return activityId;
+    }
+
+    @Override
+    public boolean hasSaleConflict(ActivityOwnerVO owner, String skuId, Instant startTime, Instant endTime) {
+        return adminDao.hasCampaignConflict(owner, skuId, ActivityOwnerVO.OPEN_SOURCE, ActivityOwnerVO.OPEN_CHANNEL,
+                startTime, endTime);
+    }
+
+    @Override
+    public Long findActivityId(String dailyId, ActivityOwnerVO owner) {
+        return shopDailyDao.findActivityId(owner, dailyId);
+    }
+
+    @Override
+    @Transactional
+    public boolean stopSales(String dailyId, ActivityOwnerVO owner) {
+        shopDailyDao.reserve(owner, dailyId);
+        var publication = shopDailyDao.lock(owner, dailyId);
+        if (publication.isStopped()) {
+            return publication.getActivityId() != null;
+        }
+        if (publication.getActivityId() != null) {
+            ManagedActivity row = adminDao.find(owner, publication.getActivityId(), true);
+            if (row == null || !offlineDraft(owner, row)) {
+                throw failure(ResponseCodeEnum.E0041);
+            }
+        }
+        if (shopDailyDao.stop(owner, dailyId) != 1) {
+            throw failure(ResponseCodeEnum.E0041);
+        }
+        return publication.getActivityId() != null;
+    }
+
+    private Sku lockDailySku(ActivityOwnerVO owner, ActivityDraftVO draft, String goodsName, BigDecimal originalPrice) {
+        if (adminDao.product(owner, draft.goodsId(), draft.source(), draft.channel(), false) == null) {
+            // 相同商品可能刚由另一条业务同步，由唯一键保护并重新锁定。
+            try {
+                if (adminDao.insertScopedProduct(owner, scopedSku(draft.goodsId(), goodsName, originalPrice, true)) != 1) {
+                    throw failure(ResponseCodeEnum.E0041);
+                }
+            } catch (DuplicateKeyException ignored) {
+                // 同归属商品可以继续。内部编号意外冲突时，后续读取不到归属商品并拒绝。
+            }
+        }
+        Sku locked = adminDao.product(owner, draft.goodsId(), draft.source(), draft.channel(), true);
+        if (locked == null) {
+            throw failure(ResponseCodeEnum.E0040);
+        }
+        if (Boolean.FALSE.equals(locked.getEnabled())) {
+            // 商城已在开场前确认该 SKU 当前可售，恢复已有内部商品记录。
+            Sku verified = Sku.builder().externalGoodsId(draft.goodsId()).goodsName(goodsName)
+                    .originalPrice(locked.getOriginalPrice()).enabled(true).build();
+            if (adminDao.updateScopedProduct(owner, verified) != 1) {
+                throw failure(ResponseCodeEnum.E0041);
+            }
+        }
+        return locked;
+    }
+
+    private record ShopDailyPublicationIntent(String goodsName, BigDecimal originalPrice, ActivityDraftVO draft) {}
+
     private record CampaignPublicationIntent(String goodsId, Instant startTime, Instant endTime, Integer validMinutes,
                                              CampaignProductOfferVO offer) {}
 
@@ -200,21 +299,22 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository {
     }
 
     private long publishDraft(ActivityOwnerVO owner, ManagedActivity row, ManagedActivityEntity current,
-                              ActivityDraftVO expectedDraft, Sku sku, BigDecimal campaignOriginalPrice) {
+                              ActivityDraftVO expectedDraft, Sku sku, BigDecimal snapshotOriginalPrice) {
         long id = row.getId();
         if (current.state() != ManagedActivityEntity.State.DRAFT || !expectedDraft.equals(current.draft())
                 || !expectedDraft.endTime().isAfter(Instant.now())) {
             throw failure(ResponseCodeEnum.E0041);
         }
-        List<GroupBuyTierVO> tiers = GroupBuyTierVO.validate(expectedDraft.tiers(), sku.getOriginalPrice());
+        BigDecimal originalPrice = snapshotOriginalPrice == null ? sku.getOriginalPrice() : snapshotOriginalPrice;
+        List<GroupBuyTierVO> tiers = GroupBuyTierVO.validate(expectedDraft.tiers(), originalPrice);
         if (Boolean.TRUE.equals(expectedDraft.skipGroupEnabled())
-                && !GroupBuyPrice.isValidOffer(expectedDraft.skipGroupPrice(), sku.getOriginalPrice())) {
+                && !GroupBuyPrice.isValidOffer(expectedDraft.skipGroupPrice(), originalPrice)) {
             throw failure(ResponseCodeEnum.E0044);
         }
         SCSkuActivity mapping = SCSkuActivity.builder().activityId(id).goodsId(sku.getGoodsId())
                 .source(sku.getSource()).channel(sku.getChannel()).tiersJson(encode(tiers))
                 .skipGroupPrice(Boolean.TRUE.equals(expectedDraft.skipGroupEnabled()) ? expectedDraft.skipGroupPrice() : null)
-                .eligibilityShopId(expectedDraft.eligibilityShopId()).campaignOriginalPrice(campaignOriginalPrice).build();
+                .eligibilityShopId(expectedDraft.eligibilityShopId()).campaignOriginalPrice(snapshotOriginalPrice).build();
 
         try {
             Activity activity = Activity.builder().activityId(id).activityName(expectedDraft.name())
@@ -271,7 +371,8 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository {
         if (row == null) {
             throw failure(ResponseCodeEnum.E0039);
         }
-        if (row.getActivityId() != null && adminDao.isCampaignActivity(row.getActivityId())) {
+        if (row.getActivityId() != null && (adminDao.isCampaignActivity(row.getActivityId())
+                || adminDao.isShopDailyActivity(row.getActivityId()))) {
             throw failure(ResponseCodeEnum.E0041);
         }
         return offlineDraft(owner, row);
@@ -304,12 +405,7 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository {
     @Override
     @Transactional
     public void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice, Boolean enabled) {
-        // 中台生成内部商品号，保留不同商城或商家使用相同外部商品号的能力。
-        String internalGoodsId = "gb" + UUID.randomUUID().toString().replace("-", "").substring(0, 30);
-        Sku sku = Sku.builder().goodsId(internalGoodsId).externalGoodsId(goodsId)
-                .goodsName(name).originalPrice(originalPrice).enabled(enabled)
-                .source(ActivityOwnerVO.OPEN_SOURCE).channel(ActivityOwnerVO.OPEN_CHANNEL).build();
-
+        Sku sku = scopedSku(goodsId, name, originalPrice, enabled);
         try {
             if (adminDao.insertScopedProduct(owner, sku) != 1) {
                 throw failure(ResponseCodeEnum.E0041);
@@ -327,6 +423,14 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository {
                 }
             }
         }
+    }
+
+    private Sku scopedSku(String goodsId, String name, BigDecimal originalPrice, Boolean enabled) {
+        // 中台生成内部商品号，保留不同商城或商家使用相同外部商品号的能力。
+        String internalGoodsId = "gb" + UUID.randomUUID().toString().replace("-", "").substring(0, 30);
+        return Sku.builder().goodsId(internalGoodsId).externalGoodsId(goodsId)
+                .goodsName(name).originalPrice(originalPrice).enabled(enabled)
+                .source(ActivityOwnerVO.OPEN_SOURCE).channel(ActivityOwnerVO.OPEN_CHANNEL).build();
     }
 
     private Product toProduct(Sku sku) {

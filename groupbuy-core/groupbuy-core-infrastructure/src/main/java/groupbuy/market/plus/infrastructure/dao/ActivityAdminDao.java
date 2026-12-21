@@ -1,6 +1,5 @@
 package groupbuy.market.plus.infrastructure.dao;
 
-import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.infrastructure.dao.po.CampaignProduct;
 import groupbuy.market.plus.infrastructure.dao.po.ManagedActivity;
@@ -9,6 +8,7 @@ import groupbuy.market.plus.infrastructure.dao.po.Sku;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.Instant;
 import java.util.List;
 
 /** 后台草稿和商品发布持久化接口。 */
@@ -54,8 +54,10 @@ public interface ActivityAdminDao {
     /** 校验商城已启用，发布事务读取时同时锁定商城状态。 */
     Boolean campaignMallEnabled(@Param("mallId") String mallId, @Param("lock") boolean lock);
 
-    /** 校验同归属商品的活动时段冲突和在途团队。 */
-    boolean hasCampaignConflict(@Param("owner") ActivityOwnerVO owner, @Param("draft") ActivityDraftVO draft);
+    /** 检查同归属商品已有可售活动的时段冲突。 */
+    boolean hasCampaignConflict(@Param("owner") ActivityOwnerVO owner, @Param("goodsId") String goodsId,
+                                @Param("source") String source, @Param("channel") String channel,
+                                @Param("startTime") Instant startTime, @Param("endTime") Instant endTime);
 
     /** 确保报名存在，以主键串行处理重复发布与下架。 */
     void reserveCampaignProduct(@Param("submissionId") long submissionId);
@@ -73,6 +75,9 @@ public interface ActivityAdminDao {
 
     /** 判断活动是否由大促报名创建。 */
     boolean isCampaignActivity(@Param("activityId") long activityId);
+
+    /** 判断活动是否由店铺日常拼团工作区创建。 */
+    boolean isShopDailyActivity(@Param("activityId") long activityId);
 
     /** 标记报名已关闭，阻止后续发布。 */
     int cancelCampaignProduct(@Param("submissionId") long submissionId);

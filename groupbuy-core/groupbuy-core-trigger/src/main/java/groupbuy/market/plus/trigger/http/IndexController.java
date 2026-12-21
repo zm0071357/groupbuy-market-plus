@@ -97,7 +97,7 @@ public class IndexController implements IndexService {
                                     .tierId(tier.tierId())
                                     .targetCount(tier.targetCount())
                                     .memberPrice(tier.memberPrice())
-                                    .leaderPrice(GroupBuyPrice.leaderPrice(tier.memberPrice()))
+                                    .leaderPrice(tier.payableByLeader())
                                     .build())
                             .toList()
                     : List.of();

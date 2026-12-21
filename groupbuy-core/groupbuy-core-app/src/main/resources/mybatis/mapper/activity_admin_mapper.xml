@@ -107,9 +107,9 @@
                 and m.mall_id = s.mall_id and m.merchant_id = s.merchant_id
             left join activity a on a.activity_id = m.activity_id and a.mall_id = m.mall_id and a.merchant_id = m.merchant_id
             where s.mall_id = #{owner.mallId} and s.merchant_id = #{owner.merchantId}
-              and s.external_goods_id = #{draft.goodsId} and s.source = #{draft.source} and s.channel = #{draft.channel}
+              and s.external_goods_id = #{goodsId} and s.source = #{source} and s.channel = #{channel}
               and a.status = 1 and coalesce(a.opening_enabled, 1) = 1
-              and a.start_time &lt; #{draft.endTime} and a.end_time > #{draft.startTime}
+              and a.start_time &lt; #{endTime} and a.end_time > #{startTime}
         )
     </select>
     <!-- 首次请求留存报名主键，后续发布、关闭和重试都在该主键上串行。 -->
@@ -134,6 +134,9 @@
     </update>
     <select id="isCampaignActivity" resultType="boolean">
         select exists (select 1 from group_buy_campaign_product where activity_id = #{activityId})
+    </select>
+    <select id="isShopDailyActivity" resultType="boolean">
+        select exists (select 1 from group_buy_shop_daily_publication where activity_id = #{activityId})
     </select>
     <update id="cancelCampaignProduct">
         update group_buy_campaign_product

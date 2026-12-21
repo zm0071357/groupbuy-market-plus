@@ -252,7 +252,8 @@ public class TradeRepositoryImpl implements TradeRepository {
         }
         // 运营配置的免拼价是最终实付价。
         BigDecimal payPrice = checkLockResEntity.getIsHeader() && !skipGroup
-                ? GroupBuyPrice.leaderPrice(orderDetailEntity.getPayPrice()) : orderDetailEntity.getPayPrice();
+                ? GroupBuyPrice.leaderPrice(orderDetailEntity.getPayPrice(), orderDetailEntity.getLeaderPrice())
+                : orderDetailEntity.getPayPrice();
         BigDecimal deductionPrice = orderDetailEntity.getOriginalPrice().subtract(payPrice);
         String sign = checkLockResEntity.getIsHeader() ? GroupBuyConstants.HEADER : GroupBuyConstants.MEMBER;
         String bizId = groupBuyTeamEntity.getActivityId() + Constants.UNDERSCORE +

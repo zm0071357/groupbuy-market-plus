@@ -1,0 +1,74 @@
+package groupbuy.market.plus.test.unit.activity;
+
+import groupbuy.market.plus.domain.activity.adapter.repository.ShopDailyActivityRepository;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.activity.model.valobj.ShopDailyOfferVO;
+import groupbuy.market.plus.domain.activity.model.valobj.ShopDailyOfferVO.Tier;
+import groupbuy.market.plus.domain.activity.service.admin.ShopDailyActivityService;
+import groupbuy.market.plus.types.exception.AppException;
+import org.junit.Test;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/** 店铺日常活动使用已保存的 SKU 报价，并保留当前核心玩法约束。 */
+public class ShopDailyActivityUnitTest {
+    private static final ActivityOwnerVO OWNER = ActivityOwnerVO.merchant("mall-a", "shop-1");
+    private final ShopDailyActivityRepository repository = mock(ShopDailyActivityRepository.class);
+    private final ShopDailyActivityService service = new ShopDailyActivityService(repository);
+
+    @Test
+    public void publishesOneSkuWithFixedTierPricesAndNoAutomaticLeaderDiscount() {
+        ShopDailyOfferVO offer = offer("LADDER", List.of(tier(10, "79", "75"), tier(5, "89", null)), null);
+        when(repository.publish(eq("daily-1"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")), any()))
+                .thenAnswer(invocation -> {
+                    groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO draft = invocation.getArgument(4);
+                    assertEquals("AB-001", draft.goodsId());
+                    assertEquals(2, draft.tiers().size());
+                    assertEquals(new BigDecimal("89.00"), draft.tiers().get(0).leaderPrice());
+                    assertEquals(new BigDecimal("79.00"), draft.tiers().get(1).memberPrice());
+                    assertEquals(new BigDecimal("75.00"), draft.tiers().get(1).leaderPrice());
+                    return 123L;
+                });
+        assertEquals(123L, service.publish("daily-1", OWNER, offer));
+    }
+
+    @Test
+    public void preservesOldBringsNewAndSkipGroupSemantics() {
+        service.publish("daily-1", OWNER, offer("OLD_BRINGS_NEW", List.of(tier(3, "69", null)), null));
+        service.publish("daily-2", OWNER, offer("SKIP_GROUP", List.of(tier(1, "79", null)), null));
+        verify(repository).publish(eq("daily-1"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
+                org.mockito.ArgumentMatchers.argThat(draft -> "shop-1".equals(draft.eligibilityShopId())));
+        verify(repository).publish(eq("daily-2"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
+                org.mockito.ArgumentMatchers.argThat(draft -> draft.tiers().isEmpty() && draft.skipGroupEnabled()
+                        && new BigDecimal("79.00").equals(draft.skipGroupPrice())));
+    }
+
+    @Test
+    public void rejectsAnInvalidLeaderPriceBeforeTouchingStorage() {
+        AppException failure = assertThrows(AppException.class, () ->
+                service.publish("daily-1", OWNER, offer("ORDINARY", List.of(tier(5, "79", "80")), null)));
+        assertEquals("E0036", failure.getCode());
+        verifyNoInteractions(repository);
+    }
+
+    private ShopDailyOfferVO offer(String playType, List<Tier> tiers, BigDecimal skipGroupPrice) {
+        return new ShopDailyOfferVO("AB-001", "礼盒", new BigDecimal("100"), "每日好物", playType,
+                Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2099-01-01T00:00:00Z"), 30, 1, tiers,
+                skipGroupPrice);
+    }
+
+    private Tier tier(int people, String member, String leader) {
+        return new Tier(people, new BigDecimal(member), leader == null ? null : new BigDecimal(leader));
+    }
+}

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.market.plus.infrastructure.dao.ShopDailyPublicationDao">
+    <resultMap id="publication" type="groupbuy.market.plus.infrastructure.dao.po.ShopDailyPublication">
+        <result column="activity_id" property="activityId"/>
+        <result column="publication_request" property="request"/>
+        <result column="stopped" property="stopped"/>
+    </resultMap>
+    <sql id="ownedId">
+        mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId} and daily_id = #{dailyId}
+    </sql>
+    <!-- 依靠唯一归属键串行同一活动的开场和结束，包括尚未生成活动时的结束。 -->
+    <insert id="reserve">
+        insert into group_buy_shop_daily_publication (mall_id, merchant_id, daily_id)
+        values (#{owner.mallId}, #{owner.merchantId}, #{dailyId})
+        on duplicate key update daily_id = daily_id
+    </insert>
+    <select id="lock" resultMap="publication">
+        select activity_id, publication_request, stopped from group_buy_shop_daily_publication
+        where <include refid="ownedId"/> for update
+    </select>
+    <select id="findActivityId" resultType="java.lang.Long">
+        select activity_id from group_buy_shop_daily_publication where <include refid="ownedId"/>
+    </select>
+    <update id="record">
+        update group_buy_shop_daily_publication set activity_id = #{activityId}, publication_request = #{request}
+        where <include refid="ownedId"/> and activity_id is null and stopped = 0
+    </update>
+    <update id="stop">
+        update group_buy_shop_daily_publication set stopped = 1
+        where <include refid="ownedId"/> and stopped = 0
+    </update>
+</mapper>

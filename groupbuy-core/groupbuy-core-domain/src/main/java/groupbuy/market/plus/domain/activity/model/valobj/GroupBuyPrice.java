@@ -17,6 +17,11 @@ public final class GroupBuyPrice {
                 && price.compareTo(GroupBuyConstants.MinPrice) >= 0 && price.compareTo(originalPrice) <= 0;
     }
 
+    /** 使用已保存的团长最终价，历史活动继续计算原团长折扣。 */
+    public static BigDecimal leaderPrice(BigDecimal memberPrice, BigDecimal configuredLeaderPrice) {
+        return configuredLeaderPrice == null ? leaderPrice(memberPrice) : configuredLeaderPrice;
+    }
+
     /** 团长在团员价基础上享额外折扣，实付金额保留两位小数且最低为 0.01 元。 */
     public static BigDecimal leaderPrice(BigDecimal memberPrice) {
         return memberPrice.multiply(GroupBuyConstants.HeaderDiscount)
