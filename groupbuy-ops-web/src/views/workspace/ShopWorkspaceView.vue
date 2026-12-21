@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-vue-next'
 import BrandMark from '../../components/BrandMark.vue'
 import Button from '../../components/ui/Button.vue'
+import ShopDailyActivities from '../../components/shop-daily/ShopDailyActivities.vue'
 import {
   restoreWorkspaceSession, ShopWorkspaceError, shopWorkspaceApi, storeWorkspaceSession,
   type ShopActivity, type ShopActivityDetail, type ShopTeamDetail, type ShopWorkspaceSession, type WorkspacePage,
@@ -14,11 +15,14 @@ const router = useRouter()
 const activityId = computed(() => typeof route.query.activity === 'string' ? route.query.activity : undefined)
 const teamId = computed(() => activityId.value && typeof route.query.team === 'string' ? route.query.team : undefined)
 const session = shallowRef<ShopWorkspaceSession | null>(null)
+const dailyView = computed(() => route.query.view === 'daily' && !activityId.value)
+const canManage = computed(() => session.value?.permission === 'MANAGE' && session.value.shopEligibility === 'ACTIVE')
+const creatingDaily = computed(() => dailyView.value && route.query.mode === 'new')
 const activities = shallowRef<WorkspacePage<ShopActivity>>()
 const activity = shallowRef<ShopActivityDetail>()
 const team = shallowRef<ShopTeamDetail>()
 const page = computed(() => teamId.value ? team.value?.orders : activityId.value ? activity.value?.teams : activities.value)
-const title = computed(() => teamId.value ? '组队详情' : activityId.value ? activity.value?.activityName ?? '活动详情' : '本店拼团活动')
+const title = computed(() => teamId.value ? '组队详情' : activityId.value ? activity.value?.activityName ?? '活动详情' : dailyView.value ? '日常拼团' : '本店拼团活动')
 
 const titleElement = ref<HTMLElement>()
 const busy = ref(true)
@@ -124,7 +128,10 @@ function handleFailure(failure: unknown, exchange = false) {
 
 async function load(pageNumber = 1, interactive = false) {
   const token = session.value?.workspaceToken
-  if (!token) return
+  if (!token || dailyView.value) {
+    busy.value = false
+    return
+  }
   const selectedActivity = activityId.value
   const selectedTeam = teamId.value
   const current = restartRequest()
@@ -177,10 +184,12 @@ function markNavigation(event: MouseEvent) {
   }
 }
 
-watch([activityId, teamId], () => {
+watch([activityId, teamId, dailyView], () => {
   const interactive = interactiveNavigation
   interactiveNavigation = false
   clearData()
+  request?.abort()
+  error.value = ''
   void load(1, interactive)
   void nextTick(() => titleElement.value?.focus())
 })
@@ -251,17 +260,36 @@ onUnmounted(() => request?.abort())
             <span>{{ teamLabels[team.status] ?? '状态待确认' }}</span>
           </p>
         </div>
-        <Button variant="secondary" :disabled="busy" @click="load(page?.page ?? 1, true)">
-          <RefreshCw :size="16" aria-hidden="true" /> 刷新
-        </Button>
+        <div class="shop-heading-actions">
+          <Button v-if="!dailyView" variant="secondary" :disabled="busy" @click="load(page?.page ?? 1, true)">
+            <RefreshCw :size="16" aria-hidden="true" /> 刷新
+          </Button>
+          <RouterLink
+            v-if="canManage && !activityId && !creatingDaily" class="button button-primary"
+            :to="{ name: 'shop-workspace', query: { view: 'daily', mode: 'new' } }"
+          ><Plus :size="16" aria-hidden="true" /> 新建日常拼团</RouterLink>
+        </div>
       </header>
+
+      <nav v-if="!activityId" class="shop-views" aria-label="店铺活动导航">
+        <RouterLink
+          :to="{ name: 'shop-workspace' }" :aria-current="dailyView ? undefined : 'page'" @click="markNavigation"
+        >本店拼团活动</RouterLink>
+        <RouterLink
+          :to="{ name: 'shop-workspace', query: { view: 'daily' } }" :aria-current="dailyView ? 'page' : undefined"
+        >日常拼团</RouterLink>
+      </nav>
+
+      <ShopDailyActivities
+        v-if="dailyView" :token="session.workspaceToken" :manage="canManage" @session-failure="handleFailure"
+      />
 
       <div v-if="error" class="shop-error" role="alert">
         <p>{{ error }}</p>
         <Button v-if="canRetry" variant="secondary" @click="retry">重试</Button>
       </div>
 
-      <section class="shop-panel" :aria-busy="busy" :aria-label="teamId ? '参与订单' : activityId ? '组队记录' : '活动列表'">
+      <section v-if="!dailyView" class="shop-panel" :aria-busy="busy" :aria-label="teamId ? '参与订单' : activityId ? '组队记录' : '活动列表'">
         <div v-if="busy && !page" class="shop-state" role="status">正在加载…</div>
         <template v-if="page">
           <h2 v-if="activityId" class="shop-panel-title">{{ teamId ? '参与订单' : '组队记录' }}</h2>
@@ -347,6 +375,11 @@ onUnmounted(() => request?.abort())
 .shop-breadcrumb a:hover { text-decoration: underline; }
 .shop-title { display: flex; justify-content: space-between; align-items: start; gap: .5rem 1rem; }
 .shop-title > div { min-width: 0; }
+.shop-heading-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: end; }
+.shop-views { display: flex; gap: .75rem; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.shop-views a { display: inline-flex; align-items: center; min-height: var(--control-height); padding: 0 .25rem; border-bottom: 2px solid transparent; color: var(--muted-foreground); }
+.shop-views a[aria-current='page'] { border-bottom-color: var(--primary); color: var(--foreground); font-weight: 600; }
+.shop-views a:hover { color: var(--primary); }
 .shop h1 { margin: 0; font-size: var(--page-title-size); font-weight: 650; line-height: 1.35; letter-spacing: -.025em; overflow-wrap: anywhere; }
 .shop-meta { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 1rem; row-gap: .25rem; margin: .375rem 0 0; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .shop-panel { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--sheet); }
@@ -379,6 +412,8 @@ onUnmounted(() => request?.abort())
   .shop-header-inner { align-items: start; flex-direction: column; gap: .25rem; padding-block: .75rem; }
   .shop-scope { justify-content: start; }
   .shop { padding-block: 1.125rem; }
+  .shop-title { flex-wrap: wrap; }
+  .shop-heading-actions { justify-content: start; }
   .shop-table, .shop-table tbody, .shop-table tbody tr, .shop-table tbody th { display: block; }
   .shop-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .shop-table tbody tr:first-child { border-top: 0; }

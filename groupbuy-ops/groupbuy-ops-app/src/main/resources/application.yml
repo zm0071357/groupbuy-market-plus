@@ -48,6 +48,8 @@ sa-token:
 
 groupbuy:
   shop:
+    daily:
+      scheduler-enabled: ${GROUPBUY_SHOP_DAILY_SCHEDULER_ENABLED:false}
     sso:
       verification:
         allowed-urls: ${GROUPBUY_SHOP_SSO_VERIFICATION_ALLOWED_URLS:}

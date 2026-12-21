@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.ShopDailyActivityDao">
+    <sql id="columns">
+        id, mall_id mallId, merchant_id merchantId, external_shop_id externalShopId, version, status,
+        sku_id skuId, goods_name goodsName, original_price originalPrice, spec_json specJson, start_at startAt,
+        end_at endAt, publication_id publicationId, activity_id activityId, reason, next_attempt_at nextAttemptAt
+    </sql>
+    <select id="lockShop" resultType="string">
+        SELECT merchant_id FROM ops_shop_sso_association
+        WHERE mall_id = #{mallId} AND merchant_id = #{merchantId} FOR UPDATE
+    </select>
+    <select id="find" resultType="groupbuy.ops.infrastructure.dao.po.ShopDailyActivityPO">
+        SELECT <include refid="columns"/> FROM ops_shop_daily_activity
+        WHERE mall_id = #{mallId} AND merchant_id = #{merchantId} AND id = #{id}
+    </select>
+    <select id="list" resultType="groupbuy.ops.infrastructure.dao.po.ShopDailyActivityPO">
+        SELECT <include refid="columns"/> FROM ops_shop_daily_activity
+        WHERE mall_id = #{mallId} AND merchant_id = #{merchantId}
+        ORDER BY start_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="overlaps" resultType="int">
+        SELECT COUNT(*) FROM ops_shop_daily_activity
+        WHERE mall_id = #{mallId} AND merchant_id = #{merchantId} AND sku_id = #{skuId}
+          AND id != #{id} AND status IN ('SCHEDULED','ACTIVATING','ACTIVE','ENDING')
+          AND start_at &lt; #{endAt} AND end_at &gt; #{startAt}
+    </select>
+    <insert id="insert">
+        INSERT INTO ops_shop_daily_activity (id, mall_id, merchant_id, external_shop_id, version, status,
+          sku_id, goods_name, original_price, spec_json, start_at, end_at, publication_id, activity_id, reason, next_attempt_at)
+        VALUES (#{id}, #{mallId}, #{merchantId}, #{externalShopId}, #{version}, #{status},
+          #{skuId}, #{goodsName}, #{originalPrice}, #{specJson}, #{startAt}, #{endAt}, #{publicationId}, #{activityId}, #{reason}, #{nextAttemptAt})
+    </insert>
+    <update id="replace">
+        UPDATE ops_shop_daily_activity SET version = #{row.version}, status = #{row.status},
+          sku_id = #{row.skuId}, goods_name = #{row.goodsName}, original_price = #{row.originalPrice},
+          spec_json = #{row.specJson}, start_at = #{row.startAt}, end_at = #{row.endAt},
+          publication_id = #{row.publicationId}, activity_id = #{row.activityId}, reason = #{row.reason}, next_attempt_at = #{row.nextAttemptAt}
+        WHERE id = #{row.id} AND mall_id = #{row.mallId} AND merchant_id = #{row.merchantId} AND version = #{expected}
+    </update>
+    <select id="due" resultType="groupbuy.ops.infrastructure.dao.po.ShopDailyActivityPO">
+        SELECT <include refid="columns"/> FROM ops_shop_daily_activity
+        WHERE next_attempt_at &lt;= #{now}
+        ORDER BY next_attempt_at, id LIMIT #{limit}
+    </select>
+</mapper>

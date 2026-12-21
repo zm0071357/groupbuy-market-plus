@@ -1,0 +1,86 @@
+package groupbuy.ops.cases.shopdaily;
+
+import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
+import groupbuy.ops.domain.shopdaily.ShopDailyCorePort;
+import groupbuy.ops.domain.shopdaily.ShopDailyRepository;
+import groupbuy.ops.domain.shopdaily.ShopSkuPort;
+import groupbuy.ops.domain.shopsso.ShopAuthorization;
+import groupbuy.ops.domain.shopsso.ShopSsoGrant;
+import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+import static groupbuy.ops.domain.shopdaily.ShopDailyActivity.Status.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class ShopDailyCaseServiceTest {
+    private final Instant now = Instant.parse("2027-01-01T10:00:10Z");
+    private final Instant start = now.minusSeconds(10);
+    private final ShopDailyRepository repo = mock(ShopDailyRepository.class);
+    private final ShopSkuPort sku = mock(ShopSkuPort.class);
+    private final ShopDailyCorePort core = mock(ShopDailyCorePort.class);
+    private final ShopDailyCaseService service = new ShopDailyCaseService(repo, sku, core, Clock.fixed(now, ZoneOffset.UTC));
+
+    @Test
+    void lateRestoreMustNotPublish() {
+        var activity = row(SCHEDULED, start);
+        when(repo.replace(any(), any())).thenReturn(true);
+        when(core.find(any())).thenReturn(Optional.empty());
+        when(sku.verify(eq("mall"), eq("external"), anyList())).thenReturn(verified(now));
+        service.advance(activity);
+        var changes = ArgumentCaptor.forClass(ShopDailyActivity.class);
+        verify(repo, times(2)).replace(any(), changes.capture());
+        assertEquals(RESCHEDULE_REQUIRED, changes.getValue().status());
+        verify(core, never()).open(any());
+    }
+
+    @Test
+    void latestCatalogPriceDoesNotReplaceSavedPrice() {
+        var activity = row(SCHEDULED, start);
+        when(repo.replace(any(), any())).thenReturn(true);
+        when(core.find(any())).thenReturn(Optional.empty());
+        when(sku.verify(eq("mall"), eq("external"), anyList())).thenReturn(verified(start.minusSeconds(1)));
+        when(core.open(any())).thenReturn("9001");
+        service.advance(activity);
+        var activated = ArgumentCaptor.forClass(ShopDailyActivity.class);
+        verify(core).open(activated.capture());
+        assertEquals(new BigDecimal("100"), activated.getValue().originalPrice());
+        assertEquals(new BigDecimal("79"), activated.getValue().spec().tiers().get(0).memberPrice());
+    }
+
+    @Test
+    void conflictingScheduleKeepsEntirePreviousConfiguration() {
+        var activity = row(SCHEDULED, now.plusSeconds(120));
+        when(repo.withShopLock(eq("mall"), eq("merchant"), any())).thenAnswer(call -> call.<Supplier<?>>getArgument(2).get());
+        when(repo.find("mall", "merchant", activity.id())).thenReturn(Optional.of(activity));
+        when(repo.overlaps(any())).thenReturn(true);
+        when(sku.verify(eq("mall"), eq("external"), anyList())).thenReturn(verified(now.minusSeconds(30)));
+        var manager = new ShopWorkspaceSession(new ShopSsoGrant("mall", "id", "login", "external",
+                new ShopAuthorization("ALLOWED", "MANAGE", "a", "ACTIVE", "b", "shop")), "merchant", "mall", "shop");
+        assertThrows(groupbuy.ops.domain.shopsso.ShopSsoException.class,
+                () -> service.edit(manager, activity.id(), activity.version(), activity.spec()));
+        verify(repo, never()).replace(any(), any());
+    }
+
+    private ShopDailyActivity row(ShopDailyActivity.Status status, Instant opening) {
+        var spec = new ShopDailyActivity.Spec("sku-1", "茶", "ORDINARY", opening, opening.plusSeconds(3600), 30, 2,
+                List.of(new ShopDailyActivity.Tier(3, new BigDecimal("79"), null)), null);
+        return new ShopDailyActivity("id", "mall", "merchant", "external", 1, status, spec, "茶",
+                new BigDecimal("100"), "publication", null, null, start);
+    }
+
+    private static ShopSkuPort.Verification verified(Instant changed) {
+        var item = new ShopSkuPort.Sku("sku-1", "茶", "双罐", null, new BigDecimal("120"), "SELLABLE");
+        return new ShopSkuPort.Verification("ACTIVE", List.of(item), null, null, null, changed);
+    }
+}

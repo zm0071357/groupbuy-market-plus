@@ -40,7 +40,7 @@ export interface ShopTeamDetail extends ShopTeam {
 }
 
 export class ShopWorkspaceError extends Error {
-  constructor(readonly status: number, readonly code: string) {
+  constructor(readonly status: number, readonly code: string, readonly info?: string) {
     super(code)
   }
 }
@@ -77,24 +77,27 @@ export function storeWorkspaceSession(session: ShopWorkspaceSession | null) {
   }
 }
 
-interface WorkspaceRequest {
+export interface WorkspaceRequest {
   signal: AbortSignal
   token?: string
   launchCode?: string
   interactive?: boolean
+  method?: 'POST' | 'PUT'
+  body?: unknown
 }
 
-async function request<T>(path: string, options: WorkspaceRequest): Promise<T> {
+export async function requestShopWorkspace<T>(path: string, options: WorkspaceRequest): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (options.token) headers.set('Authorization', 'Bearer ' + options.token)
   if (options.interactive) headers.set('X-Workspace-Activity', 'interactive')
-  if (options.launchCode !== undefined) headers.set('Content-Type', 'application/json')
+  const body = options.launchCode === undefined ? options.body : { launchCode: options.launchCode }
+  if (body !== undefined) headers.set('Content-Type', 'application/json')
 
   let response: Response
   try {
     response = await fetch(base + path, {
-      method: options.launchCode === undefined ? 'GET' : 'POST',
-      body: options.launchCode === undefined ? undefined : JSON.stringify({ launchCode: options.launchCode }),
+      method: options.method ?? (options.launchCode === undefined ? 'GET' : 'POST'),
+      body: body === undefined ? undefined : JSON.stringify(body),
       headers,
       signal: AbortSignal.any([options.signal, AbortSignal.timeout(15_000)]),
       cache: 'no-store',
@@ -110,7 +113,10 @@ async function request<T>(path: string, options: WorkspaceRequest): Promise<T> {
   if (typeof payload !== 'object' || payload === null || !('code' in payload) || typeof payload.code !== 'string') {
     throw new ShopWorkspaceError(response.status, 'INVALID_RESPONSE')
   }
-  if (!response.ok || payload.code !== '0000') throw new ShopWorkspaceError(response.status, payload.code)
+  if (!response.ok || payload.code !== '0000') {
+    const info = 'info' in payload && typeof payload.info === 'string' ? payload.info : undefined
+    throw new ShopWorkspaceError(response.status, payload.code, info)
+  }
   if (!('data' in payload) || payload.data === null || payload.data === undefined) {
     throw new ShopWorkspaceError(response.status, 'INVALID_RESPONSE')
   }
@@ -126,17 +132,17 @@ const activityPath = (id: string) => activities + '/' + encodeURIComponent(id)
 
 export const shopWorkspaceApi = {
   async exchange(launchCode: string, signal: AbortSignal) {
-    const session = await request<unknown>('/shop-sso/exchanges', { launchCode, signal })
+    const session = await requestShopWorkspace<unknown>('/shop-sso/exchanges', { launchCode, signal })
     if (!isWorkspaceSession(session)) throw new ShopWorkspaceError(200, 'INVALID_RESPONSE')
     return session
   },
   activities(page: number, options: WorkspaceRequest) {
-    return request<WorkspacePage<ShopActivity>>(activities + pageQuery(page), options)
+    return requestShopWorkspace<WorkspacePage<ShopActivity>>(activities + pageQuery(page), options)
   },
   activity(activityId: string, page: number, options: WorkspaceRequest) {
-    return request<ShopActivityDetail>(activityPath(activityId) + pageQuery(page), options)
+    return requestShopWorkspace<ShopActivityDetail>(activityPath(activityId) + pageQuery(page), options)
   },
   team(activityId: string, teamId: string, page: number, options: WorkspaceRequest) {
-    return request<ShopTeamDetail>(activityPath(activityId) + '/teams/' + encodeURIComponent(teamId) + pageQuery(page), options)
+    return requestShopWorkspace<ShopTeamDetail>(activityPath(activityId) + '/teams/' + encodeURIComponent(teamId) + pageQuery(page), options)
   },
 }
