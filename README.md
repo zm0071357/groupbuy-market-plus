@@ -54,6 +54,14 @@ npm --prefix groupbuy-ops-web run dev
 
 接入见[商城 SKU 服务协议](docs/mall-sku-service-contract.md)和[日常拼团规则](docs/shop-daily-groupbuy-design.md)。已有库执行核心[日常拼团生效迁移](groupbuy-core/db/migration/2026-12-21-2-shop-daily-publication.sql)、OPS [SKU 服务配置迁移](groupbuy-ops/db/migration/2026-12-21-3-mall-sku-service.sql)和[日常排期迁移](groupbuy-ops/db/migration/2026-12-21-4-shop-daily-activities.sql)。完成迁移和商城联调后开启 `GROUPBUY_SHOP_DAILY_SCHEDULER_ENABLED=true`，OPS 即开始扫描已到开场时间和待确认结束的活动。配置 `GROUPBUY_SHOP_SKU_ALLOWED_URLS` 和 `GROUPBUY_SHOP_SKU_ENCRYPTION_KEY` 后，由有权限的商城开发者在「我的商城」登记地址与服务凭证。
 
+## 新版工作区报名商城大促
+
+1. 店员从商城后台进入本店「拼团管理」，在「商城大促 → 可报名大促」逐 SKU 选品和提交方案，在「我的报名」查看进度。查看档和暂停资格的店铺可只读查询。
+2. 商城在原大促审核页处理首次报名和复审。复审期间保留原批准方案，通过后才替换。已发布日常拼团和已批准大促共用同店、同 SKU 的排期约束。
+3. 开场前通过商城商品服务复核归属、可售状态和店铺资格，按批准价生效。临时复核失败时在活动结束前重试。下架停止新增开团、参团，已有订单继续按既有规则处理。
+
+规则、接口与验收见[新版大促报名](docs/shop-campaign-enrollment.md)。已有库先执行[新版大促报名迁移](groupbuy-ops/db/migration/2026-12-21-7-shop-campaign-enrollment.sql)，再部署核心、OPS 和前端。商城商品服务联调完成后开启 `GROUPBUY_SHOP_CAMPAIGN_SCHEDULER_ENABLED=true`，启用开场复核与下架重试。
+
 ## 运营工作台
 
 | 工作台 | 入口 | 主要用途 |

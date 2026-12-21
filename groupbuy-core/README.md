@@ -306,6 +306,18 @@ WHERE table_schema = DATABASE()
 
 订单和组队都可按店铺、活动及状态筛选，时间传 ISO-8601，`from` 包含、`to` 排除。无结果返回空列表。商家和商城查询均使用相同的分页响应。
 
+### 单店大促批准价生效
+
+运营服务持核心管理凭证访问 `/internal/ops/v1/shop-campaign/{publicationId}`。发布 `PUT` 采用与日常拼团相同的报价结构，包含商城、店铺、SKU、审核时原价快照、最终档位价格及统一售卖窗口。大促单团有效期为 1 至 43200 分钟。审核后商城原价变化时，核心使用已保存的原价快照和最终团员价、团长价。每条报名保存独立发布编号。
+
+| 请求 | 作用 |
+| --- | --- |
+| `GET /internal/ops/v1/shop-campaign/{publicationId}` | 请求携带 `mallId`、`merchantId`，查询已生效的核心活动编号。未知结果返回 HTTP 404 和 `E0039`。 |
+| `POST /internal/ops/v1/shop-campaign/{publicationId}/end` | 请求体包含 `mallId`、`merchantId`，停止新增开团和参团。未生效的发布编号返回 HTTP 404，并保留关闭记录以阻止晚到的生效请求。 |
+| `GET /internal/ops/v1/shop-campaign/conflict` | 使用与日常拼团相同的参数，检查同一店铺同一 SKU 的可售时段。 |
+
+自然结束使用组队原截止时间和支付补报处理。提前结束沿用核心已有组队截止和补报规则。批准价大促复用商铺发布表，以内部 `campaign:` 前缀隔离日常活动的发布编号，并沿用原发布表迁移。
+
 ### 商城大促商品发布
 
 以下接口供运营服务持核心运营凭证调用。`submissionId` 是商城大促的商品报名编号。预览和发布共用 `mallId`、`merchantId`、`goodsId`、`name`、`startTime`、`endTime`、`validMinutes`。时间带时区，单团有效期以分钟计。
