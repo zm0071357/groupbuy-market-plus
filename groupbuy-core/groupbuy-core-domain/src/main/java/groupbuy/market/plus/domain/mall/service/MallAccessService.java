@@ -23,10 +23,11 @@ import java.util.regex.Pattern;
 public class MallAccessService {
 
     private static final Pattern MALL_ID = Pattern.compile("[a-z0-9][a-z0-9_-]{0,31}");
-    private static final String TOKEN_PREFIX = "gbm_";
     private static final Pattern ONBOARDING_ID =
             Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
-    private static final Pattern TOKEN = Pattern.compile(TOKEN_PREFIX + "[A-Za-z0-9_-]{43}");
+    // 兼容仍在使用的历史凭证，轮换后由新摘要替换。
+    private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{32}|gbm_[A-Za-z0-9_-]{43}");
+    private static final int MAX_ONBOARDING_ALLOCATION_ATTEMPTS = 8;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     @Resource
@@ -41,36 +42,47 @@ public class MallAccessService {
         return new IssuedMallCredentialVO(mallId, token);
     }
 
-    /** 按入驻申请登记并启用商城，结果重放时只确认商城归属和启用状态。 */
+    /** 按入驻申请登记并启用商城，未传编号时随机分配十位数字，重放时仅返回已登记的编号。 */
     public IssuedMallCredentialVO registerOnboarding(String onboardingId, String mallId, String name,
                                                     String callbackUrl) {
         if (onboardingId == null || !ONBOARDING_ID.matcher(onboardingId).matches()
+                || (mallId != null && !validMallId(mallId)) || !validMallName(name)
                 || (callbackUrl != null && !WebhookAddress.isValid(callbackUrl))) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
-        validateProfile(mallId, name);
-        MallConnectionEntity mall = new MallConnectionEntity(mallId, name.strip(), true, callbackUrl);
         MallConnectionEntity existing = repository.findByOnboardingId(onboardingId);
         if (existing != null) {
             return replayOnboarding(existing, mallId);
         }
 
-        String token = newCredential();
-        if (repository.registerOnboarding(mall, hash(token), onboardingId)) {
-            return new IssuedMallCredentialVO(mallId, token);
-        }
+        String normalizedName = name.strip();
+        int attempts = mallId == null ? MAX_ONBOARDING_ALLOCATION_ATTEMPTS : 1;
+        for (int attempt = 0; attempt < attempts; attempt++) {
+            String candidate = mallId == null
+                    ? Long.toString(RANDOM.nextLong(1_000_000_000L, 10_000_000_000L)) : mallId;
+            MallConnectionEntity mall = new MallConnectionEntity(candidate, normalizedName, true, callbackUrl);
+            String token = newCredential();
+            if (repository.registerOnboarding(mall, hash(token), onboardingId)) {
+                return new IssuedMallCredentialVO(candidate, token);
+            }
 
-        // 登记冲突可能来自同一申请的并发写入，也可能是其他来源已登记同一商城。
-        MallConnectionEntity recorded = repository.findByOnboardingId(onboardingId);
-        if (recorded == null) throw failure(ResponseCodeEnum.E0054);
-        return replayOnboarding(recorded, mallId);
+            // 先核对是否为同一申请的并发登记，其他冲突由自动分配流程重新选号。
+            MallConnectionEntity recorded = repository.findByOnboardingId(onboardingId);
+            if (recorded != null) {
+                return replayOnboarding(recorded, mallId);
+            }
+        }
+        if (mallId != null) {
+            throw failure(ResponseCodeEnum.E0054);
+        }
+        throw new AppException(ResponseCodeEnum.UN_ERROR.getCode(), "暂时无法分配商城编号，请使用原申请重试");
     }
 
     private IssuedMallCredentialVO replayOnboarding(MallConnectionEntity registered, String mallId) {
-        if (registered == null || !mallId.equals(registered.mallId()) || !registered.enabled()) {
+        if ((mallId != null && !mallId.equals(registered.mallId())) || !registered.enabled()) {
             throw failure(ResponseCodeEnum.INDEX_EXCEPTION);
         }
-        return new IssuedMallCredentialVO(mallId, null);
+        return new IssuedMallCredentialVO(registered.mallId(), null);
     }
 
     /** 按商城标识分页列出接入配置。 */
@@ -154,10 +166,14 @@ public class MallAccessService {
     }
 
     private void validateProfile(String mallId, String name) {
-        if (!validMallId(mallId) || name == null || name.isBlank() || name.length() > 100
-                || name.codePoints().anyMatch(Character::isISOControl)) {
+        if (!validMallId(mallId) || !validMallName(name)) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
+    }
+
+    private boolean validMallName(String name) {
+        return name != null && !name.isBlank() && name.length() <= 100
+                && name.codePoints().noneMatch(Character::isISOControl);
     }
 
     private boolean validMallId(String mallId) {
@@ -165,9 +181,9 @@ public class MallAccessService {
     }
 
     private String newCredential() {
-        byte[] bytes = new byte[32];
+        byte[] bytes = new byte[24];
         RANDOM.nextBytes(bytes);
-        return TOKEN_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private String hash(String token) {

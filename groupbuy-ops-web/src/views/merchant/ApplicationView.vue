@@ -133,7 +133,7 @@ onUnmounted(() => request?.abort())
         <p v-if="application.status === 'PENDING_REVIEW'" class="muted">审核期间，已提交的资料暂时锁定。</p>
         <p v-if="application.status === 'PENDING_ACTIVATION'" class="muted">审核已通过。平台正在确认商城登记结果。</p>
         <dl class="workflow-detail onboarding-detail-grid">
-          <div><dt>商城编号</dt><dd class="technical-id">{{ application.mallId ?? '待审核通过后分配' }}</dd></div>
+          <div><dt>商城编号</dt><dd class="technical-id">{{ application.mallId ?? (application.status === 'PENDING_ACTIVATION' ? '待登记确认' : '待审核通过后分配') }}</dd></div>
           <div><dt>更新时间（北京时间）</dt><dd><time :datetime="application.updatedAt">{{ formatApplicationTime(application.updatedAt) }}</time></dd></div>
           <div><dt>联系人</dt><dd>{{ application.contactName }}</dd></div>
           <div><dt>联系方式</dt><dd>{{ application.contactInfo }}</dd></div>

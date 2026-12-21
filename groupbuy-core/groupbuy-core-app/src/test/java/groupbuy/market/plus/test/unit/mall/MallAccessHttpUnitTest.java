@@ -27,9 +27,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -81,6 +84,46 @@ public class MallAccessHttpUnitTest {
     }
 
     @Test
+    public void rotatingLegacyCredentialAcceptsOnlyTheNewCredential() throws Exception {
+        try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());
+            context.register(TestConfig.class);
+            context.refresh();
+
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            MallAccessRepository repository = context.getBean(MallAccessRepository.class);
+            AtomicReference<String> storedDigest = new AtomicReference<>(HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(MALL_TOKEN.getBytes(StandardCharsets.US_ASCII))));
+            when(repository.findActiveMallIdByCredentialHash(anyString()))
+                    .thenAnswer(call -> storedDigest.get().equals(call.getArgument(0)) ? "mall-a" : null);
+            when(repository.rotateCredential(eq("mall-a"), anyString()))
+                    .thenAnswer(call -> {
+                        storedDigest.set(call.getArgument(1));
+                        return true;
+                    });
+
+            mvc.perform(get("/open/v1/group-buy/scope-proof")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + MALL_TOKEN))
+                    .andExpect(status().isOk()).andExpect(content().string("mall-a"));
+
+            String response = mvc.perform(post("/admin/group-buy/malls/mall-a/rotate-credential")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                    .andReturn().getResponse().getContentAsString();
+            String replacement = context.getBean(ObjectMapper.class).readTree(response).path("data").path("token").asText();
+            assertTrue(replacement.matches("[A-Za-z0-9_-]{32}"));
+
+            mvc.perform(get("/open/v1/group-buy/scope-proof")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + replacement))
+                    .andExpect(status().isOk()).andExpect(content().string("mall-a"));
+            mvc.perform(get("/open/v1/group-buy/scope-proof")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + MALL_TOKEN))
+                    .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E0043"));
+        }
+    }
+
+    @Test
     public void onboardingReplayReturnsAnExplicitNullTokenAndRequiresAdminCredential() throws Exception {
         try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
             context.setServletContext(new MockServletContext());
@@ -97,7 +140,7 @@ public class MallAccessHttpUnitTest {
                     .thenReturn(new MallConnectionEntity("mall-a", "试点商城", true, callback));
             String path = "/admin/group-buy/malls/onboarding/" + applicationId;
             String payload = """
-                    {"mallId":"mall-a","name":"试点商城","callbackUrl":"https://mall.example.com/notify"}
+                    {"name":"试点商城","callbackUrl":"https://mall.example.com/notify"}
                     """;
 
             mvc.perform(put(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + MALL_TOKEN)

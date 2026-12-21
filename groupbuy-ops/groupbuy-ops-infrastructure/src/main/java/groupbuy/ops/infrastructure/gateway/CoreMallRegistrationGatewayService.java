@@ -3,6 +3,7 @@ package groupbuy.ops.infrastructure.gateway;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort;
+import groupbuy.ops.domain.mall.onboarding.adapter.port.ICoreMallRegistrationPort.MallRegistrationCredentialVO;
 import groupbuy.ops.infrastructure.gateway.dto.CoreMallRegistrationRequestDTO;
 import groupbuy.ops.infrastructure.gateway.dto.CoreMallProfileResponseDTO;
 import groupbuy.ops.types.OpsErrorCodeEnum;
@@ -26,6 +27,7 @@ import java.util.regex.Pattern;
 public class CoreMallRegistrationGatewayService implements ICoreMallManagementPort {
     private static final String MALLS_PATH = "admin/group-buy/malls";
     private static final Pattern MALL_ID = Pattern.compile("[a-z0-9][a-z0-9_-]{0,31}");
+    private static final Pattern ALLOCATED_MALL_ID = Pattern.compile("[1-9][0-9]{9}");
     private static final Pattern REGISTRATION_ID = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     private static final int MAX_RESPONSE_BYTES = 16 * 1024;
     private static final int CONNECT_TIMEOUT_MILLIS = 2_000;
@@ -46,7 +48,7 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
     }
 
     /** 发送登记请求。传输失败或响应不完整时保留待确认语义。 */
-    public String register(String registrationId, CoreMallRegistrationRequestDTO payload) {
+    public MallRegistrationCredentialVO register(String registrationId, CoreMallRegistrationRequestDTO payload) {
         if (baseUrl == null || token.length() < 32 || token.chars().anyMatch(ch -> ch < 33 || ch > 126)) {
             throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
         }
@@ -81,7 +83,7 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
                 if (response.length > MAX_RESPONSE_BYTES) {
                     throw new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN);
                 }
-                return credential(mapper.readTree(response), payload.mallId());
+                return onboardingCredential(mapper.readTree(response), payload.mallId());
             }
         } catch (IOException failure) {
             throw new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN);
@@ -210,7 +212,7 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
         return envelope.path("data");
     }
 
-    private String credential(JsonNode result, String expectedMallId) {
+    private MallRegistrationCredentialVO onboardingCredential(JsonNode result, String expectedMallId) {
         if (result == null) {
             throw new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN);
         }
@@ -220,10 +222,14 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
         }
         JsonNode data = result.path("data");
         JsonNode issued = data.path("token");
-        if (!"0000".equals(code) || !expectedMallId.equals(data.path("mallId").asText())
+        String mallId = data.path("mallId").textValue();
+        boolean validMallId = expectedMallId == null
+                ? mallId != null && ALLOCATED_MALL_ID.matcher(mallId).matches()
+                : expectedMallId.equals(mallId);
+        if (!"0000".equals(code) || !validMallId
                 || (!issued.isNull() && (!issued.isTextual() || issued.asText().isBlank()))) {
             throw new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN);
         }
-        return issued.isNull() ? null : issued.asText();
+        return new MallRegistrationCredentialVO(mallId, issued.textValue());
     }
 }

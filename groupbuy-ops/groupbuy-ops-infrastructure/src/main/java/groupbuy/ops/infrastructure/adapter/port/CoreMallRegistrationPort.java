@@ -13,7 +13,6 @@ public class CoreMallRegistrationPort implements ICoreMallRegistrationPort {
 
     @Override
     public MallRegistrationCredentialVO register(String registrationId, String mallId, String name, String callbackUrl) {
-        String token = gateway.register(registrationId, new CoreMallRegistrationRequestDTO(mallId, name, callbackUrl));
-        return new MallRegistrationCredentialVO(mallId, token);
+        return gateway.register(registrationId, new CoreMallRegistrationRequestDTO(mallId, name, callbackUrl));
     }
 }

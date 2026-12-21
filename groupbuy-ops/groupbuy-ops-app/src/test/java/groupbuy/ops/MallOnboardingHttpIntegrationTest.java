@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -69,6 +70,7 @@ class MallOnboardingHttpIntegrationTest {
 
     private static final String CORE_TOKEN = "core-admin-onboarding-test-only-token";
     private static final ObjectMapper CORE_MAPPER = new ObjectMapper();
+    private static final AtomicLong CORE_MALL_IDS = new AtomicLong(7_000_000_000L);
     private static final Map<String, JsonNode> REGISTRATIONS = new ConcurrentHashMap<>();
     private static final List<String> MANAGED_CORE_REQUESTS = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final List<String> DCC_CORE_WRITES = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -149,7 +151,7 @@ class MallOnboardingHttpIntegrationTest {
         operation(admin, id, "approve", "{\"version\":" + version + "}").andExpect(status().isConflict());
         var approved = data(operation(admin, id, "approve",
                 "{\"version\":" + (rejected.path("version").asLong() + 1) + "}").andExpect(status().isOk()));
-        assertThat(approved.path("mallId").asText()).matches("[a-z0-9][a-z0-9_-]{0,31}");
+        assertThat(approved.path("mallId").asText()).matches("[1-9][0-9]{9}");
         assertThat(approved.path("status").asText()).isEqualTo("ACTIVE");
         assertThat(approved.path("token").isMissingNode()).isTrue();
         assertThat(detail(admin, id).path("status").asText()).isEqualTo("ACTIVE");
@@ -208,15 +210,18 @@ class MallOnboardingHttpIntegrationTest {
                 .andExpect(jsonPath("$.code").value("E1007"));
         JsonNode pending = detail(admin, id);
         assertThat(pending.path("status").asText()).isEqualTo("PENDING_ACTIVATION");
+        assertThat(pending.path("mallId").isNull()).isTrue();
+        String registrationId = jdbc.queryForObject("SELECT registration_id FROM ops_mall_application WHERE id = ?", String.class, id);
+        String registeredMallId = REGISTRATIONS.get(registrationId).path("mallId").asText();
         operation(admin, id, "approve", version(original)).andExpect(status().isConflict());
         operation(admin, id, "approve", version(pending)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.mallId").value(pending.path("mallId").asText()))
+                .andExpect(jsonPath("$.data.mallId").value(registeredMallId))
                 .andExpect(jsonPath("$.data.token").doesNotExist());
         mvc.perform(merchant(get(MERCHANT + "/{id}", id), applicant)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("OPENED"))
                 .andExpect(jsonPath("$.data.openingPending").value(false));
         assertThat(REGISTRATIONS.values().stream()
-                .filter(payload -> payload.path("mallId").asText().equals(pending.path("mallId").asText())))
+                .filter(payload -> payload.path("mallId").asText().equals(registeredMallId)))
                 .hasSize(1);
     }
 
@@ -261,12 +266,13 @@ class MallOnboardingHttpIntegrationTest {
     @Test
     void occupiedMallNumberKeepsTheOriginalApplicationAvailableForReconciliation() throws Exception {
         long id = data(submit("applicant-conflict", "conflict", APPLICATION.replace("/onboarding", "/conflict"))).path("id").asLong();
+        jdbc.update("UPDATE ops_mall_application SET mall_id = 'legacy-conflict' WHERE id = ?", id);
         String admin = admin();
         operation(admin, id, "approve", version(detail(admin, id))).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("E1008"));
         JsonNode pending = detail(admin, id);
         assertThat(pending.path("status").asText()).isEqualTo("PENDING_ACTIVATION");
-        assertThat(pending.path("mallId").asText()).isNotBlank();
+        assertThat(pending.path("mallId").asText()).isEqualTo("legacy-conflict");
     }
 
     @Test
@@ -489,13 +495,23 @@ class MallOnboardingHttpIntegrationTest {
                 exchange.sendResponseHeaders(403, -1);
                 return;
             }
-            JsonNode payload = CORE_MAPPER.readTree(exchange.getRequestBody());
+            ObjectNode payload = (ObjectNode) CORE_MAPPER.readTree(exchange.getRequestBody());
             String callback = payload.path("callbackUrl").asText();
             if (callback.endsWith("/conflict")) {
                 respond(exchange, "{\"code\":\"E0054\",\"data\":null}");
                 return;
             }
-            JsonNode prior = REGISTRATIONS.putIfAbsent(registrationId, payload);
+            JsonNode prior = REGISTRATIONS.get(registrationId);
+            if (payload.path("mallId").isNull()) {
+                if (prior == null) {
+                    payload.put("mallId", Long.toString(CORE_MALL_IDS.getAndIncrement()));
+                } else {
+                    payload.set("mallId", prior.path("mallId"));
+                }
+            }
+            if (prior == null) {
+                prior = REGISTRATIONS.putIfAbsent(registrationId, payload);
+            }
             if (prior == null && callback.endsWith("/timeout")) {
                 exchange.sendResponseHeaders(502, -1);
             } else if (prior != null && !prior.equals(payload)) {

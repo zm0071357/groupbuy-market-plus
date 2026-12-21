@@ -378,14 +378,15 @@ class MerchantOnboardingHttpIntegrationTest {
         assertThat(resubmitted.path("id").asLong()).isEqualTo(id);
         assertThat(resubmitted.path("status").asText()).isEqualTo("PENDING_REVIEW");
 
-        when(core.register(anyString(), anyString(), eq("团一团测试商城"), isNull()))
-                .thenAnswer(call -> new MallRegistrationCredentialVO(call.getArgument(1), "test-only-core-token"));
+        when(core.register(anyString(), isNull(), eq("团一团测试商城"), isNull()))
+                .thenReturn(new MallRegistrationCredentialVO("7364195082", "test-only-core-token"));
         JsonNode approved = data(mvc.perform(post(OPS + "/{id}/approve", id).header(AUTHORIZATION, operator)
                 .contentType(APPLICATION_JSON).content("{\"version\":" + resubmitted.path("version").asLong() + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.token").doesNotExist())
                 .andExpect(jsonPath("$.data.status").value("ACTIVE")));
         String mallId = approved.path("mallId").asText();
+        assertThat(mallId).isEqualTo("7364195082");
         assertThat(jdbc.queryForObject("SELECT owner_account_id FROM ops_developer_mall WHERE mall_id = ?", Long.class,
                 mallId)).isEqualTo(41L);
         mvc.perform(merchant(get("/merchant/api/v1/developer-malls/{mallId}", mallId), DEVELOPER))

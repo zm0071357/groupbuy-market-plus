@@ -73,14 +73,10 @@ public class MallApplicationEntity {
         advance();
     }
 
-    /** 审核通过进入待登记，历史申请保留已有编号。 */
+    /** 审核通过进入待登记，新商城编号由核心登记时分配。 */
     public void approve(long expectedVersion) {
         requireVersion(expectedVersion);
         requireStatus(PENDING_REVIEW);
-        if (mallId == null) {
-            // 保留登记 UUID 的全部十六进制字符，满足核心商城编号的 32 字符格式约束。
-            mallId = registrationId.replace("-", "");
-        }
         status = PENDING_OPEN;
         advance();
     }
@@ -100,9 +96,13 @@ public class MallApplicationEntity {
         requireStatus(PENDING_OPEN);
     }
 
-    /** 核心确认已登记并启用后，更新申请状态。 */
-    public void confirmActivation(long expectedVersion) {
+    /** 核心确认已登记并启用后，保存商城编号并更新申请状态。 */
+    public void confirmActivation(long expectedVersion, String registeredMallId) {
         requireActivation(expectedVersion);
+        if (registeredMallId == null || (mallId != null && !mallId.equals(registeredMallId))) {
+            throw new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN);
+        }
+        mallId = registeredMallId;
         status = OPENED;
         advance();
     }

@@ -216,7 +216,7 @@ onUnmounted(() => detailRequest?.abort())
         <dl class="workflow-detail">
           <div><dt>申请编号</dt><dd class="technical-id">{{ detail.id }}</dd></div>
           <div><dt>商城名称</dt><dd>{{ detail.name }}</dd></div>
-          <div><dt>商城编号</dt><dd class="technical-id">{{ detail.mallId ?? '待审核通过后分配' }}</dd></div>
+          <div><dt>商城编号</dt><dd class="technical-id">{{ detail.mallId ?? (detail.status === 'PENDING_ACTIVATION' ? '待登记确认' : '待审核通过后分配') }}</dd></div>
           <div><dt>申请状态</dt><dd><span class="workflow-status" :data-state="detail.status">{{ applicationLabels[detail.status] }}</span></dd></div>
           <div><dt>联系人</dt><dd>{{ detail.contactName }}</dd></div>
           <div><dt>联系方式</dt><dd>{{ detail.contactInfo }}</dd></div>

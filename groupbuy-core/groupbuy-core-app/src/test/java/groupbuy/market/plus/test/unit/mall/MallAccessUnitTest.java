@@ -6,6 +6,7 @@ import groupbuy.market.plus.domain.mall.service.MallAccessService;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.Assert.*;
@@ -31,6 +32,7 @@ public class MallAccessUnitTest {
             return null;
         }).when(repository).register(any(MallConnectionEntity.class), anyString());
         String token = service.register("mall-a", "试点商城").token();
+        assertTrue(token.matches("[A-Za-z0-9_-]{32}"));
         assertEquals("mall-a", service.authenticate(token));
         assertEquals("mall-a", service.authenticateExistingTrade(token));
 
@@ -44,6 +46,7 @@ public class MallAccessUnitTest {
             return true;
         });
         String replacement = service.rotateCredential("mall-a").token();
+        assertTrue(replacement.matches("[A-Za-z0-9_-]{32}"));
         assertNotEquals(token, replacement);
         assertEquals("mall-a", service.authenticate(replacement));
         assertEquals("mall-a", service.authenticateExistingTrade(replacement));
@@ -58,7 +61,8 @@ public class MallAccessUnitTest {
         String callback = "https://mall.example.com/group-buy";
         when(repository.registerOnboarding(any(MallConnectionEntity.class), anyString(), eq(applicationId)))
                 .thenReturn(true);
-        assertNotNull(service.registerOnboarding(applicationId, "mall-a", "试点商城", callback).token());
+        String token = service.registerOnboarding(applicationId, "mall-a", "试点商城", callback).token();
+        assertTrue(token.matches("[A-Za-z0-9_-]{32}"));
 
         when(repository.findByOnboardingId(applicationId))
                 .thenReturn(new MallConnectionEntity("mall-a", "试点商城", true, callback));
@@ -77,6 +81,42 @@ public class MallAccessUnitTest {
         assertNotNull(service.registerOnboarding(registrationId, "mall-a", "试点商城", null).token());
         verify(repository).registerOnboarding(
                 argThat(mall -> mall.enabled() && mall.callbackUrl() == null), anyString(), eq(registrationId));
+    }
+
+    @Test
+    public void onboardingAllocatesATenDigitIdAndRetriesIfThatIdIsOccupied() {
+        String applicationId = "d1ce5d52-8225-4030-b2fd-a8201bc365a5";
+        when(repository.registerOnboarding(any(MallConnectionEntity.class), anyString(), eq(applicationId)))
+                .thenReturn(false, true);
+
+        var issued = service.registerOnboarding(applicationId, null, "试点商城", null);
+
+        ArgumentCaptor<MallConnectionEntity> mall = ArgumentCaptor.forClass(MallConnectionEntity.class);
+        verify(repository, times(2)).registerOnboarding(mall.capture(), anyString(), eq(applicationId));
+        assertTrue(mall.getAllValues().stream().allMatch(value -> value.mallId().matches("[1-9][0-9]{9}")));
+        assertEquals(mall.getValue().mallId(), issued.mallId());
+        assertTrue(issued.token().matches("[A-Za-z0-9_-]{32}"));
+    }
+
+    @Test
+    public void concurrentOnboardingReplayReturnsTheAlreadyAllocatedIdWithoutIssuingACredential() {
+        String applicationId = "d1ce5d52-8225-4030-b2fd-a8201bc365a5";
+        when(repository.findByOnboardingId(applicationId)).thenReturn(null,
+                new MallConnectionEntity("1234567890", "试点商城", true, null));
+
+        var replay = service.registerOnboarding(applicationId, null, "试点商城", null);
+
+        assertEquals("1234567890", replay.mallId());
+        assertNull(replay.token());
+        verify(repository, times(1)).registerOnboarding(any(MallConnectionEntity.class), anyString(), eq(applicationId));
+    }
+
+    @Test
+    public void onboardingReturnsARetryableFailureWhenRandomIdAllocationExhaustsItsAttempts() {
+        String applicationId = "d1ce5d52-8225-4030-b2fd-a8201bc365a5";
+        assertEquals(ResponseCodeEnum.UN_ERROR.getCode(), assertThrows(AppException.class,
+                () -> service.registerOnboarding(applicationId, null, "试点商城", null)).getCode());
+        verify(repository, times(8)).registerOnboarding(any(MallConnectionEntity.class), anyString(), eq(applicationId));
     }
 
     @Test

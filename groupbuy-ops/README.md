@@ -52,11 +52,11 @@
 
 ## 商城入驻
 
-开发者使用邮箱注册并提交商城名称、经营主体、网站及联系人。审核通过时，平台按原登记标识在拼团核心登记并启用商城，分配 `mallId`，申请人成为首任负责人。整团结果回调地址在商城开团锁单时传入。
+开发者使用邮箱注册并提交商城名称、经营主体、网站及联系人。审核通过时，平台按原登记标识在拼团核心登记并启用商城。核心为新入驻商城随机分配 10 位数字字符串 `mallId`，首位为 1–9。申请人成为首任负责人。整团结果回调地址在商城开团锁单时传入。
 
 开发者使用 `/merchant/api/v1/onboarding/applications` 提交和查询本人的申请。首次提交发送 `X-Submission-Id`，同一次提交的重试沿用原标识。驳回后使用 `POST /{id}/resubmit` 按当前版本补交。在审核及登记期间保留提交资料。列表按 `afterId` 和 `limit` 升序分页，单页最多 100 条。
 
-运营使用 `/ops/api/v1/onboarding/applications`。查看需要 `onboarding:application:list`，审核需要 `onboarding:application:review`。审核通过和驳回分别调用 `POST /{id}/approve` 和 `POST /{id}/reject`，传入当前 `version`，驳回附带 `reason`。状态为 `PENDING_REVIEW`、`REJECTED`、`PENDING_ACTIVATION` 和 `ACTIVE`。登记结果待确认时刷新进度，通过原申请重试登记，避免重复分配编号。核心登记标识冲突时，先用 `registration_id` 和 `mall_id` 在核心对账。
+运营使用 `/ops/api/v1/onboarding/applications`。查看需要 `onboarding:application:list`，审核需要 `onboarding:application:review`。审核通过和驳回分别调用 `POST /{id}/approve` 和 `POST /{id}/reject`，传入当前 `version`，驳回附带 `reason`。状态为 `PENDING_REVIEW`、`REJECTED`、`PENDING_ACTIVATION` 和 `ACTIVE`。登记结果待确认时刷新进度，通过原申请重试登记。核心已保存的编号会原样返回，OPS 在确认登记成功后保存并展示。核心登记标识冲突时，先用 `registration_id` 和 `mall_id` 在核心对账。
 
 旧版商家服务在回滚窗口内可以继续调用受控网络的 `/internal/merchant/v1/onboarding/applications`，沿用服务凭证、`X-Merchant-Actor-Id` 和 `Idempotency-Key`。按部署约定配置 `GROUPBUY_CORE_BASE_URL` 和 `GROUPBUY_CORE_ADMIN_TOKEN`，后者与核心的 `GROUPBUY_ADMIN_TOKEN` 一致。
 
@@ -64,9 +64,11 @@
 
 开发者可归属多个商城，每个商城的负责人和成员权限独立。负责人可向已注册或未注册的邮箱发出邀请，受邀者用该邮箱登录并验证后接受，邀请有效期为 72 小时。正常交接由负责人发起、接任人确认，原负责人保留普通成员关系并清空原授权。申诉交接由平台核验，接任人确认后移除原负责人在该商城的成员关系。
 
-获授权的开发者调用 `POST /merchant/api/v1/developer-malls/{mallId}/credential` 签发密钥。响应只在本次展示凭证。每次签发会轮换该商城的密钥，旧密钥立即失效。首任负责人可领取新商城的密钥。存量商城继续使用有效凭证，主动轮换后更新商城接入配置。
+获授权的开发者调用 `POST /merchant/api/v1/developer-malls/{mallId}/credential` 签发密钥。响应只在本次展示凭证。新密钥为 32 个字符，字符范围为 `A–Z`、`a–z`、`0–9`、`_`、`-`。每次签发会轮换该商城的密钥，旧密钥立即失效。首任负责人可领取新商城的密钥。存量商城继续使用有效凭证，主动轮换后更新商城接入配置。
 
 同一商城签发期间，如遇成员撤权或负责人交接，请等待本次签发处理结束后再操作。OPS 先在短事务中确认授权并保留签发顺序，再调用核心。若返回 `E2007`，本次签发结果仍待确认，商城应核对实际接入状态后再由获授权人员决定是否重新签发。客户端无需自动重试。
+
+格式升级期间暂停商城登记和凭证签发。全部核心实例升级后，再部署 OPS 并恢复操作。若需回退 OPS，先用新版处理仍在等待确认且尚未保存商城编号的申请。已经签发新格式密钥后，核心回退版本需继续支持该格式以维持商城接入。
 
 ## 已接入商城管理
 

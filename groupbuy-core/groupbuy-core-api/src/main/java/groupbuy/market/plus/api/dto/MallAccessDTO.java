@@ -10,7 +10,7 @@ public final class MallAccessDTO {
     public record Register(String mallId, String name) {
     }
 
-    /** 入驻开通时保存用于入驻联调的地址。 */
+    /** 入驻开通时保存联调地址，未传 mallId 时由平台随机分配十位数字编号。 */
     public record RegisterOnboarding(String mallId, String name, String callbackUrl) {
     }
 
@@ -34,7 +34,7 @@ public final class MallAccessDTO {
     public record Mall(String mallId, String name, boolean enabled, String callbackUrl) {
     }
 
-    /** 登记或轮换成功时返回的凭证。明文只能从当前响应取得。 */
+    /** 登记或轮换成功时返回 32 字符的凭证明文。重放入驻结果时 token 为空。 */
     public record Credential(String mallId, String token) {
 
         @Override

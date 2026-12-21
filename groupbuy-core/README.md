@@ -225,6 +225,7 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 |---|---|---|
 | GET | `/admin/group-buy/malls` | 按 `afterMallId`、`limit` 查询商城 |
 | POST | `/admin/group-buy/malls` | 登记商城并签发凭证，传 `mallId`、`name` |
+| PUT | `/admin/group-buy/malls/onboarding/{onboardingId}` | 开通入驻申请，新申请省略 `mallId` 或传 `null`，已有编号的申请沿用原值 |
 | PUT | `/admin/group-buy/malls/{mallId}` | 修改 `name`、`enabled` |
 | PUT | `/admin/group-buy/malls/{mallId}/profile` | 仅修改 `name` |
 | PUT | `/admin/group-buy/malls/{mallId}/enabled` | 仅修改接入状态 `enabled` |
@@ -232,7 +233,7 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 | GET | `/admin/group-buy/malls/{mallId}/notify-tasks` | 分页查询通知及退款状态 |
 | POST | `/admin/group-buy/malls/{mallId}/notify-tasks/{eventId}/retry` | 将终态失败通知放回待投递队列 |
 
-签发响应的 `data.token` 仅在创建和轮换时返回，请存入商城服务端的凭证管理系统。商城通过 `Authorization: Bearer <token>` 调用开放接口。凭证无效时返回 HTTP 401、业务码 `E0043`。商城停用后，已锁单订单可继续重放、查询、结算和退单。新增锁单在事务提交前校验启用状态，停用时返回 `E0056`。仅供商铺入驻审核使用的登记地址沿用独立的入驻接口，商城交易通知使用团上绑定的地址。
+新入驻商城的 `mallId` 为随机 10 位数字字符串，首位为 1–9。同一 `onboardingId` 重试沿用已登记的编号，重试响应的 `token` 为空。首次登记或轮换签发的 `data.token` 为 32 个字符，采用无填充的 URL 安全 Base64 编码。已发放的 `gbm_` 格式凭证在轮换前仍可使用。请将签发的凭证存入商城服务端的凭证管理系统。商城通过 `Authorization: Bearer <token>` 调用开放接口。凭证无效时返回 HTTP 401、业务码 `E0043`。商城停用后，已锁单订单可继续重放、查询、结算和退单。新增锁单在事务提交前校验启用状态，停用时返回 `E0056`。仅供商铺入驻审核使用的登记地址沿用独立的入驻接口，商城交易通知使用团上绑定的地址。
 
 以下路径以 `/open/v1/group-buy/shop` 为前缀，使用查询参数 `merchantId` 传入商城店铺编号。例如，店铺 `青禾/一号店` 的商品列表通过 `GET /open/v1/group-buy/shop/products?merchantId=%E9%9D%92%E7%A6%BE%2F%E4%B8%80%E5%8F%B7%E5%BA%97` 查询。可直接放入 URI 路径段的店铺编号也可使用 `/open/v1/group-buy/merchants/{merchantId}` 作为前缀。
 

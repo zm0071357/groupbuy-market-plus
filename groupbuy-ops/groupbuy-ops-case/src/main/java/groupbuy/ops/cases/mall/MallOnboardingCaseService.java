@@ -103,7 +103,7 @@ public class MallOnboardingCaseService implements IMallOnboardingCaseService {
         return load(id, null);
     }
 
-    /** 先持久化审批及稳定登记标识，再调用核心。核心确认后与首任负责人成员关系一并提交。 */
+    /** 先保存审核结果，再按稳定登记标识调用核心。核心返回的商城编号与首任负责人成员关系一并保存。 */
     @Override
     public MallApplicationEntity approve(SessionIdentityVO actor, long id, long version) {
         MallOnboardingPermissionEnum.REVIEW.require(actor);
@@ -142,14 +142,14 @@ public class MallOnboardingCaseService implements IMallOnboardingCaseService {
         try {
             var registered = core.register(pending.getRegistrationId(), pending.getMallId(),
                     pending.getDetails().name(), pending.getDetails().callbackUrl());
-            if (registered == null || !pending.getMallId().equals(registered.mallId())) {
+            if (registered == null) {
                 throw new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN);
             }
             return withLockedApplication(id, null, current -> {
                 if (current.getStatus() == MallApplicationStatusEnum.OPENED) {
                     return current;
                 }
-                current.confirmActivation(pending.getVersion());
+                current.confirmActivation(pending.getVersion(), registered.mallId());
                 establishInitialOwner(current);
                 applications.update(current, pending.getVersion());
                 applications.appendAudit(id, actor.id(), ACTIVATE_ACTION, "SUCCESS");
