@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useSessionStore } from './stores/session'
 import ConsoleLayout from './components/ConsoleLayout.vue'
 import LoginView from './views/LoginView.vue'
+import PortalLayout from './views/portal/PortalLayout.vue'
 import AccountView from './views/AccountView.vue'
 import SessionErrorView from './views/SessionErrorView.vue'
 import UsersView from './views/UsersView.vue'
@@ -38,8 +39,24 @@ export function createOpsRouter(pinia: Pinia) {
   const session = useSessionStore(pinia)
   const router = createRouter({
     history: createWebHistory(),
+    scrollBehavior(to, from, savedPosition) {
+      if (savedPosition) return savedPosition
+      if (to.name === 'portal-docs' && to.hash) return { el: to.hash }
+      if (to.meta.portal && to.path !== from.path) return { top: 0 }
+    },
     routes: [
-      { path: '/login', name: 'login', component: LoginView, meta: { title: '登录' } },
+      {
+        path: '/',
+        component: PortalLayout,
+        meta: { portal: true },
+        children: [
+          { path: '', name: 'portal-home', component: () => import('./views/portal/PortalHome.vue') },
+          { path: 'product', name: 'portal-product', component: () => import('./views/portal/PortalProduct.vue'), meta: { title: '产品介绍' } },
+          { path: 'docs', name: 'portal-docs', component: () => import('./views/portal/PortalDocs.vue'), meta: { title: 'API 文档' } },
+          { path: 'login', name: 'login', component: LoginView, meta: { title: '登录' } },
+          { path: 'register', name: 'register', component: LoginView, meta: { title: '商城开发者注册' } },
+        ],
+      },
       {
         path: '/workspace/shop', name: 'shop-workspace',
         component: () => import('./views/workspace/ShopWorkspaceView.vue'),
@@ -50,14 +67,13 @@ export function createOpsRouter(pinia: Pinia) {
         component: () => import('./views/workspace/MallWorkspaceView.vue'),
         meta: { title: '商城运营工作台', mallWorkspace: true },
       },
-      { path: '/register', name: 'register', component: LoginView, meta: { title: '商城开发者注册' } },
       { path: '/session-unavailable', name: 'session-error', component: SessionErrorView, meta: { title: '连接失败' } },
       {
         path: '/',
         component: ConsoleLayout,
         meta: { authenticated: true },
         children: [
-          { path: '', name: 'home', component: AccountView },
+          { path: 'console', name: 'home', component: AccountView },
           { path: 'account', name: 'account', component: AccountView, meta: { title: '我的账号' } },
           {
             path: 'onboarding', name: 'merchant-applications', component: MerchantApplicationsView,
@@ -114,7 +130,7 @@ export function createOpsRouter(pinia: Pinia) {
           })),
         ],
       },
-      { path: '/:pathMatch(.*)*', redirect: { name: 'home' } },
+      { path: '/:pathMatch(.*)*', redirect: { name: 'portal-home' } },
     ],
   })
 
@@ -125,7 +141,8 @@ export function createOpsRouter(pinia: Pinia) {
   }
 
   router.beforeEach(async (to) => {
-    if (to.meta.shopWorkspace || to.meta.mallWorkspace) return true
+    if (to.meta.shopWorkspace || to.meta.mallWorkspace
+      || (to.meta.portal && to.name !== 'login' && to.name !== 'register')) return true
 
     const redirect = to.name === 'home' ? requestedDestination(to.query.redirect)
       : to.meta.authenticated ? to.fullPath : requestedDestination(to.query.redirect)
