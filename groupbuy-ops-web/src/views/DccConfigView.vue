@@ -11,6 +11,7 @@ const definitions = {
   downgradeSwitch: { label: '试算降级', description: '开启后拦截拼团试算。' },
   cutRange: { label: '流量比例', description: '按用户切分可进入拼团试算的流量，范围为 0 至 100%。' },
   scBlack: { label: '结算黑名单', description: '限制名单中来源或渠道的拼团结算。' },
+  paymentReportWindowSeconds: { label: '支付补报窗口', description: '售卖截止后允许商城补报支付结果的时长，各商城共用，取值为 1 至 3600 秒。' },
 } satisfies Record<DccKey, { label: string; description: string }>
 const keys = Object.keys(definitions) as DccKey[]
 
@@ -42,6 +43,7 @@ function displayValue(setting: DccConfig) {
     if (setting.value === '0') return '关闭'
   }
   if (setting.key === 'cutRange' && /^[0-9]{1,3}$/.test(setting.value)) return `${setting.value}%`
+  if (setting.key === 'paymentReportWindowSeconds' && /^[0-9]{1,4}$/.test(setting.value)) return `${setting.value} 秒`
   return setting.value || (setting.key === 'scBlack' ? '空名单' : '—')
 }
 
@@ -219,8 +221,9 @@ watch(canList, (allowed) => {
             <option value="0">关闭</option><option value="1">开启</option>
           </select>
           <input
-            v-else-if="active.key === 'cutRange'" id="dcc-value" v-model="input" type="text" inputmode="numeric"
-            class="field-input" maxlength="3" :disabled="busy || uncertain" :aria-invalid="Boolean(error)"
+            v-else-if="active.key === 'cutRange' || active.key === 'paymentReportWindowSeconds'"
+            id="dcc-value" v-model="input" type="text" inputmode="numeric" class="field-input"
+            :maxlength="active.key === 'cutRange' ? 3 : 4" :disabled="busy || uncertain" :aria-invalid="Boolean(error)"
             :aria-describedby="error ? 'dcc-value-error' : 'dcc-value-note'"
             @input="error = ''"
           />
@@ -272,6 +275,7 @@ watch(canList, (allowed) => {
 .dcc-label { font-weight: 600; }
 .dcc-key, .dcc-description, .dcc-field-note { color: var(--muted-foreground); font-size: .875rem; font-weight: 400; }
 .dcc-description { margin-top: .25rem; }
+.dcc-key { overflow-wrap: anywhere; }
 .dcc-value { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .dcc-operation { text-align: end !important; }
 .mobile-value-label { display: none; }

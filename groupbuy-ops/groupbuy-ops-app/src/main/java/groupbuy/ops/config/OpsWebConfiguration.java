@@ -1,5 +1,6 @@
 package groupbuy.ops.config;
 
+import groupbuy.ops.api.configuration.OpsDccParameterApi;
 import groupbuy.ops.api.identity.OperatorEmailApi;
 import groupbuy.ops.api.developer.OpsDeveloperMallRecoveryApi;
 import groupbuy.ops.api.mall.MerchantMallApplicationApi;
@@ -36,6 +37,7 @@ public class OpsWebConfiguration implements WebMvcConfigurer {
                         OpsAuthApi.API_BASE + "/auth/me", OpsAuthApi.API_BASE + "/auth/logout", OperatorEmailApi.BASE + "/**",
                         OpsMallApplicationApi.BASE, OpsMallApplicationApi.BASE + "/**",
                         OpsMallManagementApi.BASE, OpsMallManagementApi.BASE + "/**",
+                        OpsDccParameterApi.BASE, OpsDccParameterApi.BASE + "/**",
                         OpsShopApplicationApi.BASE, OpsShopApplicationApi.BASE + "/**",
                         OpsDeveloperMallRecoveryApi.BASE, OpsDeveloperMallRecoveryApi.BASE + "/**");
         registry.addInterceptor(merchantServiceInterceptor)

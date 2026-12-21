@@ -134,7 +134,7 @@ export interface MallCredential {
   token: string
 }
 
-export type DccKey = 'downgradeSwitch' | 'cutRange' | 'scBlack'
+export type DccKey = 'downgradeSwitch' | 'cutRange' | 'scBlack' | 'paymentReportWindowSeconds'
 
 export interface DccConfig {
   key: DccKey

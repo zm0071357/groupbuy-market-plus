@@ -26,7 +26,6 @@ import java.util.regex.Pattern;
 public class CoreMallRegistrationGatewayService implements ICoreMallManagementPort {
     private static final String MALLS_PATH = "admin/group-buy/malls";
     private static final Pattern MALL_ID = Pattern.compile("[a-z0-9][a-z0-9_-]{0,31}");
-    private static final int LIST_MAX_RESPONSE_BYTES = 256 * 1024;
     private static final Pattern REGISTRATION_ID = Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     private static final int MAX_RESPONSE_BYTES = 16 * 1024;
     private static final int CONNECT_TIMEOUT_MILLIS = 2_000;
@@ -36,12 +35,14 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
 
     private final URI baseUrl;
     private final String token;
+    private final CoreManagementHttpClient management;
 
     /** 使用部署侧配置的核心管理地址和独立服务凭证。 */
     public CoreMallRegistrationGatewayService(@Value("${groupbuy.ops.core.base-url:}") String baseUrl,
                                        @Value("${groupbuy.ops.core.admin-token:}") String token) {
-        this.baseUrl = configuredUrl(baseUrl);
+        this.baseUrl = CoreManagementHttpClient.configuredUrl(baseUrl);
         this.token = token;
+        this.management = new CoreManagementHttpClient(this.baseUrl, token);
     }
 
     /** 发送登记请求。传输失败或响应不完整时保留待确认语义。 */
@@ -195,66 +196,18 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
     }
 
     private JsonNode manage(String method, String path, Object payload) {
-        if (baseUrl == null || token.length() < 32 || token.chars().anyMatch(ch -> ch < 33 || ch > 126)) {
-            throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+        JsonNode envelope = management.exchange(mapper, method, path, payload);
+        String code = envelope.path("code").textValue();
+        if (!"0000".equals(code)) {
+            throw new OpsException(switch (code) {
+                case "0002" -> OpsErrorCodeEnum.INVALID_PARAMETER;
+                case "0003", "E0054" -> OpsErrorCodeEnum.MALL_IDENTIFIER_TAKEN;
+                case "0004" -> OpsErrorCodeEnum.NOT_FOUND;
+                case "E0043" -> OpsErrorCodeEnum.CORE_UNAVAILABLE;
+                default -> "GET".equals(method) ? OpsErrorCodeEnum.CORE_UNAVAILABLE : OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN;
+            });
         }
-        boolean write = !"GET".equals(method);
-        OpsErrorCodeEnum incomplete = write ? OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN : OpsErrorCodeEnum.CORE_UNAVAILABLE;
-        HttpURLConnection connection = null;
-        try {
-            connection = (HttpURLConnection) baseUrl.resolve(path).toURL().openConnection(Proxy.NO_PROXY);
-            connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
-            connection.setReadTimeout(IO_TIMEOUT_MILLIS);
-            connection.setRequestMethod(method);
-            connection.setRequestProperty("Authorization", "Bearer " + token);
-            if (write) {
-                byte[] bytes = payload == null ? new byte[0] : mapper.writeValueAsBytes(payload);
-                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                connection.setDoOutput(true);
-                // 固定长度流式写入，响应不明时由操作者核对，避免自动重发轮换。
-                connection.setFixedLengthStreamingMode(bytes.length);
-                try (var output = connection.getOutputStream()) {
-                    output.write(bytes);
-                }
-            }
-            int status = connection.getResponseCode();
-            int maxBytes = write ? MAX_RESPONSE_BYTES : LIST_MAX_RESPONSE_BYTES;
-            if (status < 200 || status >= 300) {
-                throw new OpsException(switch (status) {
-                    case 400 -> OpsErrorCodeEnum.INVALID_PARAMETER;
-                    case 401, 403 -> OpsErrorCodeEnum.CORE_UNAVAILABLE;
-                    case 404 -> OpsErrorCodeEnum.NOT_FOUND;
-                    case 409 -> OpsErrorCodeEnum.CONFLICT;
-                    default -> incomplete;
-                });
-            }
-            try (var input = connection.getInputStream()) {
-                byte[] bytes = input.readNBytes(maxBytes + 1);
-                if (bytes.length > maxBytes) {
-                    throw new OpsException(incomplete);
-                }
-                JsonNode envelope = mapper.readTree(bytes);
-                if (envelope == null || !envelope.path("code").isTextual()) {
-                    throw new OpsException(incomplete);
-                }
-                String code = envelope.path("code").textValue();
-                if (!"0000".equals(code)) {
-                    throw new OpsException(switch (code) {
-                        case "0002" -> OpsErrorCodeEnum.INVALID_PARAMETER;
-                        case "0003", "E0054" -> OpsErrorCodeEnum.MALL_IDENTIFIER_TAKEN;
-                        case "0004" -> OpsErrorCodeEnum.NOT_FOUND;
-                        case "E0043" -> OpsErrorCodeEnum.CORE_UNAVAILABLE;
-                        default -> incomplete;
-                    });
-                }
-                return envelope.path("data");
-            }
-        } catch (IOException failure) {
-            throw new OpsException(incomplete);
-        } finally {
-            if (connection != null) connection.disconnect();
-        }
+        return envelope.path("data");
     }
 
     private String credential(JsonNode result, String expectedMallId) {
@@ -272,19 +225,5 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
             throw new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN);
         }
         return issued.isNull() ? null : issued.asText();
-    }
-
-    private URI configuredUrl(String value) {
-        try {
-            URI url = URI.create(value);
-            if (("http".equalsIgnoreCase(url.getScheme()) || "https".equalsIgnoreCase(url.getScheme()))
-                    && url.getHost() != null && url.getRawUserInfo() == null && url.getRawQuery() == null
-                    && url.getRawFragment() == null) {
-                return value.endsWith("/") ? url : URI.create(value + "/");
-            }
-        } catch (IllegalArgumentException failure) {
-            return null;
-        }
-        return null;
     }
 }

@@ -22,6 +22,13 @@ export function dccValue(key: DccKey, value: string): string {
     }
     return String(Number(trimmed))
   }
+  if (key === 'paymentReportWindowSeconds') {
+    const seconds = Number(trimmed)
+    if (!/^[0-9]{1,4}$/.test(trimmed) || seconds < 1 || seconds > 3600) {
+      throw new Error('请输入 1 至 3600 的整数秒数。')
+    }
+    return String(seconds)
+  }
   if (key === 'scBlack' && trimmed) {
     if (trimmed.length > 1024) throw new Error('名单最多 1024 个字符。')
     const codes = trimmed.split(',').map(code => code.trim())

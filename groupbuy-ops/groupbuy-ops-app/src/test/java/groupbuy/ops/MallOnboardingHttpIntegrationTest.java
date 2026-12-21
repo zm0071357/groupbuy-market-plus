@@ -71,6 +71,7 @@ class MallOnboardingHttpIntegrationTest {
     private static final ObjectMapper CORE_MAPPER = new ObjectMapper();
     private static final Map<String, JsonNode> REGISTRATIONS = new ConcurrentHashMap<>();
     private static final List<String> MANAGED_CORE_REQUESTS = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final List<String> DCC_CORE_WRITES = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final HttpServer CORE = startCore();
 
     @Autowired private MockMvc mvc;
@@ -361,6 +362,55 @@ class MallOnboardingHttpIntegrationTest {
                 "POST /admin/group-buy/malls/managed-mall/rotate-credential ");
     }
 
+    @Test
+    void dccIsReadOnlyForOperatorsAndDevelopersAndWritableForSuperAdmin() throws Exception {
+        String admin = admin();
+        String path = "/ops/api/v1/config/dcc";
+        String window = path + "/paymentReportWindowSeconds";
+        for (String role : List.of("OPERATOR", "DEVELOPER")) {
+            String username = "dcc-" + role.toLowerCase(java.util.Locale.ROOT);
+            mvc.perform(post("/ops/api/v1/system/users").header("Authorization", admin)
+                            .contentType(APPLICATION_JSON).content("""
+                                    {"username":"%s","displayName":"参数读取","password":"dcc-test-password","roles":["%s"]}
+                                    """.formatted(username, role)))
+                    .andExpect(status().isOk());
+            JsonNode login = data(mvc.perform(post("/ops/api/v1/auth/login").contentType(APPLICATION_JSON)
+                            .content("""
+                                    {"username":"%s","password":"dcc-test-password"}
+                                    """.formatted(username)))
+                    .andExpect(status().isOk()));
+            assertThat(login.path("user").path("permissionCodes").toString())
+                    .contains("config:dcc:list").doesNotContain("config:dcc:update");
+            assertThat(login.path("user").path("menus").toString()).contains("config:dcc");
+            String session = "Bearer " + login.path("token").asText();
+            mvc.perform(get(path).header("Authorization", session))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].key").value("paymentReportWindowSeconds"))
+                    .andExpect(jsonPath("$.data[0].value").value("300"));
+            mvc.perform(put(window).header("Authorization", session)
+                            .contentType(APPLICATION_JSON).content("{\"value\":\"450\"}"))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(put(window).header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content("{\"value\":\"450\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.value").value("450"));
+        mvc.perform(put(window).header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content("{\"value\":\"3601\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(window).header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content("{\"value\":\"451\"}"))
+                .andExpect(status().isGatewayTimeout()).andExpect(jsonPath("$.code").value("E1007"));
+        mvc.perform(put(path + "/scBlack").header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content("{\"value\":\"\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.value").value(""));
+        assertThat(DCC_CORE_WRITES).containsExactly("paymentReportWindowSeconds=450",
+                "paymentReportWindowSeconds=3601", "paymentReportWindowSeconds=451", "scBlack=");
+        assertThat(jdbc.queryForList("""
+                SELECT outcome FROM ops_audit_log WHERE action = 'UPDATE_DCC_PARAMETER' ORDER BY id
+                """, String.class)).containsExactly(
+                "STARTED", "SUCCESS", "STARTED", "FAILED", "STARTED", "UNKNOWN", "STARTED", "SUCCESS");
+    }
+
     private JsonNode detail(String session, long id) throws Exception {
         return data(mvc.perform(get(OPS + "/{id}", id).header("Authorization", session)).andExpect(status().isOk()));
     }
@@ -374,10 +424,37 @@ class MallOnboardingHttpIntegrationTest {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/admin/group-buy/malls/onboarding/", MallOnboardingHttpIntegrationTest::registerCore);
             server.createContext("/admin/group-buy/malls", MallOnboardingHttpIntegrationTest::manageCore);
+            server.createContext("/admin/group-buy/dcc/config", MallOnboardingHttpIntegrationTest::manageDcc);
             server.start();
             return server;
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
+        }
+    }
+
+    private static void manageDcc(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            if (!("Bearer " + CORE_TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                exchange.sendResponseHeaders(403, -1);
+                return;
+            }
+            if ("GET".equals(exchange.getRequestMethod())) {
+                respond(exchange, """
+                        {"code":"0000","data":[{"key":"paymentReportWindowSeconds","value":"300"}]}
+                        """);
+                return;
+            }
+            String key = exchange.getRequestURI().getPath().substring("/admin/group-buy/dcc/config/".length());
+            String value = CORE_MAPPER.readTree(exchange.getRequestBody()).path("value").textValue();
+            DCC_CORE_WRITES.add(key + "=" + value);
+            if ("3601".equals(value)) {
+                respond(exchange, "{\"code\":\"0002\"}");
+            } else if ("451".equals(value)) {
+                respond(exchange, "{\"code\":\"E0053\"}");
+            } else {
+                respond(exchange, CORE_MAPPER.writeValueAsString(java.util.Map.of("code", "0000", "data",
+                        java.util.Map.of("key", key, "value", value))));
+            }
         }
     }
 

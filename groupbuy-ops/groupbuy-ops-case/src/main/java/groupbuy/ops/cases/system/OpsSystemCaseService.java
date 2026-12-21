@@ -2,6 +2,7 @@ package groupbuy.ops.cases.system;
 
 import groupbuy.ops.cases.IOpsLogoutCaseService;
 import groupbuy.ops.cases.IOpsSystemCaseService;
+import groupbuy.ops.domain.configuration.model.valobj.DccPermissionEnum;
 import groupbuy.ops.domain.identity.adapter.repository.IPlatformLoginRepository;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO;
 import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
@@ -75,28 +76,35 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
     public SessionIdentityVO sessionView(SessionIdentityVO actor) {
         Set<String> granted = new HashSet<>();
         actor.permissions().forEach(permission -> granted.add(permission.code()));
-        Set<String> onboardingPermissions = new HashSet<>();
+        Set<String> publishedPermissions = new HashSet<>();
         if (granted.contains(MallOnboardingPermissionEnum.LIST.code())) {
-            onboardingPermissions.addAll(Set.of(MallOnboardingPermissionEnum.DIRECTORY.code(),
+            publishedPermissions.addAll(Set.of(MallOnboardingPermissionEnum.DIRECTORY.code(),
                     MallOnboardingPermissionEnum.MENU.code(), MallOnboardingPermissionEnum.LIST.code(),
                     MallOnboardingPermissionEnum.REVIEW.code()));
         }
         if (granted.contains(ShopOnboardingPermissionEnum.LIST.code())) {
-            onboardingPermissions.addAll(Set.of(MallOnboardingPermissionEnum.DIRECTORY.code(),
+            publishedPermissions.addAll(Set.of(MallOnboardingPermissionEnum.DIRECTORY.code(),
                     ShopOnboardingPermissionEnum.MENU.code(), ShopOnboardingPermissionEnum.LIST.code(),
                     ShopOnboardingPermissionEnum.REVIEW.code()));
         }
         if (granted.contains(MallManagementPermissionEnum.LIST.code())) {
-            onboardingPermissions.add(MallOnboardingPermissionEnum.DIRECTORY.code());
+            publishedPermissions.add(MallOnboardingPermissionEnum.DIRECTORY.code());
             for (MallManagementPermissionEnum permission : MallManagementPermissionEnum.values()) {
                 if (permission.shouldPublish(actor)) {
-                    onboardingPermissions.add(permission.code());
+                    publishedPermissions.add(permission.code());
+                }
+            }
+        }
+        if (granted.contains(DccPermissionEnum.LIST.code())) {
+            for (DccPermissionEnum permission : DccPermissionEnum.values()) {
+                if (permission.shouldPublish(actor)) {
+                    publishedPermissions.add(permission.code());
                 }
             }
         }
         List<PermissionGrantVO> visiblePermissions = actor.permissions().stream()
                 .filter(permission -> "system".equals(permission.code()) || permission.code().startsWith("system:")
-                        || onboardingPermissions.contains(permission.code()))
+                        || publishedPermissions.contains(permission.code()))
                 .toList();
         return new SessionIdentityVO(actor.id(), actor.username(), actor.displayName(), actor.authVersion(),
                 actor.roles(), visiblePermissions);

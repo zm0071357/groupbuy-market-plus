@@ -1,4 +1,4 @@
-import { LayoutDashboard, ClipboardList, KeyRound, ListTree, Shield, Store, UserRoundCheck, Users } from 'lucide-vue-next'
+import { LayoutDashboard, ClipboardList, KeyRound, ListTree, Shield, SlidersHorizontal, Store, UserRoundCheck, Users } from 'lucide-vue-next'
 import { CONFIG_PERMISSIONS, USER_PERMISSIONS, WORKFLOW_PERMISSIONS } from './api/ops'
 
 export const SYSTEM_NAVIGATION = [
@@ -43,9 +43,17 @@ const ONBOARDING_NAVIGATION = [
   },
 ] as const
 
+const CONFIG_NAVIGATION = [
+  {
+    name: 'dcc-config', path: 'config/dcc', label: '全局 DCC', icon: SlidersHorizontal,
+    permission: CONFIG_PERMISSIONS.dccList, menuCode: 'config:dcc',
+  },
+] as const
+
 export const NAVIGATION_GROUPS = [
   { label: '商城接入', items: ONBOARDING_NAVIGATION },
   { label: '系统管理', items: SYSTEM_NAVIGATION },
+  { label: '参数配置', items: CONFIG_NAVIGATION },
 ] as const
 
 type NavigationItem = typeof NAVIGATION_GROUPS[number]['items'][number]
