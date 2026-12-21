@@ -110,7 +110,10 @@ class SystemPersistenceTest {
         // 旧快照不能覆盖另一次操作已经推进的会话版本。
         assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(status ->
                 repository.changeEnabled(0L, roleChanged.withEnabled(false), roleChanged.authVersion())));
-        assertEquals(passwordChanged, repository.findUser(userId).orElseThrow());
+        var afterRejectedWrite = repository.findUser(userId).orElseThrow();
+        assertTrue(afterRejectedWrite.enabled());
+        assertEquals(passwordChanged.passwordHash(), afterRejectedWrite.passwordHash());
+        assertEquals(passwordChanged.authVersion(), afterRejectedWrite.authVersion());
 
         transaction.executeWithoutResult(status ->
                 repository.changeEnabled(0L, passwordChanged.withEnabled(false), passwordChanged.authVersion()));

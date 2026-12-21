@@ -135,7 +135,10 @@ class SystemHttpIntegrationTest {
         change(admin, id, "password", "{\"password\":\"staff-reset-test-pass\"}");
         unauthorized(first);
         unauthorized(second);
-        login("session-test-user", "staff-reset-test-pass");
+        String fresh = login("session-test-user", "staff-reset-test-pass");
+        mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, fresh))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username").value("session-test-user"));
     }
 
     @Test
