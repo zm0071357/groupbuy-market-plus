@@ -1,6 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.developer.adapter.repository.IDeveloperMallCredentialIssuanceRepository;
+import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallCredentialIssuanceRepository;
 import groupbuy.ops.infrastructure.dao.IDeveloperMallCredentialIssuanceDao;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;

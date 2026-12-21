@@ -1,11 +1,11 @@
 package groupbuy.ops.cases.mall;
 
 import groupbuy.ops.cases.IMallManagementCaseService;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort.CredentialVO;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort.MallVO;
-import groupbuy.ops.domain.mall.model.valobj.MallManagementPermissionEnum;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.MallVO;
+import groupbuy.ops.domain.mall.management.model.valobj.MallManagementPermissionEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 

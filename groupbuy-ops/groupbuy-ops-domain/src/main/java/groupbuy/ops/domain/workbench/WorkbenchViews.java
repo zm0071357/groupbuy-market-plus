@@ -1,6 +1,6 @@
 package groupbuy.ops.domain.workbench;
 
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
 
 import java.math.BigDecimal;
 import java.time.Instant;

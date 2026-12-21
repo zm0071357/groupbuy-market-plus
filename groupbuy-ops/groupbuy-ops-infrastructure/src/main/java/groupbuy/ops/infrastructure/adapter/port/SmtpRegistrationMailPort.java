@@ -1,8 +1,8 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.domain.account.adapter.port.IRegistrationMailPort;
-import groupbuy.ops.domain.account.model.valobj.VerificationPurposeEnum;
+import groupbuy.ops.domain.account.merchant.adapter.port.IRegistrationMailPort;
+import groupbuy.ops.domain.account.merchant.model.valobj.VerificationPurposeEnum;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import jakarta.mail.internet.InternetAddress;

@@ -1,10 +1,10 @@
 package groupbuy.ops.cases.campaign;
 
-import groupbuy.ops.domain.campaign.ICampaignRepository;
-import groupbuy.ops.domain.campaign.ShopCampaignCorePort;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentRepository;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
+import groupbuy.ops.domain.activity.campaign.adapter.repository.ICampaignRepository;
+import groupbuy.ops.domain.activity.campaign.adapter.port.ShopCampaignCorePort;
+import groupbuy.ops.domain.activity.campaign.adapter.repository.ShopCampaignEnrollmentRepository;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
@@ -19,9 +19,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import static groupbuy.ops.domain.campaign.CampaignModels.*;
-import static groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.*;
-import static groupbuy.ops.domain.campaign.ShopCampaignEnrollmentRules.disqualifiedAtOpening;
+import static groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
+import static groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.*;
+import static groupbuy.ops.domain.activity.campaign.service.ShopCampaignEnrollmentRules.disqualifiedAtOpening;
 
 /** 调度大促 SKU 的开场复核、幂等发布和提前下架。 */
 @Slf4j

@@ -5,12 +5,12 @@ import groupbuy.ops.api.dto.OpsSystemDTO.AuditResponseDTO;
 import groupbuy.ops.api.dto.OpsSystemDTO.PermissionNodeResponseDTO;
 import groupbuy.ops.api.dto.OpsSystemDTO.RoleResponseDTO;
 import groupbuy.ops.api.dto.OpsSystemDTO.UserResponseDTO;
-import groupbuy.ops.domain.system.model.valobj.AuditEntryVO;
-import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
-import groupbuy.ops.domain.system.model.valobj.PermissionKindEnum;
-import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
-import groupbuy.ops.domain.system.model.valobj.UserSummaryVO;
+import groupbuy.ops.domain.account.ops.model.valobj.AuditEntryVO;
+import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.account.ops.model.valobj.PermissionKindEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.account.ops.model.valobj.UserSummaryVO;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 

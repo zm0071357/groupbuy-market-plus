@@ -1,16 +1,16 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.developer.adapter.repository.IDeveloperMallRepository;
-import groupbuy.ops.domain.developer.adapter.repository.IDeveloperMallCredentialIssuanceRepository;
-import groupbuy.ops.domain.developer.model.valobj.DeveloperMallPermissionEnum;
-import groupbuy.ops.domain.developer.model.valobj.DeveloperMallVO.Access;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallInvitationEntity;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallInvitationEntity.InvitationStatus;
-import groupbuy.ops.domain.developer.model.valobj.DeveloperMallVO.Mall;
-import groupbuy.ops.domain.developer.model.valobj.DeveloperMallVO.Member;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity.TransferStatus;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity.TransferType;
+import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepository;
+import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallCredentialIssuanceRepository;
+import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum;
+import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallVO.Access;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEntity;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEntity.InvitationStatus;
+import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallVO.Mall;
+import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallVO.Member;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity.TransferStatus;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity.TransferType;
 import groupbuy.ops.infrastructure.dao.IDeveloperMallDao;
 import groupbuy.ops.infrastructure.dao.po.DeveloperMallPO;
 import groupbuy.ops.types.MerchantErrorCodeEnum;

@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.job;
 
 import groupbuy.ops.cases.shopdaily.ShopDailyCaseService;
-import groupbuy.ops.domain.shopdaily.ShopDailyRepository;
+import groupbuy.ops.domain.activity.daily.adapter.repository.ShopDailyRepository;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

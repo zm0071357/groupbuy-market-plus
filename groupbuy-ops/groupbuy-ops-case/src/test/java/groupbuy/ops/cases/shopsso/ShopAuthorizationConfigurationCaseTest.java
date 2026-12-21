@@ -1,10 +1,10 @@
 package groupbuy.ops.cases.shopsso;
 
-import groupbuy.ops.domain.developer.adapter.repository.IDeveloperMallRepository;
-import groupbuy.ops.domain.developer.model.valobj.DeveloperMallVO.Mall;
-import groupbuy.ops.domain.developer.service.DeveloperMallService;
-import groupbuy.ops.domain.shopsso.ShopAuthorizationConfigurationRepository;
-import groupbuy.ops.domain.shopsso.ShopAuthorizationConfigurationRepository.View;
+import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepository;
+import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallVO.Mall;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
+import groupbuy.ops.domain.mall.integration.adapter.repository.ShopAuthorizationConfigurationRepository;
+import groupbuy.ops.domain.mall.integration.adapter.repository.ShopAuthorizationConfigurationRepository.View;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Optional;
 import java.util.function.Function;
 
-import static groupbuy.ops.domain.developer.model.valobj.DeveloperMallPermissionEnum.CONFIGURATION;
+import static groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum.CONFIGURATION;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;

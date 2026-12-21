@@ -1,6 +1,6 @@
 package groupbuy.ops.cases.system;
 
-import groupbuy.ops.domain.system.service.IOpsLogoutService;
+import groupbuy.ops.domain.account.ops.service.IOpsLogoutService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;

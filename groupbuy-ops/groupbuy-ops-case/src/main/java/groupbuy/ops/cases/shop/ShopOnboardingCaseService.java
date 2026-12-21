@@ -1,15 +1,15 @@
 package groupbuy.ops.cases.shop;
 
 import groupbuy.ops.cases.IShopOnboardingCaseService;
-import groupbuy.ops.domain.shop.adapter.port.IShopContactEnrollmentPort;
-import groupbuy.ops.domain.shop.adapter.port.IShopMallStatusPort;
-import groupbuy.ops.domain.shop.adapter.port.IShopNotificationOutbox;
-import groupbuy.ops.domain.shop.adapter.repository.IShopApplicationRepository;
-import groupbuy.ops.domain.shop.model.entity.ShopOnboardingApplicationEntity;
-import groupbuy.ops.domain.shop.model.valobj.ShopApplicationDetailsVO;
-import groupbuy.ops.domain.shop.model.valobj.ShopApplicationStatusEnum;
-import groupbuy.ops.domain.shop.model.valobj.ShopOnboardingPermissionEnum;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopContactEnrollmentPort;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopMallStatusPort;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopNotificationOutbox;
+import groupbuy.ops.domain.shop.onboarding.adapter.repository.IShopApplicationRepository;
+import groupbuy.ops.domain.shop.onboarding.model.entity.ShopOnboardingApplicationEntity;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationDetailsVO;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationStatusEnum;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopOnboardingPermissionEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import jakarta.annotation.Resource;

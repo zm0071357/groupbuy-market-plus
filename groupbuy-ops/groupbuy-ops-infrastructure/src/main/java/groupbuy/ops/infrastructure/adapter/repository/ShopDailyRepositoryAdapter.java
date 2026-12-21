@@ -2,9 +2,9 @@ package groupbuy.ops.infrastructure.adapter.repository;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
-import groupbuy.ops.domain.shopdaily.ShopDailyRepository;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
+import groupbuy.ops.domain.activity.daily.adapter.repository.ShopDailyRepository;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.infrastructure.dao.ShopDailyActivityDao;
 import groupbuy.ops.infrastructure.dao.po.ShopDailyActivityPO;
 import org.springframework.stereotype.Repository;

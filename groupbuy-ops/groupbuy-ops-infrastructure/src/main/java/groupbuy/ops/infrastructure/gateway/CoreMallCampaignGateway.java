@@ -2,8 +2,8 @@ package groupbuy.ops.infrastructure.gateway;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.campaign.CampaignModels.*;
-import groupbuy.ops.domain.campaign.ICampaignCorePort;
+import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
+import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import org.springframework.beans.factory.annotation.Value;

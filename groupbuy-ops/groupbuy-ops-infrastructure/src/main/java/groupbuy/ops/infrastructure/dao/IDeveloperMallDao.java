@@ -1,9 +1,9 @@
 package groupbuy.ops.infrastructure.dao;
 
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallInvitationEntity.InvitationStatus;
-import groupbuy.ops.domain.developer.model.valobj.DeveloperMallVO.Mall;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity.TransferStatus;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity.TransferType;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEntity.InvitationStatus;
+import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallVO.Mall;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity.TransferStatus;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity.TransferType;
 import groupbuy.ops.infrastructure.dao.po.DeveloperMallPO.Access;
 import groupbuy.ops.infrastructure.dao.po.DeveloperMallPO.Invitation;
 import groupbuy.ops.infrastructure.dao.po.DeveloperMallPO.Member;

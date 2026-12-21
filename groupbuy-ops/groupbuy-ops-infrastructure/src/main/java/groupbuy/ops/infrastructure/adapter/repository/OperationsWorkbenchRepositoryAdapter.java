@@ -2,7 +2,7 @@ package groupbuy.ops.infrastructure.adapter.repository;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
 import groupbuy.ops.domain.workbench.OperationsWorkbenchRepository;
 import groupbuy.ops.domain.workbench.WorkbenchViews.*;
 import groupbuy.ops.infrastructure.dao.OperationsWorkbenchDao;

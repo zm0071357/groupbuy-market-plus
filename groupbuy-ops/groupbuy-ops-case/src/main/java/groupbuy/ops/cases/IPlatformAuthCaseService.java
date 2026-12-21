@@ -1,7 +1,7 @@
 package groupbuy.ops.cases;
 
-import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.account.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 
 /** 平台统一登录和运营账号邮箱绑定。 */
 public interface IPlatformAuthCaseService {

@@ -6,7 +6,7 @@ import groupbuy.ops.api.dto.ShopApplicationDTO.SubmitRequestDTO;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.shop.MallShopApplicationApi;
 import groupbuy.ops.cases.IShopOnboardingCaseService;
-import groupbuy.ops.domain.shop.model.valobj.ShopApplicationDetailsVO;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationDetailsVO;
 import groupbuy.ops.trigger.http.security.ShopIntakeServiceInterceptor;
 import jakarta.annotation.Resource;
 import org.springframework.web.bind.annotation.RestController;

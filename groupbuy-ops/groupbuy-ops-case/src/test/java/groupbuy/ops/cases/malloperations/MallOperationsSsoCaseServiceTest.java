@@ -1,12 +1,12 @@
 package groupbuy.ops.cases.malloperations;
 
-import groupbuy.ops.domain.malloperations.MallOperationsAuthorizationPort;
-import groupbuy.ops.domain.malloperations.MallOperationsAuthorizationPort.Decision;
-import groupbuy.ops.domain.malloperations.MallOperationsSession;
-import groupbuy.ops.domain.malloperations.MallOperationsSession.Grant;
-import groupbuy.ops.domain.malloperations.MallOperationsTokenPort;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
-import groupbuy.ops.domain.shopsso.ShopSsoMallPort;
+import groupbuy.ops.domain.mall.operations.adapter.port.MallOperationsAuthorizationPort;
+import groupbuy.ops.domain.mall.operations.adapter.port.MallOperationsAuthorizationPort.Decision;
+import groupbuy.ops.domain.mall.operations.model.valobj.MallOperationsSession;
+import groupbuy.ops.domain.mall.operations.model.valobj.MallOperationsSession.Grant;
+import groupbuy.ops.domain.mall.operations.adapter.port.MallOperationsTokenPort;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
+import groupbuy.ops.domain.shop.access.adapter.port.ShopSsoMallPort;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;

@@ -1,9 +1,9 @@
 package groupbuy.ops.cases.campaign;
 
-import groupbuy.ops.domain.campaign.ICampaignRepository;
-import groupbuy.ops.domain.campaign.ShopCampaignCorePort;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentRepository;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort;
+import groupbuy.ops.domain.activity.campaign.adapter.repository.ICampaignRepository;
+import groupbuy.ops.domain.activity.campaign.adapter.port.ShopCampaignCorePort;
+import groupbuy.ops.domain.activity.campaign.adapter.repository.ShopCampaignEnrollmentRepository;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -14,8 +14,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
-import static groupbuy.ops.domain.campaign.CampaignModels.*;
-import static groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.*;
+import static groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
+import static groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;

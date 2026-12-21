@@ -2,8 +2,8 @@ package groupbuy.ops.infrastructure.gateway;
 
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceQueryPort;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
+import groupbuy.ops.domain.shop.access.adapter.port.ShopWorkspaceQueryPort;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 

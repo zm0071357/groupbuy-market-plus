@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.http.exception;
 
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import groupbuy.ops.types.common.SanitizedException;

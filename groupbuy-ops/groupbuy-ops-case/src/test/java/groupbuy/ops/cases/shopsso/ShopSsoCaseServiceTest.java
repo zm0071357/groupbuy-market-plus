@@ -1,13 +1,13 @@
 package groupbuy.ops.cases.shopsso;
 
-import groupbuy.ops.domain.shopsso.ShopAssociationRepository;
-import groupbuy.ops.domain.shopsso.ShopAuthorization;
-import groupbuy.ops.domain.shopsso.ShopAuthorizationPort;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
-import groupbuy.ops.domain.shopsso.ShopSsoGrant;
-import groupbuy.ops.domain.shopsso.ShopSsoMallPort;
-import groupbuy.ops.domain.shopsso.ShopSsoTokenPort;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import groupbuy.ops.domain.shop.access.adapter.repository.ShopAssociationRepository;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopAuthorization;
+import groupbuy.ops.domain.shop.access.adapter.port.ShopAuthorizationPort;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopSsoGrant;
+import groupbuy.ops.domain.shop.access.adapter.port.ShopSsoMallPort;
+import groupbuy.ops.domain.shop.access.adapter.port.ShopSsoTokenPort;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;

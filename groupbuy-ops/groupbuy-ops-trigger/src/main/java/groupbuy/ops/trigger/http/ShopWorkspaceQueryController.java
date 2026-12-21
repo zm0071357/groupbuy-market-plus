@@ -3,7 +3,7 @@ package groupbuy.ops.trigger.http;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.shop.ShopWorkspaceQueryApi;
 import groupbuy.ops.cases.shopsso.ShopWorkspaceQueryCase;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceQueryPort;
+import groupbuy.ops.domain.shop.access.adapter.port.ShopWorkspaceQueryPort;
 import groupbuy.ops.trigger.http.exception.ShopSsoEndpoint;
 import groupbuy.ops.trigger.http.security.ShopWorkspaceTokens;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;

@@ -2,7 +2,7 @@ package groupbuy.ops;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.shop.adapter.port.IShopMallStatusPort;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopMallStatusPort;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

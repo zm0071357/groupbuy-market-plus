@@ -2,9 +2,9 @@ package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.cases.campaign.ShopCampaignEnrollmentCase;
 import groupbuy.ops.cases.shopsso.ShopSsoCaseService;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.Page;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.Enrollment;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.Page;
+import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.Enrollment;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.trigger.http.exception.ShopSsoExceptionAdvice;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;

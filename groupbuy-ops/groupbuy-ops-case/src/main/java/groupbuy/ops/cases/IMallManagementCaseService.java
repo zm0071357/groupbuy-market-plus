@@ -1,8 +1,8 @@
 package groupbuy.ops.cases;
 
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort.CredentialVO;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort.MallVO;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.MallVO;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 
 import java.util.List;
 

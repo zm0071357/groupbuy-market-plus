@@ -5,7 +5,7 @@ import groupbuy.ops.api.workbench.OperationsWorkbenchDTO.*;
 import groupbuy.ops.cases.malloperations.MallOperationsSsoCaseService;
 import groupbuy.ops.cases.shopsso.ShopSsoCaseService;
 import groupbuy.ops.cases.workbench.CommerceWorkbenchCase;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.domain.workbench.WorkbenchFilter;
 import groupbuy.ops.trigger.http.exception.ShopSsoEndpoint;
 import groupbuy.ops.trigger.http.security.ShopWorkspaceTokens;

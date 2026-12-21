@@ -1,8 +1,8 @@
 package groupbuy.ops.cases;
 
-import groupbuy.ops.domain.shop.model.entity.ShopOnboardingApplicationEntity;
-import groupbuy.ops.domain.shop.model.valobj.ShopApplicationDetailsVO;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.shop.onboarding.model.entity.ShopOnboardingApplicationEntity;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationDetailsVO;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 
 import java.util.List;
 

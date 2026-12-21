@@ -1,8 +1,8 @@
 package groupbuy.ops.cases.developer;
 
-import groupbuy.ops.domain.developer.adapter.port.IDeveloperInvitationMailPort;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallInvitationEntity;
-import groupbuy.ops.domain.developer.service.DeveloperMallService;
+import groupbuy.ops.domain.mall.developer.adapter.port.IDeveloperInvitationMailPort;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEntity;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;

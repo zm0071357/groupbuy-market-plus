@@ -1,7 +1,7 @@
 package groupbuy.ops.cases.developer;
 
-import groupbuy.ops.domain.developer.service.DeveloperMallService;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.OpsErrorCodeEnum;

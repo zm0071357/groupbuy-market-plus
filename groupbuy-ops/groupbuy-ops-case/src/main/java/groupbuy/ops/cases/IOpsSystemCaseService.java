@@ -1,10 +1,10 @@
 package groupbuy.ops.cases;
 
-import groupbuy.ops.domain.system.model.valobj.AuditEntryVO;
-import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
-import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
-import groupbuy.ops.domain.system.model.valobj.UserSummaryVO;
+import groupbuy.ops.domain.account.ops.model.valobj.AuditEntryVO;
+import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.account.ops.model.valobj.UserSummaryVO;
 
 import java.util.List;
 import java.util.Set;

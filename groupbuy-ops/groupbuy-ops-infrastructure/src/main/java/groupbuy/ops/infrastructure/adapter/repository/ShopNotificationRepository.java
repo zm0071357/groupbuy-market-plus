@@ -1,10 +1,10 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.shop.adapter.port.IShopNotificationOutbox;
-import groupbuy.ops.domain.shop.adapter.repository.IShopNotificationRepository;
-import groupbuy.ops.domain.shop.model.entity.ShopOnboardingApplicationEntity;
-import groupbuy.ops.domain.shop.model.valobj.ShopNotificationChannelEnum;
-import groupbuy.ops.domain.shop.model.valobj.ShopNotificationVO;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopNotificationOutbox;
+import groupbuy.ops.domain.shop.onboarding.adapter.repository.IShopNotificationRepository;
+import groupbuy.ops.domain.shop.onboarding.model.entity.ShopOnboardingApplicationEntity;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopNotificationChannelEnum;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopNotificationVO;
 import groupbuy.ops.infrastructure.dao.IShopNotificationDao;
 import groupbuy.ops.infrastructure.dao.po.ShopNotificationPO;
 import jakarta.annotation.Resource;
@@ -15,8 +15,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static groupbuy.ops.domain.shop.model.valobj.ShopNotificationChannelEnum.CALLBACK;
-import static groupbuy.ops.domain.shop.model.valobj.ShopNotificationChannelEnum.EMAIL;
+import static groupbuy.ops.domain.shop.onboarding.model.valobj.ShopNotificationChannelEnum.CALLBACK;
+import static groupbuy.ops.domain.shop.onboarding.model.valobj.ShopNotificationChannelEnum.EMAIL;
 
 /** 在审核事务内存储待发通知，独立管理各渠道的投递状态。 */
 @Repository

@@ -1,7 +1,7 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.shopdaily.MallSkuConfigurationRepository;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort;
+import groupbuy.ops.domain.mall.integration.adapter.repository.MallSkuConfigurationRepository;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
 import groupbuy.ops.infrastructure.dao.MallSkuConfigurationDao;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;

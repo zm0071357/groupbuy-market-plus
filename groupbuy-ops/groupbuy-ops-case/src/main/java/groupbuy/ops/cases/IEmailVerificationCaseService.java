@@ -1,8 +1,8 @@
 package groupbuy.ops.cases;
 
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
-import groupbuy.ops.domain.account.model.valobj.RegistrationCodeVO;
-import groupbuy.ops.domain.account.model.valobj.VerificationPurposeEnum;
+import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.account.merchant.model.valobj.RegistrationCodeVO;
+import groupbuy.ops.domain.account.merchant.model.valobj.VerificationPurposeEnum;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;

@@ -1,10 +1,10 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.malloperations.MallOperationsSession;
-import groupbuy.ops.domain.shopsso.ShopAuthorization;
-import groupbuy.ops.domain.shopsso.ShopSsoGrant;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import groupbuy.ops.domain.mall.operations.model.valobj.MallOperationsSession;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopAuthorization;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopSsoGrant;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RBucket;
 import org.redisson.api.RedissonClient;

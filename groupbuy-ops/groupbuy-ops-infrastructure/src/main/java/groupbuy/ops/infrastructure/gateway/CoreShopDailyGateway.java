@@ -2,9 +2,9 @@ package groupbuy.ops.infrastructure.gateway;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
-import groupbuy.ops.domain.shopdaily.ShopDailyCorePort;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopDailyCorePort;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 

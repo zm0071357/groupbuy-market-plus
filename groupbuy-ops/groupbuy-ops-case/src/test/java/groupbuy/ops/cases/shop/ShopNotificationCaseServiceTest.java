@@ -1,9 +1,9 @@
 package groupbuy.ops.cases.shop;
 
-import groupbuy.ops.domain.shop.adapter.port.IShopNotificationDeliveryPort;
-import groupbuy.ops.domain.shop.adapter.repository.IShopNotificationRepository;
-import groupbuy.ops.domain.shop.model.valobj.ShopNotificationChannelEnum;
-import groupbuy.ops.domain.shop.model.valobj.ShopNotificationVO;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopNotificationDeliveryPort;
+import groupbuy.ops.domain.shop.onboarding.adapter.repository.IShopNotificationRepository;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopNotificationChannelEnum;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopNotificationVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;

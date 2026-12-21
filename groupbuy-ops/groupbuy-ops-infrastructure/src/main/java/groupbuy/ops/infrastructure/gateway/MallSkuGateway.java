@@ -1,8 +1,8 @@
 package groupbuy.ops.infrastructure.gateway;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.infrastructure.adapter.repository.MallSkuConfigurationStore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

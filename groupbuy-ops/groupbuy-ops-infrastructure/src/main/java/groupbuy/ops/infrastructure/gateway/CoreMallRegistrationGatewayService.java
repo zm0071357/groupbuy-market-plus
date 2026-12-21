@@ -2,7 +2,7 @@ package groupbuy.ops.infrastructure.gateway;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort;
 import groupbuy.ops.infrastructure.gateway.dto.CoreMallRegistrationRequestDTO;
 import groupbuy.ops.infrastructure.gateway.dto.CoreMallProfileResponseDTO;
 import groupbuy.ops.types.OpsErrorCodeEnum;

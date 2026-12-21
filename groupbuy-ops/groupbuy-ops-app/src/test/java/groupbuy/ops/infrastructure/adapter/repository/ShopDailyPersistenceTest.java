@@ -1,7 +1,7 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
 import groupbuy.ops.infrastructure.dao.ShopDailyActivityDao;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
@@ -15,7 +15,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static groupbuy.ops.domain.shopdaily.ShopDailyActivity.Status.*;
+import static groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity.Status.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShopDailyPersistenceTest {

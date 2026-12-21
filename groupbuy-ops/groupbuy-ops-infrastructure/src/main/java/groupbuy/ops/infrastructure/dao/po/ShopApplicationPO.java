@@ -1,6 +1,6 @@
 package groupbuy.ops.infrastructure.dao.po;
 
-import groupbuy.ops.domain.shop.model.valobj.ShopApplicationStatusEnum;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationStatusEnum;
 
 import java.time.Instant;
 

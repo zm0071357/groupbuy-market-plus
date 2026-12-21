@@ -1,7 +1,7 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.domain.onboarding.adapter.repository.ISubmissionKeyRepository;
+import groupbuy.ops.domain.mall.onboarding.adapter.repository.ISubmissionKeyRepository;
 import groupbuy.ops.infrastructure.dao.ISubmissionKeyDao;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;

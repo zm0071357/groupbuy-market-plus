@@ -4,9 +4,9 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort.Page;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort.Sku;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort.Verification;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort.Page;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort.Sku;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort.Verification;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import static groupbuy.ops.domain.shopdaily.ShopSkuPort.unavailable;
+import static groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort.unavailable;
 
 /** 解码商城商品事实，拒绝超范围、重复或语义不完整的响应。 */
 final class MallSkuResponseReader {

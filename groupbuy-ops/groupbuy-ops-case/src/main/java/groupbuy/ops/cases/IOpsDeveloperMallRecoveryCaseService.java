@@ -1,8 +1,8 @@
 package groupbuy.ops.cases;
 
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity;
-import groupbuy.ops.domain.developer.service.DeveloperMallService.Page;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService.Page;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 
 /** 编排平台运营人员的商城归属申诉查询与核验。 */
 public interface IOpsDeveloperMallRecoveryCaseService {

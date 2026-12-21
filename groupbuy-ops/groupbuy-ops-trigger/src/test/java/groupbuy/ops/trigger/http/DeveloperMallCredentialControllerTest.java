@@ -2,9 +2,9 @@ package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.cases.IMerchantAuthCaseService;
 import groupbuy.ops.cases.mall.DeveloperMallCredentialCaseService;
-import groupbuy.ops.domain.account.model.valobj.AccountRoleEnum;
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort.CredentialVO;
+import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
+import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;
 import groupbuy.ops.trigger.http.exception.MerchantExceptionAdvice;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
 import org.junit.jupiter.api.Test;

@@ -1,13 +1,13 @@
 package groupbuy.ops.cases.shopdaily;
 
-import groupbuy.ops.domain.campaign.CampaignSkuReservationPort;
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
-import groupbuy.ops.domain.shopdaily.ShopDailyCorePort;
-import groupbuy.ops.domain.shopdaily.ShopDailyRepository;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort;
-import groupbuy.ops.domain.shopsso.ShopAuthorization;
-import groupbuy.ops.domain.shopsso.ShopSsoGrant;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import groupbuy.ops.domain.activity.campaign.adapter.port.CampaignSkuReservationPort;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopDailyCorePort;
+import groupbuy.ops.domain.activity.daily.adapter.repository.ShopDailyRepository;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopAuthorization;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopSsoGrant;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import static groupbuy.ops.domain.shopdaily.ShopDailyActivity.Status.*;
+import static groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity.Status.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -83,7 +83,7 @@ class ShopDailyCaseServiceTest {
         when(sku.verify(eq("mall"), eq("merchant"), anyList())).thenReturn(verified(now.minusSeconds(30)));
         var manager = new ShopWorkspaceSession(new ShopSsoGrant("mall", "id", "login", "merchant",
                 new ShopAuthorization("ALLOWED", "MANAGE", "a", "ACTIVE", "b", "shop")), "mall", "shop");
-        assertThrows(groupbuy.ops.domain.shopsso.ShopSsoException.class,
+        assertThrows(groupbuy.ops.domain.shop.access.exception.ShopSsoException.class,
                 () -> service.edit(manager, activity.id(), activity.version(), activity.spec()));
         verify(repo, never()).replace(any(), any());
     }

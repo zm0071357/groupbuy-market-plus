@@ -1,6 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallRegistrationPort;
+import groupbuy.ops.domain.mall.onboarding.adapter.port.ICoreMallRegistrationPort;
 import groupbuy.ops.infrastructure.gateway.CoreMallRegistrationGatewayService;
 import groupbuy.ops.infrastructure.gateway.dto.CoreMallRegistrationRequestDTO;
 import jakarta.annotation.Resource;

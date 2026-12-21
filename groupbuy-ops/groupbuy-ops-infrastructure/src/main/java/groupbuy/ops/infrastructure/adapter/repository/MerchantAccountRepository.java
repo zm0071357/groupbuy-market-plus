@@ -1,9 +1,9 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.account.adapter.repository.IMerchantAccountRepository;
-import groupbuy.ops.domain.account.model.entity.MerchantAccountEntity;
-import groupbuy.ops.domain.account.model.valobj.AccountRoleEnum;
-import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
+import groupbuy.ops.domain.account.merchant.adapter.repository.IMerchantAccountRepository;
+import groupbuy.ops.domain.account.merchant.model.entity.MerchantAccountEntity;
+import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
+import groupbuy.ops.domain.account.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
 import groupbuy.ops.infrastructure.dao.IMerchantAccountDao;
 import groupbuy.ops.infrastructure.dao.IPlatformLoginDao;
 import groupbuy.ops.infrastructure.dao.po.MerchantAccountPO;

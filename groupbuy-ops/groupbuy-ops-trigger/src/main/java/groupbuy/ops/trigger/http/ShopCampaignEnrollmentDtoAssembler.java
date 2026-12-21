@@ -1,12 +1,12 @@
 package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.dto.ShopCampaignEnrollmentDTO.*;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.Enrollment;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.EnrollmentInput;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.PriceSnapshot;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.PriceTier;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort;
+import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels;
+import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.Enrollment;
+import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.EnrollmentInput;
+import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.PriceSnapshot;
+import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.PriceTier;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
 
 import java.util.function.Function;
 

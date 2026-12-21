@@ -10,7 +10,7 @@
             <arg column="shop_name" javaType="string"/>
             <arg column="phone" javaType="string"/>
             <arg column="email" javaType="string"/>
-            <arg column="status" javaType="groupbuy.ops.domain.shop.model.valobj.ShopApplicationStatusEnum"/>
+            <arg column="status" javaType="groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationStatusEnum"/>
             <arg column="version" javaType="_long"/>
             <arg column="rejection_reason" javaType="string"/>
             <arg column="shop_account_id" javaType="long"/>

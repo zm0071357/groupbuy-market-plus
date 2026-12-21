@@ -2,11 +2,11 @@ package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.dto.DeveloperMallDTO.*;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.domain.developer.model.valobj.DeveloperMallVO.Access;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallInvitationEntity;
-import groupbuy.ops.domain.developer.model.valobj.DeveloperMallVO.Member;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity;
-import groupbuy.ops.domain.developer.service.DeveloperMallService.Page;
+import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallVO.Access;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEntity;
+import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallVO.Member;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService.Page;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 

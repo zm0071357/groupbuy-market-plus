@@ -2,8 +2,8 @@ package groupbuy.ops.infrastructure.adapter.repository;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.campaign.CampaignModels;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentRepository;
+import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels;
+import groupbuy.ops.domain.activity.campaign.adapter.repository.ShopCampaignEnrollmentRepository;
 import groupbuy.ops.infrastructure.dao.ShopCampaignEnrollmentDao;
 import groupbuy.ops.infrastructure.dao.po.ShopCampaignEnrollmentPO;
 import org.springframework.stereotype.Repository;
@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import static groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.*;
+import static groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.*;
 
 /** 存取新版大促商品报名的报价快照、审核结果及执行状态。 */
 @Repository

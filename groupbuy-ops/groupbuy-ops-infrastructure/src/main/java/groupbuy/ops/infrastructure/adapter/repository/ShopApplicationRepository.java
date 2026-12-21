@@ -1,9 +1,9 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.shop.adapter.repository.IShopApplicationRepository;
-import groupbuy.ops.domain.shop.model.entity.ShopOnboardingApplicationEntity;
-import groupbuy.ops.domain.shop.model.valobj.ShopApplicationDetailsVO;
-import groupbuy.ops.domain.shop.model.valobj.ShopApplicationStatusEnum;
+import groupbuy.ops.domain.shop.onboarding.adapter.repository.IShopApplicationRepository;
+import groupbuy.ops.domain.shop.onboarding.model.entity.ShopOnboardingApplicationEntity;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationDetailsVO;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationStatusEnum;
 import groupbuy.ops.infrastructure.dao.IOpsSystemDao;
 import groupbuy.ops.infrastructure.dao.IShopApplicationDao;
 import groupbuy.ops.infrastructure.dao.po.ShopAccountPO;

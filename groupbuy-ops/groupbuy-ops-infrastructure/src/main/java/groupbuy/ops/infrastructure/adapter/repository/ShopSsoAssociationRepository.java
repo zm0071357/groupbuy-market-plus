@@ -1,6 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.shopsso.ShopAssociationRepository;
+import groupbuy.ops.domain.shop.access.adapter.repository.ShopAssociationRepository;
 import groupbuy.ops.infrastructure.dao.ShopSsoAssociationDao;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Repository;

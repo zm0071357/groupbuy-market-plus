@@ -1,6 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
-import groupbuy.ops.domain.system.adapter.port.IOpsPasswordHashPort;
+import groupbuy.ops.domain.account.ops.adapter.port.IOpsPasswordHashPort;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 

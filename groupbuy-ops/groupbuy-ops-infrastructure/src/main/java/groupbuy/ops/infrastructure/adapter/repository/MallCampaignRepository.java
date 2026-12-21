@@ -2,8 +2,8 @@ package groupbuy.ops.infrastructure.adapter.repository;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.campaign.CampaignModels.*;
-import groupbuy.ops.domain.campaign.ICampaignRepository;
+import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
+import groupbuy.ops.domain.activity.campaign.adapter.repository.ICampaignRepository;
 import groupbuy.ops.infrastructure.dao.ICampaignDao;
 import groupbuy.ops.infrastructure.dao.ICampaignDao.CampaignRow;
 import groupbuy.ops.infrastructure.dao.ICampaignDao.SubmissionRow;

@@ -2,7 +2,7 @@ package groupbuy.ops.infrastructure.gateway;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.configuration.adapter.port.CoreDccParameterPort;
+import groupbuy.ops.domain.account.ops.configuration.adapter.port.CoreDccParameterPort;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import org.springframework.beans.factory.annotation.Value;

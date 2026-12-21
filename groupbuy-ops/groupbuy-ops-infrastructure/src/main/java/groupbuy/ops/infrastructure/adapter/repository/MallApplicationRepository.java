@@ -1,10 +1,10 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationActorVO;
-import groupbuy.ops.domain.mall.adapter.repository.IMallApplicationRepository;
-import groupbuy.ops.domain.mall.model.entity.MallApplicationEntity;
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetailsVO;
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatusEnum;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationActorVO;
+import groupbuy.ops.domain.mall.onboarding.adapter.repository.IMallApplicationRepository;
+import groupbuy.ops.domain.mall.onboarding.model.entity.MallApplicationEntity;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationDetailsVO;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationStatusEnum;
 import groupbuy.ops.infrastructure.dao.IMallApplicationDao;
 import groupbuy.ops.infrastructure.dao.IOpsSystemDao;
 import groupbuy.ops.infrastructure.dao.po.MallApplicationPO;

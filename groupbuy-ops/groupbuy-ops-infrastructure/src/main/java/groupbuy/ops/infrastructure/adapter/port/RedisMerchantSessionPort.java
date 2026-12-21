@@ -1,6 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
-import groupbuy.ops.domain.account.adapter.port.IMerchantSessionPort;
+import groupbuy.ops.domain.account.merchant.adapter.port.IMerchantSessionPort;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;

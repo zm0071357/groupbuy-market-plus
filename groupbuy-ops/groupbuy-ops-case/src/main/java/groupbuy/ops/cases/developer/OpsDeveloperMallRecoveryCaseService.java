@@ -1,12 +1,12 @@
 package groupbuy.ops.cases.developer;
 
 import groupbuy.ops.cases.IOpsDeveloperMallRecoveryCaseService;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity.TransferStatus;
-import groupbuy.ops.domain.developer.service.DeveloperMallService;
-import groupbuy.ops.domain.developer.service.DeveloperMallService.Page;
-import groupbuy.ops.domain.mall.model.valobj.MallOnboardingPermissionEnum;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity.TransferStatus;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService.Page;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.MallOnboardingPermissionEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;

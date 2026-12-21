@@ -2,9 +2,9 @@ package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.cases.shopdaily.ShopDailyCaseService;
 import groupbuy.ops.cases.shopsso.ShopSsoCaseService;
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.trigger.http.exception.ShopSsoExceptionAdvice;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

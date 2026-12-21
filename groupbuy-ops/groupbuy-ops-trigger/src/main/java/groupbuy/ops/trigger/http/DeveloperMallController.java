@@ -5,7 +5,7 @@ import groupbuy.ops.api.dto.DeveloperMallDTO.*;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.IDeveloperMallCollaborationCaseService;
 import groupbuy.ops.cases.developer.DeveloperInvitationCaseService;
-import groupbuy.ops.domain.developer.service.DeveloperMallService;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
 import groupbuy.ops.types.MerchantErrorCodeEnum;

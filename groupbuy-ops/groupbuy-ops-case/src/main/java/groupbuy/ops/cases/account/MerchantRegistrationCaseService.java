@@ -1,10 +1,10 @@
 package groupbuy.ops.cases.account;
 
 import groupbuy.ops.cases.IMerchantRegistrationCaseService;
-import groupbuy.ops.domain.account.adapter.repository.IMerchantAccountRepository;
-import groupbuy.ops.domain.account.model.entity.MerchantAccountEntity;
-import groupbuy.ops.domain.account.model.valobj.AccountRoleEnum;
-import groupbuy.ops.domain.account.service.MerchantUsernamePolicy;
+import groupbuy.ops.domain.account.merchant.adapter.repository.IMerchantAccountRepository;
+import groupbuy.ops.domain.account.merchant.model.entity.MerchantAccountEntity;
+import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
+import groupbuy.ops.domain.account.merchant.service.MerchantUsernamePolicy;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;

@@ -1,17 +1,17 @@
 package groupbuy.ops.cases.onboarding;
 
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationActorVO;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationActorVO;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import groupbuy.ops.cases.IMerchantOnboardingCaseService;
 
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
-import groupbuy.ops.domain.onboarding.adapter.repository.ISubmissionKeyRepository;
-import groupbuy.ops.domain.onboarding.model.valobj.ApplicationDetailsVO;
+import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.mall.onboarding.adapter.repository.ISubmissionKeyRepository;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.ApplicationDetailsVO;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.cases.IMallOnboardingCaseService;
-import groupbuy.ops.domain.mall.model.entity.MallApplicationEntity;
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetailsVO;
+import groupbuy.ops.domain.mall.onboarding.model.entity.MallApplicationEntity;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationDetailsVO;
 import groupbuy.ops.types.OpsException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;

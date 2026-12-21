@@ -1,9 +1,9 @@
 package groupbuy.ops.cases.shop;
 
-import groupbuy.ops.domain.account.service.AccountPolicy;
-import groupbuy.ops.domain.account.service.MerchantUsernamePolicy;
-import groupbuy.ops.domain.shop.adapter.port.IShopContactEnrollmentPort;
-import groupbuy.ops.domain.shop.adapter.repository.IShopContactRepository;
+import groupbuy.ops.domain.account.merchant.service.AccountPolicy;
+import groupbuy.ops.domain.account.merchant.service.MerchantUsernamePolicy;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopContactEnrollmentPort;
+import groupbuy.ops.domain.shop.onboarding.adapter.repository.IShopContactRepository;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 

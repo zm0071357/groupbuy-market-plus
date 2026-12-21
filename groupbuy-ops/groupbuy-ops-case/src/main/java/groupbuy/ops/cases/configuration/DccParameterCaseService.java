@@ -1,10 +1,10 @@
 package groupbuy.ops.cases.configuration;
 
-import groupbuy.ops.domain.configuration.adapter.port.CoreDccParameterPort;
-import groupbuy.ops.domain.configuration.adapter.port.CoreDccParameterPort.ParameterVO;
-import groupbuy.ops.domain.configuration.model.valobj.DccPermissionEnum;
-import groupbuy.ops.domain.system.adapter.repository.ISystemRepository;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.account.ops.configuration.adapter.port.CoreDccParameterPort;
+import groupbuy.ops.domain.account.ops.configuration.adapter.port.CoreDccParameterPort.ParameterVO;
+import groupbuy.ops.domain.account.ops.configuration.model.valobj.DccPermissionEnum;
+import groupbuy.ops.domain.account.ops.adapter.repository.ISystemRepository;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import org.springframework.stereotype.Service;

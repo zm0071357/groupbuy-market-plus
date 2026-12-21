@@ -1,6 +1,6 @@
 package groupbuy.ops.cases;
 
-import groupbuy.ops.domain.account.model.entity.MerchantAccountEntity;
+import groupbuy.ops.domain.account.merchant.model.entity.MerchantAccountEntity;
 
 /** 提交新的商城开发者账号及全局登录标识。 */
 public interface IMerchantRegistrationCaseService {

@@ -1,7 +1,7 @@
 package groupbuy.ops.cases.workbench;
 
-import groupbuy.ops.domain.mall.model.valobj.MallOnboardingPermissionEnum;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.MallOnboardingPermissionEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 import groupbuy.ops.domain.workbench.OperationsWorkbenchRepository;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;

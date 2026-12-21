@@ -1,12 +1,12 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
-import groupbuy.ops.domain.system.model.valobj.AuditEntryVO;
-import groupbuy.ops.domain.system.model.entity.OpsUserEntity;
-import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
-import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
-import groupbuy.ops.domain.system.model.valobj.PermissionKindEnum;
-import groupbuy.ops.domain.system.adapter.repository.ISystemRepository;
+import groupbuy.ops.domain.account.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.AuditEntryVO;
+import groupbuy.ops.domain.account.ops.model.entity.OpsUserEntity;
+import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.PermissionKindEnum;
+import groupbuy.ops.domain.account.ops.adapter.repository.ISystemRepository;
 import groupbuy.ops.infrastructure.dao.IOpsSystemDao;
 import groupbuy.ops.infrastructure.dao.IPlatformLoginDao;
 import groupbuy.ops.infrastructure.dao.po.OpsPermissionPO;

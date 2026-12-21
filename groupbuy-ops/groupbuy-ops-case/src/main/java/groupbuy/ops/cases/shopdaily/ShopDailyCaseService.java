@@ -1,14 +1,14 @@
 package groupbuy.ops.cases.shopdaily;
 
-import groupbuy.ops.domain.campaign.CampaignSkuReservationPort;
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity.Spec;
-import groupbuy.ops.domain.shopdaily.ShopDailyCorePort;
-import groupbuy.ops.domain.shopdaily.ShopDailyRepository;
-import groupbuy.ops.domain.shopdaily.ShopDailyRules;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import groupbuy.ops.domain.activity.campaign.adapter.port.CampaignSkuReservationPort;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity.Spec;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopDailyCorePort;
+import groupbuy.ops.domain.activity.daily.adapter.repository.ShopDailyRepository;
+import groupbuy.ops.domain.activity.daily.service.ShopDailyRules;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -18,7 +18,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static groupbuy.ops.domain.shopdaily.ShopDailyActivity.Status.*;
+import static groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity.Status.*;
 
 /** 编排本店日常活动的选品、草稿、排期、生效和提前结束。 */
 @Service

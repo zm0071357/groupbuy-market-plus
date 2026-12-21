@@ -16,7 +16,7 @@
             <arg column="contact_info" javaType="string"/>
             <arg column="legal_entity" javaType="string"/>
             <arg column="website" javaType="string"/>
-            <arg column="status" javaType="groupbuy.ops.domain.mall.model.valobj.MallApplicationStatusEnum"/>
+            <arg column="status" javaType="groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationStatusEnum"/>
             <arg column="rejection_reason" javaType="string"/>
             <arg column="version" javaType="_long"/>
             <arg column="created_at" javaType="java.time.Instant"/>

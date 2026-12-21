@@ -1,15 +1,15 @@
 package groupbuy.ops.cases.shopdaily;
 
-import groupbuy.ops.domain.developer.adapter.repository.IDeveloperMallRepository;
-import groupbuy.ops.domain.developer.service.DeveloperMallService;
-import groupbuy.ops.domain.shopdaily.MallSkuConfigurationRepository;
-import groupbuy.ops.domain.shopdaily.MallSkuConfigurationRepository.View;
+import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepository;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
+import groupbuy.ops.domain.mall.integration.adapter.repository.MallSkuConfigurationRepository;
+import groupbuy.ops.domain.mall.integration.adapter.repository.MallSkuConfigurationRepository.View;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.stereotype.Service;
 
-import static groupbuy.ops.domain.developer.model.valobj.DeveloperMallPermissionEnum.CONFIGURATION;
+import static groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum.CONFIGURATION;
 
 /** 获得商城接入配置权限的开发者管理本商城商品服务。 */
 @MerchantFeatureComponent

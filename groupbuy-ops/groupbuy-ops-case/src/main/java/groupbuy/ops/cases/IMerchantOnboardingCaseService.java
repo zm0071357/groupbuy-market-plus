@@ -1,8 +1,8 @@
 package groupbuy.ops.cases;
 
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
-import groupbuy.ops.domain.onboarding.model.valobj.ApplicationDetailsVO;
-import groupbuy.ops.domain.mall.model.entity.MallApplicationEntity;
+import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.ApplicationDetailsVO;
+import groupbuy.ops.domain.mall.onboarding.model.entity.MallApplicationEntity;
 
 import java.util.List;
 import java.util.UUID;

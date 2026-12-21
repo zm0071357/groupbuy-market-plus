@@ -1,11 +1,11 @@
 package groupbuy.ops.cases.developer;
 
 import groupbuy.ops.cases.IDeveloperMallCollaborationCaseService;
-import groupbuy.ops.domain.developer.adapter.repository.IDeveloperMallRepository;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallInvitationEntity;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallInvitationEntity.InvitationStatus;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity;
-import groupbuy.ops.domain.developer.service.DeveloperMallService;
+import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepository;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEntity;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEntity.InvitationStatus;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;

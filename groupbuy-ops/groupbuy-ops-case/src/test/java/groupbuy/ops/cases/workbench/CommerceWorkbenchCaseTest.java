@@ -1,7 +1,7 @@
 package groupbuy.ops.cases.workbench;
 
-import groupbuy.ops.domain.malloperations.MallShopDirectoryPort;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
+import groupbuy.ops.domain.mall.operations.adapter.port.MallShopDirectoryPort;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.domain.workbench.CoreWorkbenchPort;
 import groupbuy.ops.domain.workbench.OperationsWorkbenchRepository;
 import groupbuy.ops.domain.workbench.WorkbenchViews.Shop;

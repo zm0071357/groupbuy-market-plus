@@ -1,14 +1,14 @@
 package groupbuy.ops.cases.shop;
 
 import groupbuy.ops.cases.IShopMembershipCaseService;
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
-import groupbuy.ops.domain.identity.adapter.repository.IPlatformLoginRepository;
-import groupbuy.ops.domain.shop.adapter.port.IShopContactProofPort;
-import groupbuy.ops.domain.shop.adapter.port.IShopContactProofPort.Purpose;
-import groupbuy.ops.domain.shop.adapter.port.IShopMallStatusPort;
-import groupbuy.ops.domain.shop.adapter.repository.IShopContactRepository;
-import groupbuy.ops.domain.shop.model.valobj.AuthorizedShopVO;
-import groupbuy.ops.domain.shop.model.valobj.ShopMembershipStatusEnum;
+import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.account.identity.adapter.repository.IPlatformLoginRepository;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopContactProofPort;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopContactProofPort.Purpose;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopMallStatusPort;
+import groupbuy.ops.domain.shop.onboarding.adapter.repository.IShopContactRepository;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.AuthorizedShopVO;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopMembershipStatusEnum;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.OpsErrorCodeEnum;
@@ -20,9 +20,9 @@ import org.springframework.stereotype.Service;
 import java.util.HashMap;
 import java.util.Map;
 
-import static groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum.MERCHANT;
-import static groupbuy.ops.domain.shop.model.valobj.ShopMembershipStatusEnum.ACTIVE;
-import static groupbuy.ops.domain.shop.model.valobj.ShopMembershipStatusEnum.PENDING_CONFIRMATION;
+import static groupbuy.ops.domain.account.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum.MERCHANT;
+import static groupbuy.ops.domain.shop.onboarding.model.valobj.ShopMembershipStatusEnum.ACTIVE;
+import static groupbuy.ops.domain.shop.onboarding.model.valobj.ShopMembershipStatusEnum.PENDING_CONFIRMATION;
 
 /** 按当前商铺授权和商城启用状态保护商铺工作区。 */
 @MerchantFeatureComponent

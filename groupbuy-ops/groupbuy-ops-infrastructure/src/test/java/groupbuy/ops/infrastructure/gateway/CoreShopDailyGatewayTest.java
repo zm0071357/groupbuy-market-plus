@@ -3,7 +3,7 @@ package groupbuy.ops.infrastructure.gateway;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

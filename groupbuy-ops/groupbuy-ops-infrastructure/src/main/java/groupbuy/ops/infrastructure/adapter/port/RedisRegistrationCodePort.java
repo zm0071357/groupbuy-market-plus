@@ -1,8 +1,8 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
-import groupbuy.ops.domain.account.adapter.port.IRegistrationCodePort;
-import groupbuy.ops.domain.account.model.valobj.RegistrationCodeVO;
-import groupbuy.ops.domain.account.model.valobj.VerificationPurposeEnum;
+import groupbuy.ops.domain.account.merchant.adapter.port.IRegistrationCodePort;
+import groupbuy.ops.domain.account.merchant.model.valobj.RegistrationCodeVO;
+import groupbuy.ops.domain.account.merchant.model.valobj.VerificationPurposeEnum;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;

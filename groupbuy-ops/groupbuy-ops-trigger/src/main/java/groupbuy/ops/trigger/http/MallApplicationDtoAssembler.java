@@ -4,8 +4,8 @@ import groupbuy.ops.api.dto.MallApplicationDTO.ApplicationResponseDTO;
 import groupbuy.ops.api.dto.MallApplicationDTO.ProgressResponseDTO;
 import groupbuy.ops.api.dto.MallApplicationDTO.ResubmitRequestDTO;
 import groupbuy.ops.api.dto.MallApplicationDTO.SubmitRequestDTO;
-import groupbuy.ops.domain.mall.model.entity.MallApplicationEntity;
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationDetailsVO;
+import groupbuy.ops.domain.mall.onboarding.model.entity.MallApplicationEntity;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationDetailsVO;
 
 /** 将商城入驻 HTTP 数据形状转换为领域资料和对外视图。 */
 final class MallApplicationDtoAssembler {

@@ -1,7 +1,7 @@
 package groupbuy.ops.cases;
 
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
-import groupbuy.ops.domain.shop.model.valobj.AuthorizedShopVO;
+import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.AuthorizedShopVO;
 
 import java.util.List;
 

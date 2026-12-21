@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationActorVO;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationActorVO;
 import groupbuy.ops.api.dto.MallApplicationDTO.ProgressResponseDTO;
 import groupbuy.ops.api.dto.MallApplicationDTO.ResubmitRequestDTO;
 import groupbuy.ops.api.dto.MallApplicationDTO.SubmitRequestDTO;

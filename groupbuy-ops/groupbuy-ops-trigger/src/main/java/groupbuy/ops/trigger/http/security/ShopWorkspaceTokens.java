@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http.security;
 
-import groupbuy.ops.domain.shopsso.ShopSsoException;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 

@@ -1,6 +1,6 @@
 package groupbuy.ops.infrastructure.dao;
 
-import groupbuy.ops.domain.campaign.CampaignModels.*;
+import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.Instant;

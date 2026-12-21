@@ -1,9 +1,9 @@
 package groupbuy.ops.infrastructure.gateway;
 
-import groupbuy.ops.domain.campaign.CampaignModels.Campaign;
-import groupbuy.ops.domain.campaign.ShopCampaignCorePort;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.Enrollment;
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
+import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.Campaign;
+import groupbuy.ops.domain.activity.campaign.adapter.port.ShopCampaignCorePort;
+import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.Enrollment;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;

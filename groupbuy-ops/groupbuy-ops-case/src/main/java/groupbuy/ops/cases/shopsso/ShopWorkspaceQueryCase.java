@@ -1,8 +1,8 @@
 package groupbuy.ops.cases.shopsso;
 
-import groupbuy.ops.domain.shopsso.ShopWorkspaceQueryPort;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceQueryPort.*;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import groupbuy.ops.domain.shop.access.adapter.port.ShopWorkspaceQueryPort;
+import groupbuy.ops.domain.shop.access.adapter.port.ShopWorkspaceQueryPort.*;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.stereotype.Service;
 

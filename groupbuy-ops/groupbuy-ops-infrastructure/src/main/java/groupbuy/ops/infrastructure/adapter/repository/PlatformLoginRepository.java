@@ -1,8 +1,8 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO;
-import groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
-import groupbuy.ops.domain.identity.adapter.repository.IPlatformLoginRepository;
+import groupbuy.ops.domain.account.identity.model.valobj.PlatformLoginIdentityVO;
+import groupbuy.ops.domain.account.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
+import groupbuy.ops.domain.account.identity.adapter.repository.IPlatformLoginRepository;
 import groupbuy.ops.infrastructure.dao.IPlatformLoginDao;
 import groupbuy.ops.infrastructure.dao.po.PlatformLoginPO;
 import jakarta.annotation.Resource;

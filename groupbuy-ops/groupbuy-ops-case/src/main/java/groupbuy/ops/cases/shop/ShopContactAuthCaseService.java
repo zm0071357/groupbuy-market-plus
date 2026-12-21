@@ -2,11 +2,11 @@ package groupbuy.ops.cases.shop;
 
 import groupbuy.ops.cases.IMerchantAuthCaseService;
 import groupbuy.ops.cases.IShopContactAuthCaseService;
-import groupbuy.ops.domain.account.adapter.port.IMerchantPasswordPort;
-import groupbuy.ops.domain.account.service.AccountPolicy;
-import groupbuy.ops.domain.shop.adapter.port.IShopContactProofPort;
-import groupbuy.ops.domain.shop.adapter.port.IShopContactProofPort.Purpose;
-import groupbuy.ops.domain.shop.adapter.repository.IShopContactRepository;
+import groupbuy.ops.domain.account.merchant.adapter.port.IMerchantPasswordPort;
+import groupbuy.ops.domain.account.merchant.service.AccountPolicy;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopContactProofPort;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopContactProofPort.Purpose;
+import groupbuy.ops.domain.shop.onboarding.adapter.repository.IShopContactRepository;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;

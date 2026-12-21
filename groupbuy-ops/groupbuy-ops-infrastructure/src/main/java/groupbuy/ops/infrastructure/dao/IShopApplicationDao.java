@@ -1,6 +1,6 @@
 package groupbuy.ops.infrastructure.dao;
 
-import groupbuy.ops.domain.shop.model.valobj.ShopApplicationStatusEnum;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationStatusEnum;
 import groupbuy.ops.infrastructure.dao.po.ShopAccountPO;
 import groupbuy.ops.infrastructure.dao.po.ShopApplicationPO;
 import org.apache.ibatis.annotations.Param;

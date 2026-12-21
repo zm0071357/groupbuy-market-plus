@@ -1,8 +1,8 @@
 package groupbuy.ops.infrastructure.dao.po;
 
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallInvitationEntity.InvitationStatus;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity.TransferStatus;
-import groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity.TransferType;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEntity.InvitationStatus;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity.TransferStatus;
+import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity.TransferType;
 
 import java.time.Instant;
 

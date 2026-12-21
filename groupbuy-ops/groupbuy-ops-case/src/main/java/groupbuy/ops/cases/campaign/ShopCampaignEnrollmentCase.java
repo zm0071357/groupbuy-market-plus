@@ -1,16 +1,16 @@
 package groupbuy.ops.cases.campaign;
 
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
-import groupbuy.ops.domain.campaign.CampaignRules;
-import groupbuy.ops.domain.campaign.ICampaignRepository;
-import groupbuy.ops.domain.campaign.ShopCampaignEnrollmentRepository;
-import groupbuy.ops.domain.shop.adapter.port.IShopMallStatusPort;
-import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
-import groupbuy.ops.domain.shopdaily.ShopDailyCorePort;
-import groupbuy.ops.domain.shopdaily.ShopDailyRepository;
-import groupbuy.ops.domain.shopdaily.ShopSkuPort;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.activity.campaign.service.CampaignRules;
+import groupbuy.ops.domain.activity.campaign.adapter.repository.ICampaignRepository;
+import groupbuy.ops.domain.activity.campaign.adapter.repository.ShopCampaignEnrollmentRepository;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopMallStatusPort;
+import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopDailyCorePort;
+import groupbuy.ops.domain.activity.daily.adapter.repository.ShopDailyRepository;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
@@ -22,9 +22,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static groupbuy.ops.domain.campaign.CampaignModels.*;
-import static groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.*;
-import static groupbuy.ops.domain.campaign.ShopCampaignEnrollmentRules.*;
+import static groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
+import static groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.*;
+import static groupbuy.ops.domain.activity.campaign.service.ShopCampaignEnrollmentRules.*;
 
 /** 以新版单店会话接入商城大促报名及原商城审核权限。 */
 @MerchantFeatureComponent

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="groupbuy.ops.infrastructure.dao.IDeveloperMallDao">
-    <resultMap id="mall" type="groupbuy.ops.domain.developer.model.valobj.DeveloperMallVO$Mall">
+    <resultMap id="mall" type="groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallVO$Mall">
         <constructor>
             <idArg column="mall_id" javaType="string"/>
             <arg column="mall_name" javaType="string"/>
@@ -37,7 +37,7 @@
             <arg column="email" javaType="string"/>
             <arg column="permissions" javaType="string"/>
             <arg column="expires_at" javaType="java.time.Instant"/>
-            <arg column="status" javaType="groupbuy.ops.domain.developer.model.entity.DeveloperMallInvitationEntity$InvitationStatus"/>
+            <arg column="status" javaType="groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEntity$InvitationStatus"/>
         </constructor>
     </resultMap>
 
@@ -46,8 +46,8 @@
             <idArg column="id" javaType="_long"/>
             <arg column="mall_id" javaType="string"/>
             <arg column="mall_name" javaType="string"/>
-            <arg column="transfer_type" javaType="groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity$TransferType"/>
-            <arg column="status" javaType="groupbuy.ops.domain.developer.model.entity.DeveloperMallTransferEntity$TransferStatus"/>
+            <arg column="transfer_type" javaType="groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity$TransferType"/>
+            <arg column="status" javaType="groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity$TransferStatus"/>
             <arg column="from_account_id" javaType="_long"/>
             <arg column="to_account_id" javaType="_long"/>
             <arg column="evidence" javaType="string"/>

@@ -1,6 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.system.adapter.repository.IOpsLogoutRepository;
+import groupbuy.ops.domain.account.ops.adapter.repository.IOpsLogoutRepository;
 import groupbuy.ops.infrastructure.dao.IOpsLogoutTaskDao;
 import groupbuy.ops.infrastructure.dao.IOpsSystemDao;
 import org.h2.jdbcx.JdbcDataSource;

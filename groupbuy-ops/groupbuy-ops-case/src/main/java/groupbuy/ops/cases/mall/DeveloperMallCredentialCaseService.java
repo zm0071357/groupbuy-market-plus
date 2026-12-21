@@ -1,10 +1,10 @@
 package groupbuy.ops.cases.mall;
 
-import groupbuy.ops.domain.developer.adapter.repository.IDeveloperMallCredentialIssuanceRepository;
-import groupbuy.ops.domain.developer.adapter.repository.IDeveloperMallRepository;
-import groupbuy.ops.domain.developer.service.DeveloperMallService;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort.CredentialVO;
+import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallCredentialIssuanceRepository;
+import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepository;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.OpsErrorCodeEnum;
@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
-import static groupbuy.ops.domain.developer.model.valobj.DeveloperMallPermissionEnum.CREDENTIAL;
+import static groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum.CREDENTIAL;
 
 /** 由商城授权成员领取或轮换接口凭证。 */
 @MerchantFeatureComponent

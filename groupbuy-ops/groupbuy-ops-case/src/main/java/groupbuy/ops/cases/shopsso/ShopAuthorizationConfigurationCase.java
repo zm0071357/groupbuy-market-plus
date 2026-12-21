@@ -1,15 +1,15 @@
 package groupbuy.ops.cases.shopsso;
 
-import groupbuy.ops.domain.developer.adapter.repository.IDeveloperMallRepository;
-import groupbuy.ops.domain.developer.service.DeveloperMallService;
-import groupbuy.ops.domain.shopsso.ShopAuthorizationConfigurationRepository;
-import groupbuy.ops.domain.shopsso.ShopAuthorizationConfigurationRepository.View;
+import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepository;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
+import groupbuy.ops.domain.mall.integration.adapter.repository.ShopAuthorizationConfigurationRepository;
+import groupbuy.ops.domain.mall.integration.adapter.repository.ShopAuthorizationConfigurationRepository.View;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.stereotype.Service;
 
-import static groupbuy.ops.domain.developer.model.valobj.DeveloperMallPermissionEnum.CONFIGURATION;
+import static groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum.CONFIGURATION;
 
 /** 按商城开发者配置权限管理授权核验服务。 */
 @MerchantFeatureComponent

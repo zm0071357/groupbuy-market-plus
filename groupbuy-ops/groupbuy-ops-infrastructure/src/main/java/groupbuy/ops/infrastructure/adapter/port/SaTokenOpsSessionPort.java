@@ -3,7 +3,7 @@ package groupbuy.ops.infrastructure.adapter.port;
 import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
-import groupbuy.ops.domain.system.adapter.port.IOpsSessionPort;
+import groupbuy.ops.domain.account.ops.adapter.port.IOpsSessionPort;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;

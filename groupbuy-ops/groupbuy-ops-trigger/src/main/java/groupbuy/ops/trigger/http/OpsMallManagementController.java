@@ -8,7 +8,7 @@ import groupbuy.ops.api.dto.MallManagementDTO.UpdateNameRequestDTO;
 import groupbuy.ops.api.mall.OpsMallManagementApi;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.IMallManagementCaseService;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort.CredentialVO;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import jakarta.annotation.Resource;
 import org.springframework.http.CacheControl;

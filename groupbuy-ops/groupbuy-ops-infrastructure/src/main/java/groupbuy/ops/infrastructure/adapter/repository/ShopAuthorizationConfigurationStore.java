@@ -1,7 +1,7 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.shopsso.ShopAuthorizationConfigurationRepository;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
+import groupbuy.ops.domain.mall.integration.adapter.repository.ShopAuthorizationConfigurationRepository;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.infrastructure.dao.ShopAuthorizationConfigurationDao;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;

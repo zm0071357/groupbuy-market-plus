@@ -14,7 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static groupbuy.ops.domain.campaign.ShopCampaignEnrollmentModels.*;
+import static groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShopCampaignEnrollmentPersistenceTest {

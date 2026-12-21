@@ -1,6 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
-import groupbuy.ops.domain.developer.adapter.port.IDeveloperInvitationMailPort;
+import groupbuy.ops.domain.mall.developer.adapter.port.IDeveloperInvitationMailPort;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;

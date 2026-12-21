@@ -1,7 +1,7 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.system.adapter.repository.IOpsLogoutRepository;
-import groupbuy.ops.domain.system.model.entity.OpsLogoutTaskEntity;
+import groupbuy.ops.domain.account.ops.adapter.repository.IOpsLogoutRepository;
+import groupbuy.ops.domain.account.ops.model.entity.OpsLogoutTaskEntity;
 import groupbuy.ops.infrastructure.dao.IOpsLogoutTaskDao;
 import groupbuy.ops.infrastructure.dao.IOpsSystemDao;
 import jakarta.annotation.Resource;

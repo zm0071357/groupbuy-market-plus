@@ -1,6 +1,6 @@
 package groupbuy.ops.cases;
 
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 
 /** 商城开发者注册、认证及会话管理的用例。 */
 public interface IMerchantAuthCaseService {

@@ -1,10 +1,10 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.account.adapter.repository.IMerchantAccountRepository.UsernameAllocation;
-import groupbuy.ops.domain.account.model.valobj.AccountRoleEnum;
-import groupbuy.ops.domain.shop.adapter.repository.IShopContactRepository;
-import groupbuy.ops.domain.shop.model.valobj.AuthorizedShopVO;
-import groupbuy.ops.domain.shop.model.valobj.ShopMembershipStatusEnum;
+import groupbuy.ops.domain.account.merchant.adapter.repository.IMerchantAccountRepository.UsernameAllocation;
+import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
+import groupbuy.ops.domain.shop.onboarding.adapter.repository.IShopContactRepository;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.AuthorizedShopVO;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopMembershipStatusEnum;
 import groupbuy.ops.infrastructure.dao.IMerchantAccountDao;
 import groupbuy.ops.infrastructure.dao.IPlatformLoginDao;
 import groupbuy.ops.infrastructure.dao.IShopMembershipDao;
@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 
-import static groupbuy.ops.domain.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum.MERCHANT;
+import static groupbuy.ops.domain.account.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum.MERCHANT;
 
 /** 保持开户联系人、全局身份和商铺授权之间的事务一致性。 */
 @Repository

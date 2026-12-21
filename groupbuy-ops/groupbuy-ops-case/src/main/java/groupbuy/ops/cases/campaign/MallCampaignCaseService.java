@@ -1,13 +1,13 @@
 package groupbuy.ops.cases.campaign;
 
 import groupbuy.ops.cases.IShopMembershipCaseService;
-import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
-import groupbuy.ops.domain.campaign.CampaignModels.*;
-import groupbuy.ops.domain.campaign.CampaignRules;
-import groupbuy.ops.domain.campaign.ICampaignCorePort;
-import groupbuy.ops.domain.campaign.ICampaignRepository;
-import groupbuy.ops.domain.shop.adapter.port.IShopMallStatusPort;
-import groupbuy.ops.domain.shop.model.valobj.AuthorizedShopVO;
+import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
+import groupbuy.ops.domain.activity.campaign.service.CampaignRules;
+import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort;
+import groupbuy.ops.domain.activity.campaign.adapter.repository.ICampaignRepository;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopMallStatusPort;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.AuthorizedShopVO;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;

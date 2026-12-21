@@ -1,7 +1,7 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.domain.account.adapter.port.IMerchantPasswordPort;
+import groupbuy.ops.domain.account.merchant.adapter.port.IMerchantPasswordPort;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 

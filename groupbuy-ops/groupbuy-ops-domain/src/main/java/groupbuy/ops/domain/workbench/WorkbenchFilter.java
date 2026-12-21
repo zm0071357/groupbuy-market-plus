@@ -1,7 +1,7 @@
 package groupbuy.ops.domain.workbench;
 
-import groupbuy.ops.domain.shopsso.ShopAuthorization;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopAuthorization;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;

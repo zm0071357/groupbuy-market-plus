@@ -1,13 +1,13 @@
 package groupbuy.ops.cases.system;
 
 import groupbuy.ops.cases.IOpsSystemCaseService;
-import groupbuy.ops.domain.system.model.valobj.PermissionGrantVO;
-import groupbuy.ops.domain.system.model.valobj.PermissionKindEnum;
-import groupbuy.ops.domain.system.model.valobj.RoleCodeEnum;
-import groupbuy.ops.domain.system.model.valobj.SessionIdentityVO;
-import groupbuy.ops.domain.system.adapter.port.IOpsSessionPort;
-import groupbuy.ops.domain.identity.adapter.repository.IPlatformLoginRepository;
-import groupbuy.ops.domain.system.service.ISystemManagementService;
+import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.account.ops.model.valobj.PermissionKindEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
+import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
+import groupbuy.ops.domain.account.ops.adapter.port.IOpsSessionPort;
+import groupbuy.ops.domain.account.identity.adapter.repository.IPlatformLoginRepository;
+import groupbuy.ops.domain.account.ops.service.ISystemManagementService;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
 import org.junit.jupiter.api.BeforeEach;

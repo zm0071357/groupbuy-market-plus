@@ -1,8 +1,8 @@
 package groupbuy.ops.cases.shopsso;
 
-import groupbuy.ops.domain.shopsso.ShopSsoException;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceQueryPort;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
+import groupbuy.ops.domain.shop.access.adapter.port.ShopWorkspaceQueryPort;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

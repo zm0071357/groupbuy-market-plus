@@ -1,7 +1,7 @@
 package groupbuy.ops.infrastructure.dao;
 
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationActorVO;
-import groupbuy.ops.domain.mall.model.valobj.MallApplicationStatusEnum;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationActorVO;
+import groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationStatusEnum;
 import groupbuy.ops.infrastructure.dao.po.MallApplicationPO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;

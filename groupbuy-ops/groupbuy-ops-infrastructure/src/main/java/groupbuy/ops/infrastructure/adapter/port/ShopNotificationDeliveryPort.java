@@ -1,7 +1,7 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
-import groupbuy.ops.domain.shop.adapter.port.IShopNotificationDeliveryPort;
-import groupbuy.ops.domain.shop.model.valobj.ShopNotificationVO;
+import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopNotificationDeliveryPort;
+import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopNotificationVO;
 import groupbuy.ops.infrastructure.gateway.ShopCallbackGatewayService;
 import groupbuy.ops.infrastructure.gateway.dto.ShopReviewCallbackDTO;
 import jakarta.annotation.Resource;

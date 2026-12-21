@@ -1,7 +1,7 @@
 package groupbuy.ops.cases.system;
 
 import groupbuy.ops.cases.IOpsLogoutCaseService;
-import groupbuy.ops.domain.system.service.IOpsLogoutService;
+import groupbuy.ops.domain.account.ops.service.IOpsLogoutService;
 import groupbuy.ops.types.common.SanitizedException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;

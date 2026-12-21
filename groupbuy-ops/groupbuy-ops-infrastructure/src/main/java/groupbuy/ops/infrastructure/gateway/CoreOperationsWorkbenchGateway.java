@@ -2,7 +2,7 @@ package groupbuy.ops.infrastructure.gateway;
 
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.domain.workbench.CoreWorkbenchPort;
 import groupbuy.ops.domain.workbench.WorkbenchFilter;
 import groupbuy.ops.domain.workbench.WorkbenchViews.*;

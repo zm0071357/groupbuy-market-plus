@@ -2,10 +2,10 @@ package groupbuy.ops.infrastructure.gateway;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.malloperations.MallOperationsAuthorizationPort;
-import groupbuy.ops.domain.shopsso.ShopAuthorization;
-import groupbuy.ops.domain.shopsso.ShopAuthorizationPort;
-import groupbuy.ops.domain.shopsso.ShopSsoException;
+import groupbuy.ops.domain.mall.operations.adapter.port.MallOperationsAuthorizationPort;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopAuthorization;
+import groupbuy.ops.domain.shop.access.adapter.port.ShopAuthorizationPort;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.infrastructure.adapter.repository.ShopAuthorizationConfigurationStore;
 import org.springframework.stereotype.Component;
 

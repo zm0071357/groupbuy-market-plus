@@ -1,11 +1,11 @@
 package groupbuy.ops.cases.mall;
 
-import groupbuy.ops.domain.developer.adapter.repository.IDeveloperMallCredentialIssuanceRepository;
-import groupbuy.ops.domain.developer.adapter.repository.IDeveloperMallRepository;
-import groupbuy.ops.domain.developer.model.valobj.DeveloperMallVO.Mall;
-import groupbuy.ops.domain.developer.service.DeveloperMallService;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort;
-import groupbuy.ops.domain.mall.adapter.port.ICoreMallManagementPort.CredentialVO;
+import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallCredentialIssuanceRepository;
+import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepository;
+import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallVO.Mall;
+import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.OpsErrorCodeEnum;
@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import java.util.function.Function;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import static groupbuy.ops.domain.developer.model.valobj.DeveloperMallPermissionEnum.CREDENTIAL;
+import static groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum.CREDENTIAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;

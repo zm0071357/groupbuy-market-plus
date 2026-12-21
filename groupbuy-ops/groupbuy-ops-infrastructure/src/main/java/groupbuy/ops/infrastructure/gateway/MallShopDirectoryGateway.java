@@ -2,8 +2,8 @@ package groupbuy.ops.infrastructure.gateway;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.domain.malloperations.MallShopDirectoryPort;
-import groupbuy.ops.domain.shopsso.ShopAuthorization;
+import groupbuy.ops.domain.mall.operations.adapter.port.MallShopDirectoryPort;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopAuthorization;
 import groupbuy.ops.infrastructure.adapter.repository.MallShopDirectoryConfigurationStore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;

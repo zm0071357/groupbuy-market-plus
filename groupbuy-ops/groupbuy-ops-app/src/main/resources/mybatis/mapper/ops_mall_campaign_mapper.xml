@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="groupbuy.ops.infrastructure.dao.ICampaignDao">
-    <resultMap id="access" type="groupbuy.ops.domain.campaign.CampaignModels$Access">
+    <resultMap id="access" type="groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels$Access">
         <constructor>
             <arg column="mall_id" javaType="string"/>
             <arg column="can_publish" javaType="_boolean"/>
@@ -9,7 +9,7 @@
             <arg column="is_owner" javaType="_boolean"/>
         </constructor>
     </resultMap>
-    <resultMap id="grant" type="groupbuy.ops.domain.campaign.CampaignModels$Grant">
+    <resultMap id="grant" type="groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels$Grant">
         <constructor>
             <arg column="account_id" javaType="_long"/>
             <arg column="can_publish" javaType="_boolean"/>
@@ -27,7 +27,7 @@
             <arg column="start_time" javaType="java.time.Instant"/>
             <arg column="end_time" javaType="java.time.Instant"/>
             <arg column="campaign_rules" javaType="string"/>
-            <arg column="status" javaType="groupbuy.ops.domain.campaign.CampaignModels$CampaignStatus"/>
+            <arg column="status" javaType="groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels$CampaignStatus"/>
         </constructor>
     </resultMap>
     <resultMap id="submission" type="groupbuy.ops.infrastructure.dao.ICampaignDao$SubmissionRow">
@@ -38,7 +38,7 @@
             <arg column="shop_account_id" javaType="_long"/>
             <arg column="merchant_id" javaType="string"/>
             <arg column="offer_json" javaType="string"/>
-            <arg column="status" javaType="groupbuy.ops.domain.campaign.CampaignModels$SubmissionStatus"/>
+            <arg column="status" javaType="groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels$SubmissionStatus"/>
             <arg column="reason" javaType="string"/>
             <arg column="activity_id" javaType="long"/>
             <arg column="needs_offline" javaType="_boolean"/>

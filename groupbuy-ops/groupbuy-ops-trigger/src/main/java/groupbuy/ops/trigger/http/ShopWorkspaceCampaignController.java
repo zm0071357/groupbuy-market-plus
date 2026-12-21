@@ -4,7 +4,7 @@ import groupbuy.ops.api.dto.ShopCampaignEnrollmentDTO.*;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.campaign.ShopCampaignEnrollmentCase;
 import groupbuy.ops.cases.shopsso.ShopSsoCaseService;
-import groupbuy.ops.domain.shopsso.ShopWorkspaceSession;
+import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.trigger.http.exception.ShopSsoEndpoint;
 import groupbuy.ops.trigger.http.security.ShopWorkspaceTokens;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;

@@ -3,7 +3,7 @@ package groupbuy.ops.trigger.http;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.shop.ShopAuthorizationConfigurationApi;
 import groupbuy.ops.cases.shopsso.ShopAuthorizationConfigurationCase;
-import groupbuy.ops.domain.shopsso.ShopAuthorizationConfigurationRepository.View;
+import groupbuy.ops.domain.mall.integration.adapter.repository.ShopAuthorizationConfigurationRepository.View;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
