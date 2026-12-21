@@ -1,5 +1,6 @@
 package groupbuy.ops.cases.shopdaily;
 
+import groupbuy.ops.domain.campaign.CampaignSkuReservationPort;
 import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
 import groupbuy.ops.domain.shopdaily.ShopDailyCorePort;
 import groupbuy.ops.domain.shopdaily.ShopDailyRepository;
@@ -29,7 +30,8 @@ class ShopDailyCaseServiceTest {
     private final ShopDailyRepository repo = mock(ShopDailyRepository.class);
     private final ShopSkuPort sku = mock(ShopSkuPort.class);
     private final ShopDailyCorePort core = mock(ShopDailyCorePort.class);
-    private final ShopDailyCaseService service = new ShopDailyCaseService(repo, sku, core, Clock.fixed(now, ZoneOffset.UTC));
+    private final CampaignSkuReservationPort reservations = mock(CampaignSkuReservationPort.class);
+    private final ShopDailyCaseService service = new ShopDailyCaseService(repo, sku, core, reservations, Clock.fixed(now, ZoneOffset.UTC));
 
     @Test
     void lateRestoreMustNotPublish() {
@@ -60,10 +62,24 @@ class ShopDailyCaseServiceTest {
 
     @Test
     void conflictingScheduleKeepsEntirePreviousConfiguration() {
+        assertConflictingEdit(false);
+    }
+
+    @Test
+    void approvedCampaignKeepsItsSlotAgainstADailyScheduleEdit() {
+        assertConflictingEdit(true);
+    }
+
+    private void assertConflictingEdit(boolean campaignReserved) {
         var activity = row(SCHEDULED, now.plusSeconds(120));
         when(repo.withShopLock(eq("mall"), eq("merchant"), any())).thenAnswer(call -> call.<Supplier<?>>getArgument(2).get());
         when(repo.find("mall", "merchant", activity.id())).thenReturn(Optional.of(activity));
-        when(repo.overlaps(any())).thenReturn(true);
+        if (campaignReserved) {
+            when(reservations.hasReservation("mall", "merchant", activity.spec().skuId(),
+                    activity.spec().startTime(), activity.spec().endTime())).thenReturn(true);
+        } else {
+            when(repo.overlaps(any())).thenReturn(true);
+        }
         when(sku.verify(eq("mall"), eq("external"), anyList())).thenReturn(verified(now.minusSeconds(30)));
         var manager = new ShopWorkspaceSession(new ShopSsoGrant("mall", "id", "login", "external",
                 new ShopAuthorization("ALLOWED", "MANAGE", "a", "ACTIVE", "b", "shop")), "merchant", "mall", "shop");

@@ -48,6 +48,8 @@ sa-token:
 
 groupbuy:
   shop:
+    campaign:
+      scheduler-enabled: ${GROUPBUY_SHOP_CAMPAIGN_SCHEDULER_ENABLED:false}
     daily:
       scheduler-enabled: ${GROUPBUY_SHOP_DAILY_SCHEDULER_ENABLED:false}
     sso:

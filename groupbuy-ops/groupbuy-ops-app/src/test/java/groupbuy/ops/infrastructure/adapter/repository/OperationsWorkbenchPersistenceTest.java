@@ -70,6 +70,16 @@ class OperationsWorkbenchPersistenceTest {
                     (2,9,'mall-a','a','sku-2','APPROVED',NULL,0), (3,9,'mall-a','b','sku-3','PENDING',NULL,0),
                     (4,9,'mall-b','other','sku-4','ACTIVE',92,0), (5,9,'mall-a','c','sku-5','WITHDRAWN',NULL,0)
                 """);
+        jdbc.execute("""
+                CREATE TABLE ops_shop_campaign_enrollment (id BIGINT, campaign_id BIGINT, mall_id VARCHAR(32),
+                    external_shop_id VARCHAR(128), sku_id VARCHAR(32), status VARCHAR(30), activity_id VARCHAR(24), ever_approved BOOLEAN)
+                """);
+        jdbc.execute("""
+                INSERT INTO ops_shop_campaign_enrollment VALUES
+                    (21,9,'mall-a','a','sku-1','ACTIVE','91',TRUE),
+                    (22,9,'mall-a','new-shop','sku-8','ACTIVE','97',TRUE),
+                    (23,9,'mall-a','another','sku-9','PENDING',NULL,FALSE)
+                """);
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(dataSource);
         factory.setMapperLocations(new ClassPathResource("mybatis/mapper/operations_workbench_mapper.xml"));
@@ -89,8 +99,8 @@ class OperationsWorkbenchPersistenceTest {
         assertEquals(1, repo.shops("mall-a", 0, 10).size());
         var campaigns = repo.campaigns("mall-a", null, Instant.parse("2026-12-21T10:00:00Z"), 0, 20);
         assertEquals(1, campaigns.size());
-        assertEquals(2L, campaigns.get(0).participatingShops());
-        assertEquals(1L, campaigns.get(0).activeSkus());
+        assertEquals(3L, campaigns.get(0).participatingShops());
+        assertEquals(2L, campaigns.get(0).activeSkus());
         assertEquals(0L, repo.campaigns("mall-a", null, Instant.parse("2026-12-26T10:00:00Z"), 0, 20).get(0).activeSkus());
     }
 }

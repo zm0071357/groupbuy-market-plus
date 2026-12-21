@@ -55,14 +55,27 @@
     </select>
     <select id="campaigns" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$Campaign">
         SELECT c.id, c.name, c.status, c.start_time AS startTime, c.end_time AS endTime,
-          (SELECT COUNT(DISTINCT p.merchant_id) FROM ops_campaign_submission p
-             WHERE p.mall_id = c.mall_id AND p.campaign_id = c.id
-               AND p.status IN ('APPROVED','ACTIVE','NOT_EFFECTIVE','OFFLINE','WITHDRAWN')) AS participatingShops,
-          (SELECT COUNT(*) FROM ops_campaign_submission p
-             WHERE p.mall_id = c.mall_id AND p.campaign_id = c.id AND p.status = 'ACTIVE'
-               AND p.activity_id IS NOT NULL AND p.needs_offline = 0 AND c.status = 'PUBLISHED'
-               AND c.start_time &lt;= #{now} AND c.end_time > #{now}) AS activeSkus
-        FROM ops_campaign c WHERE c.mall_id = #{mallId} AND c.status IN ('PUBLISHED','ENDED')
+               COALESCE(t.participating_shops, 0) AS participatingShops,
+               CASE WHEN c.status = 'PUBLISHED' AND c.start_time &lt;= #{now} AND c.end_time > #{now}
+                    THEN COALESCE(t.active_skus, 0) ELSE 0 END AS activeSkus
+        FROM ops_campaign c LEFT JOIN (
+          SELECT entries.campaign_id,
+                 COUNT(DISTINCT CASE WHEN entries.approved = 1 THEN entries.shop_scope END) AS participating_shops,
+                 COUNT(DISTINCT CASE WHEN entries.selling = 1
+                     THEN CONCAT(entries.shop_scope, ':', entries.sku_id) END) AS active_skus
+          FROM (
+            SELECT p.campaign_id, p.merchant_id AS shop_scope, p.goods_id AS sku_id,
+                   CASE WHEN p.status IN ('APPROVED','ACTIVE','NOT_EFFECTIVE','OFFLINE','WITHDRAWN') THEN 1 ELSE 0 END AS approved,
+                   CASE WHEN p.status = 'ACTIVE' AND p.activity_id IS NOT NULL AND p.needs_offline = 0 THEN 1 ELSE 0 END AS selling
+            FROM ops_campaign_submission p WHERE p.mall_id = #{mallId}
+            UNION ALL
+            SELECT w.campaign_id, w.external_shop_id AS shop_scope, w.sku_id,
+                   CASE WHEN w.ever_approved = TRUE THEN 1 ELSE 0 END AS approved,
+                   CASE WHEN w.status = 'ACTIVE' AND w.activity_id IS NOT NULL THEN 1 ELSE 0 END AS selling
+            FROM ops_shop_campaign_enrollment w WHERE w.mall_id = #{mallId}
+          ) entries GROUP BY entries.campaign_id
+        ) t ON t.campaign_id = c.id
+        WHERE c.mall_id = #{mallId} AND c.status IN ('PUBLISHED','ENDED')
         <if test="status != null">AND c.status = #{status}</if>
         ORDER BY c.start_time DESC, c.id DESC LIMIT #{take} OFFSET #{offset}
     </select>
@@ -71,7 +84,10 @@
         WHERE mall_id = #{mallId} AND id = #{campaignId} AND status IN ('PUBLISHED','ENDED')
     </select>
     <select id="submissions" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$Submission">
-        SELECT p.id, p.merchant_id AS merchantId, COALESCE(s.workbench_shop_name, registered.workbench_shop_name) AS shopName,
+        SELECT row_data.id, row_data.merchantId, row_data.shopName, row_data.skuId,
+          row_data.status, row_data.activityId, row_data.reason
+        FROM (
+        SELECT CONCAT('legacy-', p.id) AS id, p.id AS sortId, p.merchant_id AS merchantId, COALESCE(s.workbench_shop_name, registered.workbench_shop_name) AS shopName,
           p.goods_id AS skuId, p.status, p.activity_id AS activityId, p.reason
         FROM ops_campaign_submission p LEFT JOIN ops_shop_sso_association s
           ON s.mall_id = p.mall_id AND s.merchant_id = p.merchant_id
@@ -81,7 +97,14 @@
         WHERE p.mall_id = #{mallId} AND p.campaign_id = #{campaignId}
         <if test="merchantId != null">AND (p.merchant_id = #{merchantId} OR registered.merchant_id = #{merchantId})</if>
         <if test="status != null">AND p.status = #{status}</if>
-        ORDER BY p.id DESC LIMIT #{take} OFFSET #{offset}
+        UNION ALL
+        SELECT CONCAT('workspace-', w.id), w.id, w.merchant_id, w.shop_name, w.sku_id,
+               w.status, w.activity_id, w.reason
+        FROM ops_shop_campaign_enrollment w
+        WHERE w.mall_id = #{mallId} AND w.campaign_id = #{campaignId}
+        <if test="merchantId != null">AND w.merchant_id = #{merchantId}</if>
+        <if test="status != null">AND w.status = #{status}</if>
+        ) row_data ORDER BY row_data.sortId DESC, row_data.id DESC LIMIT #{take} OFFSET #{offset}
     </select>
     <select id="shops" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$Shop">
         SELECT merchant_id AS merchantId, external_shop_id AS externalShopId,

@@ -46,11 +46,19 @@ public class CoreShopDailyGateway implements ShopDailyCorePort {
 
     @Override
     public Optional<String> find(ShopDailyActivity activity) {
-        return Optional.ofNullable(call(activity, "GET", "", null)).map(CoreShopDailyGateway::activityId);
+        return find(activity, "shop-daily");
+    }
+
+    Optional<String> find(ShopDailyActivity activity, String route) {
+        return Optional.ofNullable(call(activity, route, "GET", "", null)).map(CoreShopDailyGateway::activityId);
     }
 
     @Override
     public String open(ShopDailyActivity activity) {
+        return open(activity, "shop-daily");
+    }
+
+    String open(ShopDailyActivity activity, String route) {
         var spec = activity.spec();
         var body = new LinkedHashMap<String, Object>(scope(activity));
         body.put("skuId", spec.skuId());
@@ -66,16 +74,20 @@ public class CoreShopDailyGateway implements ShopDailyCorePort {
         if (spec.skipGroupPrice() != null) {
             body.put("skipGroupPrice", spec.skipGroupPrice());
         }
-        return activityId(call(activity, "PUT", "", body));
+        return activityId(call(activity, route, "PUT", "", body));
     }
 
     @Override
     public void end(ShopDailyActivity activity) {
-        call(activity, "POST", "/end", scope(activity));
+        end(activity, "shop-daily");
     }
 
-    private JsonNode call(ShopDailyActivity activity, String method, String suffix, Map<String, ?> body) {
-        String path = "internal/ops/v1/shop-daily/" + encode(activity.publicationId()) + suffix;
+    void end(ShopDailyActivity activity, String route) {
+        call(activity, route, "POST", "/end", scope(activity));
+    }
+
+    private JsonNode call(ShopDailyActivity activity, String route, String method, String suffix, Map<String, ?> body) {
+        String path = "internal/ops/v1/" + route + "/" + encode(activity.publicationId()) + suffix;
         if ("GET".equals(method)) {
             path += "?mallId=" + encode(activity.mallId()) + "&merchantId=" + encode(activity.merchantId());
         }

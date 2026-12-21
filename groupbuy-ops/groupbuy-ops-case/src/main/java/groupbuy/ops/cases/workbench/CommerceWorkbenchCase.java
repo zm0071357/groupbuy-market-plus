@@ -27,7 +27,7 @@ public class CommerceWorkbenchCase {
     private static final Set<String> DAILY_GROUPS = Set.of("CURRENT", "ABNORMAL", "UPCOMING", "ACTIVE", "ALL", "ENDED",
             "SCHEDULED", "ACTIVATING", "FAILED", "RESCHEDULE_REQUIRED", "ENDING");
     private static final Set<String> SUBMISSION_STATES = Set.of("PENDING", "REJECTED", "APPROVED", "AUDIT_TIMEOUT",
-            "WITHDRAWN", "ACTIVE", "NOT_EFFECTIVE", "OFFLINE");
+            "WITHDRAWN", "ACTIVE", "NOT_EFFECTIVE", "OFFLINE", "WAITING_VERIFICATION", "ENDING", "ENDED");
     private final OperationsWorkbenchRepository repository;
     private final CoreWorkbenchPort core;
     private final MallShopDirectoryPort directory;

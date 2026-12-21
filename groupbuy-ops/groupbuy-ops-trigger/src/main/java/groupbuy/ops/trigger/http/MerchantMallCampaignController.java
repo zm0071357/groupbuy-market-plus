@@ -3,6 +3,7 @@ package groupbuy.ops.trigger.http;
 import groupbuy.ops.api.dto.MallCampaignDTO.*;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.campaign.MallCampaignCaseService;
+import groupbuy.ops.cases.campaign.ShopCampaignEnrollmentCase;
 import groupbuy.ops.domain.account.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.campaign.CampaignModels.*;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
@@ -25,9 +26,11 @@ public class MerchantMallCampaignController {
     private static final String SHOP = "/shops/{shopId}/campaigns";
     private static final String GRANTS = "/malls/{mallId}/campaign-grants";
     private final MallCampaignCaseService campaigns;
+    private final ShopCampaignEnrollmentCase workspaceEnrollments;
 
-    public MerchantMallCampaignController(MallCampaignCaseService campaigns) {
+    public MerchantMallCampaignController(MallCampaignCaseService campaigns, ShopCampaignEnrollmentCase workspaceEnrollments) {
         this.campaigns = campaigns;
+        this.workspaceEnrollments = workspaceEnrollments;
     }
 
     @GetMapping("/campaign-access")
@@ -84,7 +87,9 @@ public class MerchantMallCampaignController {
 
     @PostMapping(MALL + "/{id}/end")
     public Response<CampaignResponseDTO> end(@PathVariable String mallId, @PathVariable long id) {
-        return Response.success(campaign(campaigns.end(actor(), mallId, id)));
+        var ended = campaigns.end(actor(), mallId, id);
+        workspaceEnrollments.campaignEnded(mallId, id);
+        return Response.success(campaign(ended));
     }
 
     @GetMapping(MALL + "/{id}/submissions")

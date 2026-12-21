@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.ShopCampaignEnrollmentDao">
+    <sql id="columns">
+        e.id, e.campaign_id AS campaignId, e.mall_id AS mallId, e.merchant_id AS merchantId,
+        e.external_shop_id AS externalShopId, e.shop_name AS shopName, e.sku_id AS skuId, e.goods_name AS goodsName,
+        e.start_at AS startAt, e.end_at AS endAt, e.version, e.status, e.review_status AS reviewStatus,
+        e.approved_offer AS approvedOffer, e.pending_offer AS pendingOffer, e.reason, e.review_reason AS reviewReason,
+        e.publication_id AS publicationId, e.activity_id AS activityId, e.next_attempt_at AS nextAttemptAt,
+        e.submitted_at AS submittedAt, c.name AS campaignName
+    </sql>
+    <sql id="join">
+        FROM ops_shop_campaign_enrollment e
+        JOIN ops_campaign c ON c.id = e.campaign_id AND c.mall_id = e.mall_id
+    </sql>
+    <select id="findSku" resultType="groupbuy.ops.infrastructure.dao.po.ShopCampaignEnrollmentPO">
+        SELECT <include refid="columns"/>
+        <include refid="join"/>
+        WHERE e.mall_id = #{mallId} AND e.campaign_id = #{campaignId} AND e.merchant_id = #{merchantId}
+          AND e.sku_id = #{skuId}
+    </select>
+    <select id="find" resultType="groupbuy.ops.infrastructure.dao.po.ShopCampaignEnrollmentPO">
+        SELECT <include refid="columns"/>
+        <include refid="join"/>
+        WHERE e.mall_id = #{mallId} AND e.campaign_id = #{campaignId} AND e.id = #{id}
+        <if test="merchantId != null">AND e.merchant_id = #{merchantId}</if>
+    </select>
+    <select id="list" resultType="groupbuy.ops.infrastructure.dao.po.ShopCampaignEnrollmentPO">
+        SELECT <include refid="columns"/>
+        <include refid="join"/>
+        WHERE e.mall_id = #{mallId}
+        <if test="merchantId != null">AND e.merchant_id = #{merchantId}</if>
+        <if test="campaignId != null">AND e.campaign_id = #{campaignId}</if>
+        <choose>
+            <when test="reviewType == 'FIRST'">AND e.review_status = 'PENDING' AND e.approved_offer IS NULL</when>
+            <when test="reviewType == 'REVISION'">AND e.review_status = 'PENDING' AND e.approved_offer IS NOT NULL</when>
+        </choose>
+        ORDER BY e.id DESC LIMIT #{take} OFFSET #{offset}
+    </select>
+    <select id="campaigns" resultMap="groupbuy.ops.infrastructure.dao.ICampaignDao.campaign">
+        SELECT id, mall_id, name, rules, registration_start, registration_end, start_time, end_time, campaign_rules, status
+        FROM ops_campaign WHERE mall_id = #{mallId} AND status IN ('PUBLISHED', 'ENDED')
+        <if test="available">
+            AND status = 'PUBLISHED' AND registration_start &lt;= #{now} AND registration_end > #{now}
+        </if>
+        ORDER BY registration_end, id LIMIT #{take} OFFSET #{offset}
+    </select>
+    <select id="counts" resultType="groupbuy.ops.infrastructure.dao.ShopCampaignEnrollmentDao$CampaignCount">
+        SELECT campaign_id AS campaignId, COUNT(*) AS submittedSkus FROM ops_shop_campaign_enrollment
+        WHERE mall_id = #{mallId} AND merchant_id = #{merchantId} AND status &lt;> 'WITHDRAWN'
+          AND campaign_id IN
+        <foreach collection="campaignIds" item="id" open="(" close=")" separator=",">#{id}</foreach>
+        GROUP BY campaign_id
+    </select>
+    <insert id="insert">
+        INSERT INTO ops_shop_campaign_enrollment (campaign_id, mall_id, merchant_id, external_shop_id, shop_name,
+          sku_id, goods_name, start_at, end_at, version, status, review_status, approved_offer, pending_offer,
+          reason, review_reason, publication_id, activity_id, next_attempt_at, submitted_at)
+        VALUES (#{campaignId}, #{mallId}, #{merchantId}, #{externalShopId}, #{shopName},
+          #{skuId}, #{goodsName}, #{startAt}, #{endAt}, #{version}, #{status}, #{reviewStatus},
+          #{approvedOffer,jdbcType=VARCHAR}, #{pendingOffer,jdbcType=VARCHAR}, #{reason}, #{reviewReason},
+          #{publicationId}, #{activityId}, #{nextAttemptAt}, #{submittedAt})
+    </insert>
+    <update id="replace">
+        UPDATE ops_shop_campaign_enrollment SET version = #{row.version}, status = #{row.status},
+          review_status = #{row.reviewStatus}, goods_name = #{row.goodsName},
+          ever_approved = CASE WHEN #{row.approvedOffer,jdbcType=VARCHAR} IS NOT NULL THEN TRUE ELSE ever_approved END,
+          approved_offer = #{row.approvedOffer,jdbcType=VARCHAR}, pending_offer = #{row.pendingOffer,jdbcType=VARCHAR},
+          reason = #{row.reason}, review_reason = #{row.reviewReason}, publication_id = #{row.publicationId},
+          activity_id = #{row.activityId}, next_attempt_at = #{row.nextAttemptAt}, submitted_at = #{row.submittedAt}
+        WHERE id = #{row.id} AND mall_id = #{row.mallId} AND merchant_id = #{row.merchantId} AND version = #{expected}
+    </update>
+    <select id="due" resultType="groupbuy.ops.infrastructure.dao.po.ShopCampaignEnrollmentPO">
+        SELECT <include refid="columns"/>
+        <include refid="join"/>
+        WHERE (
+          (e.status IN ('PENDING','APPROVED','WAITING_VERIFICATION') AND e.start_at &lt;= #{now}
+            AND (e.next_attempt_at IS NULL OR e.next_attempt_at &lt;= #{now}))
+          OR (e.status = 'ENDING' AND e.next_attempt_at &lt;= #{now})
+          OR (e.status = 'ACTIVE' AND (c.status = 'ENDED' OR e.end_at &lt;= #{now}))
+          OR (e.status IN ('PENDING','APPROVED') AND c.status = 'ENDED'
+              AND e.start_at > #{now} AND (e.next_attempt_at IS NULL OR e.next_attempt_at = e.start_at))
+        )
+        ORDER BY COALESCE(e.next_attempt_at, e.start_at), e.id LIMIT #{limit}
+    </select>
+    <select id="externalShopId" resultType="string">
+        SELECT external_shop_id FROM ops_shop_sso_association
+        WHERE mall_id = #{mallId} AND merchant_id = #{merchantId}
+    </select>
+    <select id="hasReservation" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM ops_shop_campaign_enrollment e
+            JOIN ops_campaign c ON c.id = e.campaign_id AND c.mall_id = e.mall_id
+            WHERE e.mall_id = #{mallId} AND e.merchant_id = #{merchantId} AND e.sku_id = #{skuId}
+              AND e.start_at &lt; #{end} AND e.end_at > #{start}
+              AND (e.status IN ('ENDING','WAITING_VERIFICATION','ACTIVE') OR
+                 (c.status = 'PUBLISHED' AND e.status = 'APPROVED'))
+              <if test="excludedId != null">AND e.id != #{excludedId}</if>
+            <if test="externalShopId != null">
+                UNION ALL
+                SELECT 1 FROM ops_campaign_submission legacy
+                JOIN ops_campaign c ON c.id = legacy.campaign_id AND c.mall_id = legacy.mall_id
+                WHERE legacy.mall_id = #{mallId} AND legacy.merchant_id = #{externalShopId}
+                  AND legacy.goods_id = #{skuId}
+                  AND c.start_time &lt; #{end} AND c.end_time > #{start}
+                  AND ((legacy.status = 'OFFLINE' AND legacy.needs_offline = 1)
+                       OR legacy.status = 'ACTIVE' OR (c.status = 'PUBLISHED' AND legacy.status = 'APPROVED'))
+            </if>
+        )
+    </select>
+</mapper>

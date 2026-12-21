@@ -1,5 +1,6 @@
 package groupbuy.ops.cases.shopdaily;
 
+import groupbuy.ops.domain.campaign.CampaignSkuReservationPort;
 import groupbuy.ops.domain.shopdaily.ShopDailyActivity;
 import groupbuy.ops.domain.shopdaily.ShopDailyActivity.Spec;
 import groupbuy.ops.domain.shopdaily.ShopDailyCorePort;
@@ -28,17 +29,21 @@ public class ShopDailyCaseService {
     private final ShopDailyRepository repository;
     private final ShopSkuPort catalog;
     private final ShopDailyCorePort core;
+    private final CampaignSkuReservationPort campaignReservations;
     private final Clock clock;
 
     @Autowired
-    public ShopDailyCaseService(ShopDailyRepository repository, ShopSkuPort catalog, ShopDailyCorePort core) {
-        this(repository, catalog, core, Clock.systemUTC());
+    public ShopDailyCaseService(ShopDailyRepository repository, ShopSkuPort catalog, ShopDailyCorePort core,
+                                CampaignSkuReservationPort campaignReservations) {
+        this(repository, catalog, core, campaignReservations, Clock.systemUTC());
     }
 
-    ShopDailyCaseService(ShopDailyRepository repository, ShopSkuPort catalog, ShopDailyCorePort core, Clock clock) {
+    ShopDailyCaseService(ShopDailyRepository repository, ShopSkuPort catalog, ShopDailyCorePort core,
+                         CampaignSkuReservationPort campaignReservations, Clock clock) {
         this.repository = repository;
         this.catalog = catalog;
         this.core = core;
+        this.campaignReservations = campaignReservations;
         this.clock = clock;
     }
 
@@ -255,7 +260,9 @@ public class ShopDailyCaseService {
     }
 
     private void ensureNoOverlap(ShopDailyActivity activity) {
-        if (repository.overlaps(activity)) {
+        var spec = activity.spec();
+        if (repository.overlaps(activity) || campaignReservations.hasReservation(activity.mallId(),
+                activity.merchantId(), spec.skuId(), spec.startTime(), spec.endTime())) {
             throw conflict("该 SKU 已有时段重叠的拼团活动");
         }
     }
