@@ -54,6 +54,18 @@ npm --prefix groupbuy-ops-web run dev
 
 接入见[商城 SKU 服务协议](docs/mall-sku-service-contract.md)和[日常拼团规则](docs/shop-daily-groupbuy-design.md)。已有库执行核心[日常拼团生效迁移](groupbuy-core/db/migration/2026-12-21-2-shop-daily-publication.sql)、OPS [SKU 服务配置迁移](groupbuy-ops/db/migration/2026-12-21-3-mall-sku-service.sql)和[日常排期迁移](groupbuy-ops/db/migration/2026-12-21-4-shop-daily-activities.sql)。完成迁移和商城联调后开启 `GROUPBUY_SHOP_DAILY_SCHEDULER_ENABLED=true`，OPS 即开始扫描已到开场时间和待确认结束的活动。配置 `GROUPBUY_SHOP_SKU_ALLOWED_URLS` 和 `GROUPBUY_SHOP_SKU_ENCRYPTION_KEY` 后，由有权限的商城开发者在「我的商城」登记地址与服务凭证。
 
+## 运营工作台
+
+| 工作台 | 入口 | 主要用途 |
+| --- | --- | --- |
+| 团一团运营 | 平台登录后进入「运营工作台」 | 按等待时间连续滚动查看待审核申请，进入原申请页处理。待确认登记仅在有异常时显示。 |
+| 商城运营 | 商城后台「拼团运营」，由商城申请 `MALL_OPERATIONS` 范围的跳转 | 默认打开本商城已发布的日常拼团，也可查大促、已关联店铺、组队和拼团订单。 |
+| 商家运营 | 商城后台具体店铺的「拼团管理」 | 查看本店待处理、即将开场和在售活动，进入本店组队和订单。管理档在店铺资格有效时可继续编辑日常拼团。 |
+
+订单列表默认按锁单时间查询最近 7 天，按完整商城单号精确查单时不限日期。商城级与单店会话分别核验。商城负责提供运营权限核验及已关联店铺的批量资料查询。
+
+已有库先执行[核心工作台查询索引](groupbuy-core/db/migration/2026-12-21-3-operations-workbench-queries.sql)、[商城店铺目录配置](groupbuy-ops/db/migration/2026-12-21-5-mall-shop-directory-configuration.sql)和[OPS 工作台迁移](groupbuy-ops/db/migration/2026-12-21-6-operations-workbenches.sql)，再升级核心、OPS 和前端。部署参数及数据范围见[三个运营工作台](docs/operations-workbenches.md)。
+
 ## 历史商铺申请接口
 
 商城服务端使用核心已开通的商城 Bearer 凭证访问商铺申请开放接口

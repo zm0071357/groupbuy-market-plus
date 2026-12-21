@@ -117,6 +117,8 @@ sequenceDiagram
 9. [商城直接登记与入驻联调地址分开](db/migration/2026-12-14-1-mall-registration.sql)
 10. [商城团结果通知](db/migration/2026-12-14-2-team-result-notify.sql)
 11. [商铺工作区活动查询索引](db/migration/2026-12-21-1-shop-workspace-query.sql)
+12. [商铺日常拼团核心生效](db/migration/2026-12-21-2-shop-daily-publication.sql)
+13. [运营工作台交易查询索引](db/migration/2026-12-21-3-operations-workbench-queries.sql)
 
 MySQL DDL 分步提交。迁移中断时先核对已创建的表、字段和索引，再补齐剩余语句，必要时从备份恢复。
 
@@ -291,6 +293,18 @@ WHERE table_schema = DATABASE()
 创建排期或修改售卖时段前，可查询 `GET /internal/ops/v1/shop-daily/conflict`。参数为 `mallId`、`merchantId`、`skuId`、`startTime` 和 `endTime`，时间为 ISO 8601 时间点。响应 `data.conflict` 表示核心已有的同店同 SKU 可售活动是否和该时段相交，活动开场仍由事务校验。
 
 部署前执行[商铺日常拼团核心生效迁移](db/migration/2026-12-21-2-shop-daily-publication.sql)。回滚前先停止新的日常活动生效并按业务需要结束现有日常活动，保留已生效记录、订单及报价快照。重新启用后仍可按原编号对账。
+
+### 商城、商家运营工作台交易查询
+
+运营服务使用已有的核心管理服务凭证调用 `/internal/ops/v1/operations/{mallId}` 下接口。运营服务先校验当前账号的商城或店铺归属，再从会话传入商城；单店会话同时固定传入 `merchantId`。查询中的活动和组队归属均按商城、店铺关联。响应只返回运营使用的拼团记录和金额。
+
+| 接口 | 口径 |
+| --- | --- |
+| `GET /orders` | 以锁单时间倒序分页，默认最近 7 天。精确 `outTradeNo` 查单不限日期。单号在当前商城内唯一。订单状态与组队状态分别返回。 |
+| `GET /teams` | 以开团时间倒序分页，默认最近 7 天。未提供日期时，精确 `teamId` 下钻不限日期。已超过售卖截止且仍未流转的团显示 `EXPIRED`。 |
+| `GET /shop-counts` | 逗号分隔传入本页最多 100 个店铺的 `merchantIds`，返回各店此刻的在售活动数和仍在有效期内的拼团中组队数。 |
+
+订单和组队都可按店铺、活动及状态筛选，时间传 ISO-8601，`from` 包含、`to` 排除。无结果返回空列表。商家和商城查询均使用相同的分页响应。
 
 ### 商城大促商品发布
 
