@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.OperationsWorkbenchDao">
+    <select id="inbox" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$Inbox">
+        SELECT COUNT(CASE WHEN status = 'PENDING_REVIEW' THEN 1 END) AS pendingReview,
+               COUNT(CASE WHEN status = 'PENDING_ACTIVATION' THEN 1 END) AS pendingActivation
+        FROM ops_mall_application WHERE status IN ('PENDING_REVIEW', 'PENDING_ACTIVATION')
+    </select>
+    <select id="queue" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$QueueItem">
+        SELECT id, name, contact_name AS applicantName, updated_at AS queuedAt
+        FROM ops_mall_application WHERE status = #{status}
+        <if test="afterTime != null">
+            AND (updated_at > #{afterTime} OR (updated_at = #{afterTime} AND id > #{afterId}))
+        </if>
+        ORDER BY updated_at, id LIMIT #{take}
+    </select>
+    <sql id="dailyColumns">
+        d.id, d.merchant_id AS merchantId, s.workbench_shop_name AS shopName, d.version, d.status,
+        d.goods_name AS goodsName, d.original_price AS originalPrice, d.spec_json AS specJson, d.activity_id AS activityId, d.reason
+    </sql>
+    <select id="daily" resultType="groupbuy.ops.infrastructure.dao.OperationsWorkbenchDao$DailyRow">
+        SELECT <include refid="dailyColumns"/>
+        FROM ops_shop_daily_activity d LEFT JOIN ops_shop_sso_association s
+          ON d.mall_id = s.mall_id AND d.merchant_id = s.merchant_id
+        WHERE d.mall_id = #{mallId} AND d.publication_id IS NOT NULL
+        <if test="from != null">AND d.end_at > #{from}</if>
+        <if test="to != null">AND d.start_at &lt; #{to}</if>
+        <if test="merchantId != null">AND d.merchant_id = #{merchantId}</if>
+        <choose>
+            <when test="group == 'ACTIVE'">AND d.status = 'ACTIVE' AND d.end_at > #{now}</when>
+            <when test="group == 'UPCOMING'">
+                AND (d.status = 'SCHEDULED' OR (d.status = 'ACTIVATING' AND d.reason IS NULL))
+            </when>
+            <when test="group == 'ABNORMAL'">
+                AND (d.status IN ('FAILED', 'RESCHEDULE_REQUIRED') OR (d.status = 'ACTIVATING' AND d.reason IS NOT NULL))
+            </when>
+            <when test="group == 'CURRENT'">
+                AND ((d.status IN ('SCHEDULED','ACTIVATING','FAILED','RESCHEDULE_REQUIRED'))
+                  OR (d.status = 'ACTIVE' AND d.end_at > #{now}))
+            </when>
+            <when test="group == 'ENDED'">AND (d.status = 'ENDED' OR (d.status = 'ACTIVE' AND d.end_at &lt;= #{now}))</when>
+            <when test="group != 'ALL'">AND d.status = #{group}</when>
+        </choose>
+        <choose>
+            <when test="group == 'UPCOMING'">ORDER BY d.start_at, d.id</when>
+            <otherwise>ORDER BY d.start_at DESC, d.id DESC</otherwise>
+        </choose>
+        LIMIT #{take} OFFSET #{offset}
+    </select>
+    <select id="publishedDaily" resultType="groupbuy.ops.infrastructure.dao.OperationsWorkbenchDao$DailyRow">
+        SELECT <include refid="dailyColumns"/>
+        FROM ops_shop_daily_activity d LEFT JOIN ops_shop_sso_association s
+          ON d.mall_id = s.mall_id AND d.merchant_id = s.merchant_id
+        WHERE d.mall_id = #{mallId} AND d.id = #{id} AND d.publication_id IS NOT NULL
+    </select>
+    <select id="campaigns" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$Campaign">
+        SELECT c.id, c.name, c.status, c.start_time AS startTime, c.end_time AS endTime,
+          (SELECT COUNT(DISTINCT p.merchant_id) FROM ops_campaign_submission p
+             WHERE p.mall_id = c.mall_id AND p.campaign_id = c.id
+               AND p.status IN ('APPROVED','ACTIVE','NOT_EFFECTIVE','OFFLINE','WITHDRAWN')) AS participatingShops,
+          (SELECT COUNT(*) FROM ops_campaign_submission p
+             WHERE p.mall_id = c.mall_id AND p.campaign_id = c.id AND p.status = 'ACTIVE'
+               AND p.activity_id IS NOT NULL AND p.needs_offline = 0 AND c.status = 'PUBLISHED'
+               AND c.start_time &lt;= #{now} AND c.end_time > #{now}) AS activeSkus
+        FROM ops_campaign c WHERE c.mall_id = #{mallId} AND c.status IN ('PUBLISHED','ENDED')
+        <if test="status != null">AND c.status = #{status}</if>
+        ORDER BY c.start_time DESC, c.id DESC LIMIT #{take} OFFSET #{offset}
+    </select>
+    <select id="campaignExists" resultType="int">
+        SELECT COUNT(*) FROM ops_campaign
+        WHERE mall_id = #{mallId} AND id = #{campaignId} AND status IN ('PUBLISHED','ENDED')
+    </select>
+    <select id="submissions" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$Submission">
+        SELECT p.id, p.merchant_id AS merchantId, COALESCE(s.workbench_shop_name, registered.workbench_shop_name) AS shopName,
+          p.goods_id AS skuId, p.status, p.activity_id AS activityId, p.reason
+        FROM ops_campaign_submission p LEFT JOIN ops_shop_sso_association s
+          ON s.mall_id = p.mall_id AND s.merchant_id = p.merchant_id
+        LEFT JOIN ops_shop_sso_association registered
+          ON registered.mall_id = p.mall_id AND s.merchant_id IS NULL
+          AND registered.external_shop_id COLLATE utf8mb4_bin = p.merchant_id
+        WHERE p.mall_id = #{mallId} AND p.campaign_id = #{campaignId}
+        <if test="merchantId != null">AND (p.merchant_id = #{merchantId} OR registered.merchant_id = #{merchantId})</if>
+        <if test="status != null">AND p.status = #{status}</if>
+        ORDER BY p.id DESC LIMIT #{take} OFFSET #{offset}
+    </select>
+    <select id="shops" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$Shop">
+        SELECT merchant_id AS merchantId, external_shop_id AS externalShopId,
+          workbench_shop_name AS shopName, 'UNKNOWN' AS shopEligibility, 0 AS activeActivities, 0 AS activeTeams
+        FROM ops_shop_sso_association WHERE mall_id = #{mallId}
+        ORDER BY first_access_at DESC, merchant_id DESC LIMIT #{take} OFFSET #{offset}
+    </select>
+    <select id="shopsByIds" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$Shop">
+        SELECT merchant_id AS merchantId, external_shop_id AS externalShopId,
+          workbench_shop_name AS shopName, 'UNKNOWN' AS shopEligibility, 0 AS activeActivities, 0 AS activeTeams
+        FROM ops_shop_sso_association WHERE mall_id = #{mallId} AND merchant_id IN
+        <foreach collection="merchantIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+    <select id="shopNames" resultType="groupbuy.ops.infrastructure.dao.OperationsWorkbenchDao$ShopName">
+        SELECT merchant_id AS merchantId, workbench_shop_name AS shopName
+        FROM ops_shop_sso_association WHERE mall_id = #{mallId} AND merchant_id IN
+        <foreach collection="merchantIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+    <update id="saveShopName">
+        UPDATE ops_shop_sso_association SET workbench_shop_name = #{shopName}
+        WHERE mall_id = #{mallId} AND merchant_id = #{merchantId}
+    </update>
+</mapper>

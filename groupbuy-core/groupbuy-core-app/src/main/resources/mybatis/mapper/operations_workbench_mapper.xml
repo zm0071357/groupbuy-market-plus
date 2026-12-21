@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.market.plus.infrastructure.dao.OperationsWorkbenchDao">
+
+    <resultMap id="orderRow" type="groupbuy.market.plus.infrastructure.dao.po.OperationsWorkbenchRows$Order">
+        <result column="out_trade_no" property="outTradeNo"/>
+        <result column="merchant_id" property="merchantId"/>
+        <result column="activity_id" property="activityId"/>
+        <result column="activity_name" property="activityName"/>
+        <result column="team_id" property="teamId"/>
+        <result column="pay_price" property="payPrice"/>
+        <result column="locked_at" property="lockedAt"/>
+        <result column="status" property="status"/>
+        <result column="team_status" property="teamStatus"/>
+    </resultMap>
+
+    <resultMap id="teamRow" type="groupbuy.market.plus.infrastructure.dao.po.OperationsWorkbenchRows$Team">
+        <result column="team_id" property="teamId"/>
+        <result column="merchant_id" property="merchantId"/>
+        <result column="activity_id" property="activityId"/>
+        <result column="activity_name" property="activityName"/>
+        <result column="status" property="status"/>
+        <result column="target_count" property="targetCount"/>
+        <result column="complete_count" property="completeCount"/>
+        <result column="start_time" property="startedAt"/>
+        <result column="end_time" property="endTime"/>
+    </resultMap>
+
+    <resultMap id="countRow" type="groupbuy.market.plus.infrastructure.dao.po.OperationsWorkbenchRows$Count">
+        <result column="merchant_id" property="merchantId"/>
+        <result column="total" property="total"/>
+    </resultMap>
+
+    <sql id="teamStatus">
+        case when t.status = 0 and t.end_time &lt;= #{now} then 4 else t.status end
+    </sql>
+
+    <!-- 商城固定为必传归属，店铺和其他筛选参数不能扩大查询范围。 -->
+    <select id="orders" resultMap="orderRow">
+        select o.out_trade_no, o.merchant_id, o.activity_id, a.activity_name, o.team_id, o.pay_price,
+               o.create_time as locked_at, o.status, <include refid="teamStatus"/> as team_status
+        from group_buy_team_order o
+        left join activity a on a.mall_id = o.mall_id and a.merchant_id = o.merchant_id
+                             and a.activity_id = o.activity_id
+        left join group_buy_team t on t.mall_id = o.mall_id and t.merchant_id = o.merchant_id
+                                  and t.activity_id = o.activity_id and t.team_id = o.team_id
+        where o.mall_id = #{query.mallId}
+        <if test="query.merchantId != null">and o.merchant_id = #{query.merchantId}</if>
+        <if test="query.activityId != null">and o.activity_id = #{query.activityId}</if>
+        <if test="query.teamId != null">and o.team_id = #{query.teamId}</if>
+        <if test="query.status != null">and o.status = #{query.status}</if>
+        <choose>
+            <when test="query.outTradeNo != null">and o.out_trade_no = #{query.outTradeNo}</when>
+            <otherwise>
+                <if test="query.from != null">and o.create_time >= #{query.from}</if>
+                <if test="query.to != null">and o.create_time &lt; #{query.to}</if>
+            </otherwise>
+        </choose>
+        order by o.create_time desc, o.id desc limit #{query.limit} offset #{query.offset}
+    </select>
+
+    <select id="teams" resultMap="teamRow">
+        select t.team_id, t.merchant_id, t.activity_id, a.activity_name, <include refid="teamStatus"/> as status,
+               t.target_count, t.complete_count, t.start_time, t.end_time
+        from group_buy_team t
+        left join activity a on a.mall_id = t.mall_id and a.merchant_id = t.merchant_id
+                             and a.activity_id = t.activity_id
+        where t.mall_id = #{query.mallId}
+        <if test="query.from != null">and t.start_time >= #{query.from}</if>
+        <if test="query.to != null">and t.start_time &lt; #{query.to}</if>
+        <if test="query.merchantId != null">and t.merchant_id = #{query.merchantId}</if>
+        <if test="query.activityId != null">and t.activity_id = #{query.activityId}</if>
+        <if test="query.teamId != null">and t.team_id = #{query.teamId}</if>
+        <choose>
+            <when test="query.status == 0">and t.status = 0 and t.end_time > #{now}</when>
+            <when test="query.status == 4">and t.status = 0 and t.end_time &lt;= #{now}</when>
+            <when test="query.status != null">and t.status = #{query.status}</when>
+        </choose>
+        order by t.start_time desc, t.id desc limit #{query.limit} offset #{query.offset}
+    </select>
+
+    <!-- 商城先分页得到店铺，只统计本页且仍满足可售条件的数据。 -->
+    <sql id="shopScope">
+        mall_id = #{mallId} and merchant_id in
+        <foreach collection="merchantIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </sql>
+
+    <select id="activeActivities" resultMap="countRow">
+        select merchant_id, count(*) as total
+        from activity where <include refid="shopScope"/>
+        and status = 1 and (opening_enabled = 1 or opening_enabled is null)
+        and start_time &lt;= #{now} and end_time > #{now}
+        group by merchant_id
+    </select>
+
+    <select id="activeTeams" resultMap="countRow">
+        select merchant_id, count(*) as total
+        from group_buy_team where <include refid="shopScope"/>
+        and status = 0 and end_time > #{now} and complete_count &lt; target_count
+        group by merchant_id
+    </select>
+</mapper>

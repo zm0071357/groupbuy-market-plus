@@ -25,11 +25,16 @@ public class ActivityOwnerVO {
 
     /** 商城调用时必须指定该商城下的商家标识。 */
     public static ActivityOwnerVO merchant(String mallId, String merchantId) {
-        if (mallId == null || !MALL_ID.matcher(mallId).matches()
+        if (!isValidMallId(mallId)
                 || merchantId == null || !MERCHANT_ID.matcher(merchantId).matches()) {
             throw new AppException(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(), ResponseCodeEnum.ILLEGAL_PARAMETER.getInfo());
         }
         return new ActivityOwnerVO(mallId, merchantId);
+    }
+
+    /** 开放商城编号格式校验，供可信商城级查询复用。 */
+    public static boolean isValidMallId(String mallId) {
+        return mallId != null && MALL_ID.matcher(mallId).matches();
     }
 
     /** 历史商城活动使用空归属并继续沿用原有商品号。 */
