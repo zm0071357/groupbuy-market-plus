@@ -6,6 +6,7 @@ import BrandMark from '../../components/BrandMark.vue'
 import Button from '../../components/ui/Button.vue'
 import ShopDailyActivities from '../../components/shop-daily/ShopDailyActivities.vue'
 import ShopHome from '../../components/workbenches/ShopHome.vue'
+import ShopCampaignEnrollment from '../../components/campaign-enrollment/ShopCampaignEnrollment.vue'
 import WorkbenchOrders from '../../components/workbenches/WorkbenchOrders.vue'
 import {
   restoreWorkspaceSession, ShopWorkspaceError, shopWorkspaceApi, storeWorkspaceSession,
@@ -19,11 +20,12 @@ const teamId = computed(() => activityId.value && typeof route.query.team === 's
 const session = shallowRef<ShopWorkspaceSession | null>(null)
 const workspaceView = computed(() => {
   const view = route.query.view
-  return view === 'daily' || view === 'activity' || view === 'orders' ? view : 'home'
+  return view === 'daily' || view === 'activity' || view === 'orders' || view === 'campaigns' ? view : 'home'
 })
 const dailyView = computed(() => workspaceView.value === 'daily' && !activityId.value)
 const homeView = computed(() => workspaceView.value === 'home' && !activityId.value)
 const ordersView = computed(() => workspaceView.value === 'orders' && !activityId.value)
+const campaignsView = computed(() => workspaceView.value === 'campaigns' && !activityId.value)
 const coreView = computed(() => Boolean(activityId.value) || workspaceView.value === 'activity')
 const canManage = computed(() => session.value?.permission === 'MANAGE' && session.value.shopEligibility === 'ACTIVE')
 const creatingDaily = computed(() => dailyView.value && route.query.mode === 'new')
@@ -31,7 +33,7 @@ const activities = shallowRef<WorkspacePage<ShopActivity>>()
 const activity = shallowRef<ShopActivityDetail>()
 const team = shallowRef<ShopTeamDetail>()
 const page = computed(() => teamId.value ? team.value?.orders : activityId.value ? activity.value?.teams : activities.value)
-const title = computed(() => teamId.value ? '组队详情' : activityId.value ? activity.value?.activityName ?? '活动详情' : dailyView.value ? '日常拼团' : ordersView.value ? '拼团订单' : homeView.value ? '商家运营工作台' : '本店拼团活动')
+const title = computed(() => teamId.value ? '组队详情' : activityId.value ? activity.value?.activityName ?? '活动详情' : dailyView.value ? '日常拼团' : ordersView.value ? '拼团订单' : campaignsView.value ? '商城大促' : homeView.value ? '商家运营工作台' : '本店拼团活动')
 
 const titleElement = ref<HTMLElement>()
 const busy = ref(true)
@@ -274,7 +276,7 @@ onUnmounted(() => request?.abort())
             <RefreshCw :size="16" aria-hidden="true" /> 刷新
           </Button>
           <RouterLink
-            v-if="canManage && !activityId && !creatingDaily" class="button button-primary"
+            v-if="canManage && !activityId && !creatingDaily && !campaignsView" class="button button-primary"
             :to="{ name: 'shop-workspace', query: { view: 'daily', mode: 'new' } }"
           ><Plus :size="16" aria-hidden="true" /> 新建日常拼团</RouterLink>
         </div>
@@ -289,10 +291,15 @@ onUnmounted(() => request?.abort())
           :to="{ name: 'shop-workspace', query: { view: 'daily' } }" :aria-current="dailyView ? 'page' : undefined"
         >日常拼团</RouterLink>
         <RouterLink
+          :to="{ name: 'shop-workspace', query: { view: 'campaigns' } }" :aria-current="campaignsView ? 'page' : undefined"
+        >商城大促</RouterLink>
+        <RouterLink
           :to="{ name: 'shop-workspace', query: { view: 'orders' } }" :aria-current="ordersView ? 'page' : undefined"
         >拼团订单</RouterLink>
       </nav>
 
+      <ShopCampaignEnrollment v-if="campaignsView" :key="session.workspaceToken" :token="session.workspaceToken"
+        :manage="canManage" @session-failure="handleFailure" />
       <ShopHome v-if="homeView" :key="session.workspaceToken" :token="session.workspaceToken" :manage="canManage" @session-failure="handleFailure" />
       <WorkbenchOrders v-if="ordersView" scope="shop" :token="session.workspaceToken" @session-failure="handleFailure" />
 

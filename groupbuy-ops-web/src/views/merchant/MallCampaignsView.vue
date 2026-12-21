@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Plus, RefreshCw } from 'lucide-vue-next'
 import { campaignApi, PLAY_LABELS, type Campaign, type CampaignDraft, type CampaignGrant, type Submission } from '../../api/campaign'
 import { errorMessage } from '../../api/merchant'
@@ -16,6 +16,7 @@ import { useCampaignList } from '../../components/campaigns/useCampaignList'
 import '../../components/workflows/workflows.css'
 import '../../components/campaigns/campaigns.css'
 
+const MallCampaignEnrollmentReview = defineAsyncComponent(() => import('../../components/campaign-enrollment/MallCampaignEnrollmentReview.vue'))
 const session = useSessionStore()
 const accessLoading = ref(true)
 const accessError = ref('')
@@ -350,9 +351,12 @@ onUnmounted(() => {
         <CampaignTerms :campaign="selected" />
       </section>
 
-      <template v-if="selected && !editor">
+      <MallCampaignEnrollmentReview v-if="selected && !editor && selected.status !== 'DRAFT'"
+        :key="`${mallId}:${selected.id}:${selected.status}`" :mall-id="mallId" :campaign="selected"
+        :can-review="access.canReview" :can-publish="access.canPublish" />
+      <template v-if="selected && !editor && (submitted.length || submittedLoading || submittedError || submittedCursors.length > 1)">
         <header class="workflow-heading campaign-section-heading">
-          <h2>{{ access.canReview ? '商品报名审核' : '商品报名' }}</h2>
+          <h2>{{ access.canReview ? '历史报名审核' : '历史报名' }}</h2>
           <Button variant="secondary" :disabled="submittedLoading || busy" @click="submissions.load()">刷新报名</Button>
         </header>
         <WorkflowList :loading="submittedLoading" :error="submittedError" :count="submitted.length" :page="submittedCursors.length"

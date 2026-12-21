@@ -11,7 +11,7 @@ export const campaignStatuses: Record<string, string> = {
 }
 export const submissionStatuses: Record<string, string> = {
   DRAFT: '草稿', PENDING: '待审核', APPROVED: '审核通过', REJECTED: '已驳回', WITHDRAWN: '已撤回',
-  AUDIT_TIMEOUT: '审核超时', NOT_EFFECTIVE: '未生效', PROCESSING: '生效中', ACTIVE: '在售', LIVE: '在售', PUBLISHED: '在售', FAILED: '未能生效', OFFLINE: '已下架',
+  AUDIT_TIMEOUT: '审核超时', NOT_EFFECTIVE: '未生效', PROCESSING: '生效中', ACTIVE: '在售', LIVE: '在售', PUBLISHED: '在售', FAILED: '未能生效', OFFLINE: '已下架', WAITING_VERIFICATION: '待复核', ENDING: '下架确认中', ENDED: '已结束',
 }
 export const shopEligibilityLabels: Record<string, string> = {
   ACTIVE: '资格有效', SUSPENDED: '资格已暂停', UNKNOWN: '暂未确认',

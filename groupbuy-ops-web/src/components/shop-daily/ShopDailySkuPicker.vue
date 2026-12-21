@@ -5,7 +5,13 @@ import { shopDailyApi, type ShopSku } from '../../api/shop-daily'
 import Button from '../ui/Button.vue'
 import { dailyFailure, isWorkspaceSessionFailure, money } from './daily-activity-fields'
 
-const props = defineProps<{ token: string; selected: ShopSku | null; savedQuote: boolean; disabled: boolean }>()
+const props = defineProps<{
+  token: string
+  selected: ShopSku | null
+  savedQuote: boolean
+  disabled: boolean
+  searchSkus?: typeof shopDailyApi.search
+}>()
 const emit = defineEmits<{ select: [sku: ShopSku]; sessionFailure: [failure: unknown] }>()
 
 const query = ref('')
@@ -31,7 +37,7 @@ async function search(append = false) {
   busy.value = true
   error.value = ''
   try {
-    const result = await shopDailyApi.search(activeKeyword, append ? cursor.value : null,
+    const result = await (props.searchSkus ?? shopDailyApi.search)(activeKeyword, append ? cursor.value : null,
       { token: props.token, signal: current.signal, interactive: true })
     if (current.signal.aborted) return
     const incoming = result.items.filter(item => item.status === 'SELLABLE')
