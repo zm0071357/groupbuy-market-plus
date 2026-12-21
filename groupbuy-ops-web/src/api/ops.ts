@@ -104,10 +104,23 @@ export interface CampaignSubmission {
   submitterId: string
 }
 
-export interface DashboardCounts {
-  pendingApplications: number | null
-  pendingOpening: number | null
-  pendingSubmissions: number | null
+export type WorkbenchQueueStatus = 'PENDING_REVIEW' | 'PENDING_ACTIVATION'
+
+export interface WorkbenchQueueItem {
+  id: string
+  name: string
+  applicantName: string
+  queuedAt: string
+}
+
+export interface WorkbenchQueuePage {
+  items: WorkbenchQueueItem[]
+  nextAfterId: string | null
+}
+
+export interface WorkbenchCounts {
+  pendingReview: number
+  pendingActivation: number
 }
 
 export interface MallConfig {
@@ -423,8 +436,14 @@ export const opsApi = {
     return checkMallCredential(credential, mallId)
   },
 
-  getDashboard(signal?: AbortSignal) {
-    return request<DashboardCounts>('/dashboard', { signal })
+  getWorkbench(signal?: AbortSignal) {
+    return request<WorkbenchCounts>('/workbench', { signal })
+  },
+
+  getWorkbenchQueue(status: WorkbenchQueueStatus, afterId: string | null, signal?: AbortSignal) {
+    const query = new URLSearchParams({ status, limit: '20' })
+    if (afterId) query.set('afterId', afterId)
+    return request<WorkbenchQueuePage>('/workbench/queue?' + query, { signal })
   },
 
   listApplications(afterId: number, limit: number, status?: ApplicationStatus, signal?: AbortSignal) {

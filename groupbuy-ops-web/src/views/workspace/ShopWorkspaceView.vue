@@ -5,6 +5,8 @@ import { ChevronLeft, ChevronRight, Plus, RefreshCw } from 'lucide-vue-next'
 import BrandMark from '../../components/BrandMark.vue'
 import Button from '../../components/ui/Button.vue'
 import ShopDailyActivities from '../../components/shop-daily/ShopDailyActivities.vue'
+import ShopHome from '../../components/workbenches/ShopHome.vue'
+import WorkbenchOrders from '../../components/workbenches/WorkbenchOrders.vue'
 import {
   restoreWorkspaceSession, ShopWorkspaceError, shopWorkspaceApi, storeWorkspaceSession,
   type ShopActivity, type ShopActivityDetail, type ShopTeamDetail, type ShopWorkspaceSession, type WorkspacePage,
@@ -15,14 +17,21 @@ const router = useRouter()
 const activityId = computed(() => typeof route.query.activity === 'string' ? route.query.activity : undefined)
 const teamId = computed(() => activityId.value && typeof route.query.team === 'string' ? route.query.team : undefined)
 const session = shallowRef<ShopWorkspaceSession | null>(null)
-const dailyView = computed(() => route.query.view === 'daily' && !activityId.value)
+const workspaceView = computed(() => {
+  const view = route.query.view
+  return view === 'daily' || view === 'activity' || view === 'orders' ? view : 'home'
+})
+const dailyView = computed(() => workspaceView.value === 'daily' && !activityId.value)
+const homeView = computed(() => workspaceView.value === 'home' && !activityId.value)
+const ordersView = computed(() => workspaceView.value === 'orders' && !activityId.value)
+const coreView = computed(() => Boolean(activityId.value) || workspaceView.value === 'activity')
 const canManage = computed(() => session.value?.permission === 'MANAGE' && session.value.shopEligibility === 'ACTIVE')
 const creatingDaily = computed(() => dailyView.value && route.query.mode === 'new')
 const activities = shallowRef<WorkspacePage<ShopActivity>>()
 const activity = shallowRef<ShopActivityDetail>()
 const team = shallowRef<ShopTeamDetail>()
 const page = computed(() => teamId.value ? team.value?.orders : activityId.value ? activity.value?.teams : activities.value)
-const title = computed(() => teamId.value ? '组队详情' : activityId.value ? activity.value?.activityName ?? '活动详情' : dailyView.value ? '日常拼团' : '本店拼团活动')
+const title = computed(() => teamId.value ? '组队详情' : activityId.value ? activity.value?.activityName ?? '活动详情' : dailyView.value ? '日常拼团' : ordersView.value ? '拼团订单' : homeView.value ? '商家运营工作台' : '本店拼团活动')
 
 const titleElement = ref<HTMLElement>()
 const busy = ref(true)
@@ -128,7 +137,7 @@ function handleFailure(failure: unknown, exchange = false) {
 
 async function load(pageNumber = 1, interactive = false) {
   const token = session.value?.workspaceToken
-  if (!token || dailyView.value) {
+  if (!token || !coreView.value) {
     busy.value = false
     return
   }
@@ -184,7 +193,7 @@ function markNavigation(event: MouseEvent) {
   }
 }
 
-watch([activityId, teamId, dailyView], () => {
+watch([activityId, teamId, workspaceView], () => {
   const interactive = interactiveNavigation
   interactiveNavigation = false
   clearData()
@@ -228,7 +237,7 @@ onUnmounted(() => request?.abort())
   <main class="shop">
     <template v-if="session">
       <nav v-if="activityId" class="shop-breadcrumb" aria-label="工作区导航">
-        <RouterLink :to="{ name: 'shop-workspace' }" @click="markNavigation">
+        <RouterLink :to="{ name: 'shop-workspace', query: { view: 'activity' } }" @click="markNavigation">
           <ChevronLeft :size="16" aria-hidden="true" /> 本店拼团活动
         </RouterLink>
         <template v-if="teamId">
@@ -261,7 +270,7 @@ onUnmounted(() => request?.abort())
           </p>
         </div>
         <div class="shop-heading-actions">
-          <Button v-if="!dailyView" variant="secondary" :disabled="busy" @click="load(page?.page ?? 1, true)">
+          <Button v-if="coreView" variant="secondary" :disabled="busy" @click="load(page?.page ?? 1, true)">
             <RefreshCw :size="16" aria-hidden="true" /> 刷新
           </Button>
           <RouterLink
@@ -271,14 +280,21 @@ onUnmounted(() => request?.abort())
         </div>
       </header>
 
-      <nav v-if="!activityId" class="shop-views" aria-label="店铺活动导航">
+      <nav v-if="!activityId" class="shop-views" aria-label="店铺工作台导航">
+        <RouterLink :to="{ name: 'shop-workspace' }" :aria-current="homeView ? 'page' : undefined">工作台</RouterLink>
         <RouterLink
-          :to="{ name: 'shop-workspace' }" :aria-current="dailyView ? undefined : 'page'" @click="markNavigation"
+          :to="{ name: 'shop-workspace', query: { view: 'activity' } }" :aria-current="coreView ? 'page' : undefined" @click="markNavigation"
         >本店拼团活动</RouterLink>
         <RouterLink
           :to="{ name: 'shop-workspace', query: { view: 'daily' } }" :aria-current="dailyView ? 'page' : undefined"
         >日常拼团</RouterLink>
+        <RouterLink
+          :to="{ name: 'shop-workspace', query: { view: 'orders' } }" :aria-current="ordersView ? 'page' : undefined"
+        >拼团订单</RouterLink>
       </nav>
+
+      <ShopHome v-if="homeView" :key="session.workspaceToken" :token="session.workspaceToken" :manage="canManage" @session-failure="handleFailure" />
+      <WorkbenchOrders v-if="ordersView" scope="shop" :token="session.workspaceToken" @session-failure="handleFailure" />
 
       <ShopDailyActivities
         v-if="dailyView" :token="session.workspaceToken" :manage="canManage" @session-failure="handleFailure"
@@ -289,7 +305,7 @@ onUnmounted(() => request?.abort())
         <Button v-if="canRetry" variant="secondary" @click="retry">重试</Button>
       </div>
 
-      <section v-if="!dailyView" class="shop-panel" :aria-busy="busy" :aria-label="teamId ? '参与订单' : activityId ? '组队记录' : '活动列表'">
+      <section v-if="coreView" class="shop-panel" :aria-busy="busy" :aria-label="teamId ? '参与订单' : activityId ? '组队记录' : '活动列表'">
         <div v-if="busy && !page" class="shop-state" role="status">正在加载…</div>
         <template v-if="page">
           <h2 v-if="activityId" class="shop-panel-title">{{ teamId ? '参与订单' : '组队记录' }}</h2>
@@ -421,5 +437,9 @@ onUnmounted(() => request?.abort())
   .shop-table td { display: grid; grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr); gap: .5rem; padding-block: .25rem; }
   .shop-table td:last-child { padding-bottom: .875rem; }
   .shop-cell-label { display: block; color: var(--muted-foreground); }
+}
+@media (max-width: 425px) {
+  .shop-views { display: grid; grid-template-columns: .8fr 1.5fr 1fr 1fr; gap: .25rem; }
+  .shop-views a { justify-content: center; min-height: 44px; padding-inline: 0; font-size: .86rem; white-space: nowrap; }
 }
 </style>

@@ -10,6 +10,7 @@ import RolesView from './views/RolesView.vue'
 import PermissionsView from './views/PermissionsView.vue'
 import MenusView from './views/MenusView.vue'
 import ApplicationsView from './views/ApplicationsView.vue'
+import DashboardView from './views/DashboardView.vue'
 import MallConfigView from './views/MallConfigView.vue'
 import ShopApplicationsView from './views/shop-onboarding/ShopApplicationsView.vue'
 import ShopApplicationView from './views/shop-onboarding/ShopApplicationView.vue'
@@ -29,7 +30,7 @@ import { ALL_NAVIGATION, canAccessNavigation } from './system-navigation'
 
 const workbenchViews = {
   users: UsersView, roles: RolesView, permissions: PermissionsView, menus: MenusView,
-  applications: ApplicationsView, 'mall-recovery': DeveloperMallRecoveryView, 'shop-applications': ShopApplicationsView, malls: MallConfigView,
+  workbench: DashboardView, applications: ApplicationsView, 'mall-recovery': DeveloperMallRecoveryView, 'shop-applications': ShopApplicationsView, malls: MallConfigView,
 }
 
 export function createOpsRouter(pinia: Pinia) {
@@ -42,6 +43,11 @@ export function createOpsRouter(pinia: Pinia) {
         path: '/workspace/shop', name: 'shop-workspace',
         component: () => import('./views/workspace/ShopWorkspaceView.vue'),
         meta: { title: '拼团管理', shopWorkspace: true },
+      },
+      {
+        path: '/workspace/mall', name: 'mall-workspace',
+        component: () => import('./views/workspace/MallWorkspaceView.vue'),
+        meta: { title: '商城运营工作台', mallWorkspace: true },
       },
       { path: '/register', name: 'register', component: LoginView, meta: { title: '商城开发者注册' } },
       { path: '/session-unavailable', name: 'session-error', component: SessionErrorView, meta: { title: '连接失败' } },
@@ -118,7 +124,7 @@ export function createOpsRouter(pinia: Pinia) {
   }
 
   router.beforeEach(async (to) => {
-    if (to.meta.shopWorkspace) return true
+    if (to.meta.shopWorkspace || to.meta.mallWorkspace) return true
 
     const redirect = to.name === 'home' ? requestedDestination(to.query.redirect)
       : to.meta.authenticated ? to.fullPath : requestedDestination(to.query.redirect)

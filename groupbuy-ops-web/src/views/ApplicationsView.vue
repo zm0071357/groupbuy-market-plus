@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { RefreshCw } from 'lucide-vue-next'
 import { OpsApiError, opsApi, WORKFLOW_PERMISSIONS, type ApplicationStatus, type MallApplication } from '../api/ops'
 import { useSessionStore } from '../stores/session'
@@ -42,7 +42,11 @@ let actionTrigger: HTMLElement | null = null
 
 function setStatus(event: Event) {
   const value = (event.target as HTMLSelectElement).value
-  void router.replace({ query: value ? { status: value } : {} })
+  const query = { ...route.query }
+  delete query.applicationId
+  if (value) query.status = value
+  else delete query.status
+  void router.replace({ query })
 }
 
 async function showDetail(id: number, event?: MouseEvent) {
@@ -77,7 +81,7 @@ async function retryDetail() {
   await nextTick(() => detailTitle.value?.focus())
 }
 
-function closeDetail() {
+function closeDetail(clearRoute = true) {
   detailRequest?.abort()
   detailId.value = null
   detail.value = null
@@ -85,6 +89,11 @@ function closeDetail() {
   detailLoading.value = false
   actionError.value = ''
   detailTrigger?.focus()
+  if (clearRoute && route.query.applicationId) {
+    const query = { ...route.query }
+    delete query.applicationId
+    void router.replace({ query })
+  }
 }
 
 function startAction(kind: Action, event: MouseEvent) {
@@ -136,14 +145,24 @@ async function submitAction() {
   }
 }
 
-watch(status, () => { closeDetail(); void load([0]) }, { immediate: true })
+watch(status, () => { closeDetail(false); void load([0]) }, { immediate: true })
+watch(() => route.query.applicationId, (value, previous) => {
+  if (!value && previous) closeDetail(false)
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return
+  const id = Number(value)
+  if (!Number.isSafeInteger(id)) return
+  void showDetail(id).then(() => nextTick(() => detailTitle.value?.focus()))
+}, { immediate: true })
 onUnmounted(() => detailRequest?.abort())
 </script>
 
 <template>
   <section class="workflow-view onboarding-workflow" aria-labelledby="applications-title">
     <header class="workflow-heading">
-      <h1 id="applications-title">入驻申请</h1>
+      <div>
+        <RouterLink v-if="route.query.workbench === '1'" class="workflow-detail-back" :to="{ name: 'workbench' }">返回运营工作台</RouterLink>
+        <h1 id="applications-title">入驻申请</h1>
+      </div>
       <Button variant="secondary" :disabled="loading || busy" @click="load()">
         <RefreshCw :size="15" aria-hidden="true" /> 刷新
       </Button>
@@ -185,7 +204,7 @@ onUnmounted(() => detailRequest?.abort())
     <section v-if="detailId !== null" class="workflow-panel workflow-panel-body" aria-labelledby="application-detail-title" :aria-busy="detailLoading">
       <div class="workflow-heading onboarding-detail-heading">
         <h2 id="application-detail-title" ref="detailTitle" tabindex="-1">申请详情</h2>
-        <Button variant="ghost" :disabled="busy" @click="closeDetail">关闭详情</Button>
+        <Button variant="ghost" :disabled="busy" @click="closeDetail()">关闭详情</Button>
       </div>
       <p v-if="actionError && !action" class="form-error" role="alert">{{ actionError }}</p>
       <p v-if="detailLoading" role="status">正在加载申请详情</p>
