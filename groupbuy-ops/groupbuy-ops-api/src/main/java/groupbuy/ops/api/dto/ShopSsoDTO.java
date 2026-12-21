@@ -9,7 +9,7 @@ public final class ShopSsoDTO {
     }
 
     public record LaunchRequestDTO(@NotBlank String operatorId, @NotBlank String mallSessionId,
-                                   @NotBlank String externalShopId) {
+                                   String externalShopId, String scope) {
     }
 
     public record LaunchResponseDTO(String launchUrl, int expiresInSeconds) {
@@ -23,6 +23,15 @@ public final class ShopSsoDTO {
         @Override
         public String toString() {
             return "ExchangeRequestDTO";
+        }
+    }
+
+    /** 商城级会话响应，供商城运营工作区使用。 */
+    public record OperationsExchangeResponseDTO(String workspaceToken, String mallId, String mallName,
+                                                int idleTimeoutSeconds) {
+        @Override
+        public String toString() {
+            return "OperationsExchangeResponseDTO[mallId=" + mallId + "]";
         }
     }
 

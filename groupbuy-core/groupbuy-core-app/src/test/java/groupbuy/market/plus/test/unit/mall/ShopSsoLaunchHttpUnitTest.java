@@ -9,6 +9,8 @@ import org.junit.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -53,6 +55,28 @@ public class ShopSsoLaunchHttpUnitTest {
                         .content("{\"externalShopId\":\"catalog\",\"operatorId\":\"operator\",\"mallSessionId\":\"session\"}"))
                 .andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.code").value("MALL_LOGIN_INVALID"));
+    }
+
+    @Test
+    public void launchesMallOperationsWithoutAShop() throws Exception {
+        var launch = new ShopSsoLaunchVO.Launch("https://workspace.example.com/workspace/mall#launchCode=example", 60);
+        when(service.launch(eq("mall-a"), any())).thenReturn(new ShopSsoLaunchVO.Result(201, "0000", "成功", launch));
+
+        mvc.perform(post(PATH).requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                        .contentType("application/json")
+                        .content("{\"scope\":\"MALL_OPERATIONS\",\"operatorId\":\"operator\",\"mallSessionId\":\"session\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    public void rejectsUnknownScopeAndShopBoundMallScope() throws Exception {
+        for (String scope : new String[] {"EVERYTHING", "MALL_OPERATIONS"}) {
+            mvc.perform(post(PATH).requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                            .contentType("application/json")
+                            .content("{\"scope\":\"" + scope + "\",\"externalShopId\":\"catalog\",\"operatorId\":\"operator\",\"mallSessionId\":\"session\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(service);
     }
 
     @Test

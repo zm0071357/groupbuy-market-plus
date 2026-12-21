@@ -27,6 +27,16 @@ export interface ShopAuthorizationInput {
   credential?: string
 }
 
+export interface ShopDirectoryConfig {
+  directoryUrl: string | null
+  credentialConfigured: boolean
+}
+
+export interface ShopDirectoryInput {
+  directoryUrl: string
+  credential?: string
+}
+
 export interface SkuServiceConfig {
   searchUrl: string | null
   verifyUrl: string | null
@@ -91,6 +101,10 @@ export const developerMallsApi = {
     requestMerchant<ShopAuthorizationConfig>(mallPath(mallId) + '/shop-authorization', { signal }),
   saveShopAuthorization: (mallId: string, body: ShopAuthorizationInput, signal?: AbortSignal) =>
     requestMerchant<ShopAuthorizationConfig>(mallPath(mallId) + '/shop-authorization', { method: 'PUT', body, signal }),
+  getShopDirectory: (mallId: string, signal?: AbortSignal) =>
+    requestMerchant<ShopDirectoryConfig>(mallPath(mallId) + '/shop-directory', { signal }),
+  saveShopDirectory: (mallId: string, body: ShopDirectoryInput, signal?: AbortSignal) =>
+    requestMerchant<ShopDirectoryConfig>(mallPath(mallId) + '/shop-directory', { method: 'PUT', body, signal }),
   getSkuService: (mallId: string, signal?: AbortSignal) =>
     requestMerchant<SkuServiceConfig>(mallPath(mallId) + '/sku-service', { signal }),
   saveSkuService: (mallId: string, body: SkuServiceInput, signal?: AbortSignal) =>

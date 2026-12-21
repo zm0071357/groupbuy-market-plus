@@ -2,6 +2,9 @@ package groupbuy.ops.infrastructure.adapter.port;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import groupbuy.ops.domain.malloperations.MallOperationsSession;
+import groupbuy.ops.domain.malloperations.MallOperationsSession.Grant;
+import groupbuy.ops.domain.malloperations.MallOperationsTokenPort;
 import groupbuy.ops.domain.shopsso.ShopSsoException;
 import groupbuy.ops.domain.shopsso.ShopSsoGrant;
 import groupbuy.ops.domain.shopsso.ShopSsoTokenPort;
@@ -21,14 +24,16 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/** 暂存一次性跳转凭证和独立的单店会话，Redis 键只含相应的凭证摘要。 */
+/** 暂存一次性跳转凭证和按用途隔离的工作区会话，Redis 键只含相应凭证摘要。 */
 @Component
 @MerchantFeatureComponent
-public class RedisShopSsoTokenPort implements ShopSsoTokenPort {
+public class RedisShopSsoTokenPort implements ShopSsoTokenPort, MallOperationsTokenPort {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final String LAUNCH_PREFIX = "merchant:{shop-sso}:launch:";
     private static final String WORKSPACE_PREFIX = "merchant:{shop-sso}:workspace:";
+    private static final String OPERATIONS_LAUNCH_PREFIX = "merchant:{mall-operations-sso}:launch:";
+    private static final String OPERATIONS_WORKSPACE_PREFIX = "merchant:{mall-operations-sso}:workspace:";
     private static final Duration LAUNCH_TTL = Duration.ofSeconds(LAUNCH_VALIDITY_SECONDS);
     private static final Duration WORKSPACE_TTL = Duration.ofSeconds(WORKSPACE_IDLE_TIMEOUT_SECONDS);
     // 同一 Redis 脚本检查凭证有效期、写会话、消费凭证。冲突时保留原数据。
@@ -47,11 +52,7 @@ public class RedisShopSsoTokenPort implements ShopSsoTokenPort {
 
     @Override
     public String issueLaunch(ShopSsoGrant grant) {
-        String token = token();
-        if (!entry(LAUNCH_PREFIX, token).setIfAbsent(write(grant), LAUNCH_TTL)) {
-            throw ShopSsoException.workspaceUnavailable();
-        }
-        return token;
+        return issueLaunch(LAUNCH_PREFIX, grant);
     }
 
     @Override
@@ -66,16 +67,7 @@ public class RedisShopSsoTokenPort implements ShopSsoTokenPort {
 
     @Override
     public void exchange(String launchCode, String workspaceToken, ShopWorkspaceSession session) {
-        Long result = merchantRedis.getScript(StringCodec.INSTANCE).eval(
-                RScript.Mode.READ_WRITE, EXCHANGE, RScript.ReturnType.INTEGER,
-                List.of(key(LAUNCH_PREFIX, launchCode), key(WORKSPACE_PREFIX, workspaceToken)),
-                write(session), Long.toString(WORKSPACE_TTL.toMillis()));
-        if (Long.valueOf(0).equals(result)) {
-            throw ShopSsoException.launchInvalid();
-        }
-        if (!Long.valueOf(1).equals(result)) {
-            throw ShopSsoException.workspaceUnavailable();
-        }
+        exchange(LAUNCH_PREFIX, WORKSPACE_PREFIX, launchCode, workspaceToken, session);
     }
 
     @Override
@@ -94,6 +86,62 @@ public class RedisShopSsoTokenPort implements ShopSsoTokenPort {
     public void revoke(String workspaceToken) {
         if (valid(workspaceToken)) {
             entry(WORKSPACE_PREFIX, workspaceToken).delete();
+        }
+    }
+
+    @Override
+    public String issueOperationsLaunch(Grant grant) {
+        return issueLaunch(OPERATIONS_LAUNCH_PREFIX, grant);
+    }
+
+    @Override
+    public Optional<Grant> findOperationsLaunch(String launchCode) {
+        return read(OPERATIONS_LAUNCH_PREFIX, launchCode, Grant.class);
+    }
+
+    @Override
+    public void exchangeOperations(String launchCode, String workspaceToken, MallOperationsSession session) {
+        exchange(OPERATIONS_LAUNCH_PREFIX, OPERATIONS_WORKSPACE_PREFIX, launchCode, workspaceToken, session);
+    }
+
+    @Override
+    public Optional<MallOperationsSession> findOperationsSession(String workspaceToken) {
+        return read(OPERATIONS_WORKSPACE_PREFIX, workspaceToken, MallOperationsSession.class);
+    }
+
+    @Override
+    public void renewOperations(String workspaceToken) {
+        if (valid(workspaceToken)) {
+            entry(OPERATIONS_WORKSPACE_PREFIX, workspaceToken).expire(WORKSPACE_TTL);
+        }
+    }
+
+    @Override
+    public void revokeOperations(String workspaceToken) {
+        if (valid(workspaceToken)) {
+            entry(OPERATIONS_WORKSPACE_PREFIX, workspaceToken).delete();
+        }
+    }
+
+    private String issueLaunch(String prefix, Object grant) {
+        String token = token();
+        if (!entry(prefix, token).setIfAbsent(write(grant), LAUNCH_TTL)) {
+            throw ShopSsoException.workspaceUnavailable();
+        }
+        return token;
+    }
+
+    private void exchange(String launchPrefix, String workspacePrefix, String launchCode,
+                          String workspaceToken, Object session) {
+        Long result = merchantRedis.getScript(StringCodec.INSTANCE).eval(
+                RScript.Mode.READ_WRITE, EXCHANGE, RScript.ReturnType.INTEGER,
+                List.of(key(launchPrefix, launchCode), key(workspacePrefix, workspaceToken)),
+                write(session), Long.toString(WORKSPACE_TTL.toMillis()));
+        if (Long.valueOf(0).equals(result)) {
+            throw ShopSsoException.launchInvalid();
+        }
+        if (!Long.valueOf(1).equals(result)) {
+            throw ShopSsoException.workspaceUnavailable();
         }
     }
 

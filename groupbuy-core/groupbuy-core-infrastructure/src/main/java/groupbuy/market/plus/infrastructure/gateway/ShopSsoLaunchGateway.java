@@ -15,7 +15,7 @@ import java.io.IOException;
 import java.net.Proxy;
 import java.util.Map;
 
-/** 使用受控的内网入口转发已认证商城的单店登录请求。 */
+/** 使用受控的内网入口转发已认证商城的工作区登录请求。 */
 @Component
 public class ShopSsoLaunchGateway implements ShopSsoLaunchPort {
     private static final int MAX_BODY_BYTES = 16 * 1024;
@@ -55,7 +55,7 @@ public class ShopSsoLaunchGateway implements ShopSsoLaunchPort {
             var request = new Request.Builder().url(url)
                     .header("Authorization", "Bearer " + serviceToken).header("X-Mall-Id", mallId)
                     .header("Accept", "application/json")
-                    .post(RequestBody.create(JSON, mapper.writeValueAsBytes(details))).build();
+                    .post(RequestBody.create(JSON, mapper.writeValueAsBytes(payload(details)))).build();
             try (var response = client.newCall(request).execute()) {
                 var body = response.body();
                 if (body == null) return unavailable();
@@ -87,6 +87,17 @@ public class ShopSsoLaunchGateway implements ShopSsoLaunchPort {
         } catch (IOException | IllegalArgumentException failure) {
             return unavailable();
         }
+    }
+
+    private Object payload(ShopSsoLaunchVO.Request request) {
+        var body = mapper.createObjectNode()
+                .put("operatorId", request.operatorId())
+                .put("mallSessionId", request.mallSessionId())
+                .put("externalShopId", request.externalShopId());
+        if (request.scope() != null) {
+            body.put("scope", request.scope());
+        }
+        return body;
     }
 
     private static HttpUrl intakeUrl(String baseUrl) {

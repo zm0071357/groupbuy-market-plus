@@ -72,6 +72,17 @@ public class ShopSsoLaunchGatewayUnitTest {
     }
 
     @Test
+    public void forwardsExplicitMallScopeWithoutAShop() {
+        status = 201;
+        body = "{\"code\":\"0000\",\"info\":\"成功\",\"data\":{\"launchUrl\":\"https://shop.example.com/workspace/mall#launchCode=x\",\"expiresInSeconds\":60}}";
+        var result = gateway.launch("mall-a",
+                new ShopSsoLaunchVO.Request(null, "operator-1", "mall-session", "MALL_OPERATIONS"));
+        assertEquals(201, result.status());
+        assertEquals("MALL_OPERATIONS", forwarded.get().path("scope").textValue());
+        assertNull(forwarded.get().path("externalShopId").textValue());
+    }
+
+    @Test
     public void differentiatesLoginFailureFromInternalAuthenticationFailure() {
         status = 401;
         body = "{\"code\":\"MALL_LOGIN_INVALID\",\"info\":\"商城登录已失效\",\"data\":null}";

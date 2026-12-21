@@ -81,6 +81,7 @@ onUnmounted(() => request?.abort())
     <template v-else-if="mall">
       <MallCredentialPanel v-if="mall.owner || mall.permissions.includes('CREDENTIAL')" :mall-id="mall.mallId" />
       <MallShopAuthorizationPanel v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="mall.mallId" :mall-id="mall.mallId" />
+      <MallShopAuthorizationPanel v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="'directory-' + mall.mallId" directory :mall-id="mall.mallId" />
       <MallSkuServicePanel v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="'sku-' + mall.mallId" :mall-id="mall.mallId" />
       <MallTeamPanel v-if="mall.owner" :mall-id="mall.mallId" />
       <RouterLink v-else :to="{ name: 'developer-collaboration' }" class="developer-back">

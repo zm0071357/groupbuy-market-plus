@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import static groupbuy.market.plus.trigger.http.MallAccessAuthConfig.MALL_ID_ATTRIBUTE;
 
-/** 处理商城服务端发起的商铺单点登录。 */
+/** 处理商城服务端发起的工作区单点登录。 */
 @RestController
 public class ShopSsoLaunchController {
     private final ShopSsoLaunchService service;
@@ -29,20 +29,27 @@ public class ShopSsoLaunchController {
     @PostMapping("/open/v1/group-buy/shop-sso/launches")
     public ResponseEntity<Response<ShopSsoLaunchDTO.Launch>> launch(
             @RequestAttribute(MALL_ID_ATTRIBUTE) String mallId, @RequestBody JsonNode body) {
+        String scope = text(body, "scope");
+        if (body.hasNonNull("scope") && scope == null) {
+            return invalid();
+        }
         var request = new ShopSsoLaunchDTO.Request(text(body, "externalShopId"),
-                text(body, "operatorId"), text(body, "mallSessionId"));
-        if (!validIdentifier(request.externalShopId()) || !validIdentifier(request.operatorId())
+                text(body, "operatorId"), text(body, "mallSessionId"), scope);
+        boolean validScope = scope == null || "SHOP".equals(scope) || "MALL_OPERATIONS".equals(scope);
+        boolean validExternalShop = "MALL_OPERATIONS".equals(scope)
+                ? !body.hasNonNull("externalShopId") : validIdentifier(request.externalShopId());
+        if (!validScope || !validExternalShop || !validIdentifier(request.operatorId())
                 || !validIdentifier(request.mallSessionId())) {
             return invalid();
         }
-        return response(service.launch(mallId,
-                new ShopSsoLaunchVO.Request(request.externalShopId(), request.operatorId(), request.mallSessionId())));
+        return response(service.launch(mallId, new ShopSsoLaunchVO.Request(
+                request.externalShopId(), request.operatorId(), request.mallSessionId(), request.scope())));
     }
 
     /** 保持参数错误也返回开放接口响应结构。 */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Response<ShopSsoLaunchDTO.Launch>> invalid() {
-        return response(new ShopSsoLaunchVO.Result(400, "SHOP_SSO_INVALID_REQUEST", "请核对店铺授权请求参数", null));
+        return response(new ShopSsoLaunchVO.Result(400, "SHOP_SSO_INVALID_REQUEST", "请核对工作区授权请求参数", null));
     }
 
     private static String text(JsonNode body, String field) {
