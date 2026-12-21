@@ -131,3 +131,20 @@ java -jar groupbuy-ops/groupbuy-ops-app/target/groupbuy-ops.jar
 ```
 
 HTTP 回归使用 H2 的 MySQL 兼容模式和独立内存会话适配，覆盖会话规则、申请归属、状态变更、并发首次提交与开通结果重试。生产会话使用 Redis。设置 `GROUPBUY_MERCHANT_TEST_REDIS_ADDRESS` 指向独立的 Redis 实例可运行 `MerchantAuthHttpIntegrationTest`，验证真实会话和验证码的生命周期。
+
+## 商铺单店工作区
+
+首批开放店铺授权进入及业务查询。商城后台持有效接入凭证申请跳转，团一团在跳转签发、会话兑换和每次工作区业务请求前向商城核验授权。单店会话使用已有商家 Redis，数据查询使用可信核心管理入口。
+
+| 配置 | 作用 |
+| --- | --- |
+| `GROUPBUY_MERCHANT_ENABLED` | 开启商家服务及工作区，默认关闭。 |
+| `GROUPBUY_SHOP_SSO_WORKSPACE_URL` | 团一团前端工作区完整 URL，例如 `https://portal.example.com/workspace/shop`。 |
+| `GROUPBUY_SHOP_SSO_VERIFICATION_ALLOWED_URLS` | 部署批准的完整 HTTPS 核验地址，多个地址用逗号分隔。空值时不开放外部核验。 |
+| `GROUPBUY_SHOP_SSO_ENCRYPTION_KEY` | 32 字节 Base64 部署密钥，用于加密商城核验凭证。所有 OPS 实例使用同一密钥；更换密钥前安排凭证重新配置。 |
+| `GROUPBUY_SHOP_OPS_BASE_URL`、`GROUPBUY_SHOP_INTAKE_SERVICE_TOKEN` | 核心到 OPS 的内网地址与双方一致的转发凭证。 |
+| `GROUPBUY_CORE_BASE_URL`、`GROUPBUY_CORE_ADMIN_TOKEN` | OPS 到核心的内网地址与已有管理凭证。 |
+
+开发者在「我的商城」填写授权核验地址，首次配置或变更地址时专门设置核验凭证。路由由同源代理将 `/workspace/api/**` 转发至 OPS，`/workspace/shop` 使用前端应用入口，内部转发和查询接口保留在受控网络。
+
+已有数据库按编号执行本目录两份 `2026-12-21` 增量及核心活动索引迁移。回退时关闭商城侧跳转入口，撤回新接口路由，回滚应用版本并保留新增表和关联数据。联调顺序与错误语义见 [商铺接入协议](../docs/shop-sso-authorization-protocol.md)。

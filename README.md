@@ -1,12 +1,12 @@
 # 团一团开放平台
 
-商城负责下单和支付，拼团核心负责试算、组队、锁单、结算、退单及通知。平台运营、平台开发人员和商城开发者从团一团开放平台登录，按服务端授予的权限使用系统。商城侧账号发放及店铺授权随商家工作区开放。
+商城负责下单和支付，拼团核心负责试算、组队、锁单、结算、退单及通知。平台运营、平台开发人员和商城开发者从团一团开放平台登录，按服务端授予的权限使用系统。店员从商城后台授权进入团一团的单店工作区，查询本店的拼团业务。
 
 | 应用 | 职责 | 本地入口 |
 | --- | --- | --- |
 | `groupbuy-core` | 正式商城登记、活动、交易和通知 | dev 默认端口 `8091` |
 | `groupbuy-ops` | 平台账号、认证、申请及运营审核开通 | 默认端口 `8092` |
-| `groupbuy-ops-web` | 开放平台登录、邮箱注册、商城入驻和运营工作台 | Vite 启动后打印的地址 |
+| `groupbuy-ops-web` | 开放平台登录、邮箱注册、商城入驻、运营及店铺工作区 | Vite 启动后打印的地址 |
 
 ## 构建和启动
 
@@ -28,7 +28,7 @@ java -jar groupbuy-ops/groupbuy-ops-app/target/groupbuy-ops.jar
 npm --prefix groupbuy-ops-web run dev
 ```
 
-前端开发代理默认指向 `http://127.0.0.1:8092`，使用 `GROUPBUY_OPS_API_TARGET` 覆盖。生产站点在同源代理上开放 `/platform/api/**`、`/ops/api/**`、`/merchant/api/**`，部署 [前端构建产物](groupbuy-ops-web/README.md)。切流兼容路由 `/internal/merchant/**` 保留在受控网络。
+前端开发代理默认指向 `http://127.0.0.1:8092`，使用 `GROUPBUY_OPS_API_TARGET` 覆盖。生产站点在同源代理上开放 `/platform/api/**`、`/ops/api/**`、`/merchant/api/**`、`/workspace/api/**`，部署 [前端构建产物](groupbuy-ops-web/README.md)。切流兼容路由 `/internal/merchant/**` 保留在受控网络。
 
 ## 登录及商城入驻
 
@@ -38,7 +38,17 @@ npm --prefix groupbuy-ops-web run dev
 
 升级前核实原商家账号库、Redis 剩余会话、邮件发信服务和旧站点转发。统一站点可接管旧商家页面，回滚窗口仍可恢复旧页面及独立后端发布版本。 [合并迁移与回滚方案](docs/superpowers/plans/2026-12-09-merge-merchant-into-ops.md)
 
-## 第三批商铺入驻
+## 商铺单店工作区
+
+1. 有接入配置权限的商城开发者在「我的商城」配置授权核验地址和服务凭证。商城维护店员登录、单店权限和店铺拼团资格。
+2. 店员在商城后台点击「拼团管理」。商城服务端通过 `POST /open/v1/group-buy/shop-sso/launches` 取得一次性跳转地址，再在新标签页打开。首次成功进入时，团一团关联商城店铺编号并分配 `merchantId`。
+3. 每个标签页使用单店会话。团一团在读取业务数据前实时核验商城授权。店员可从本店活动查到组队结果和商城单号。店铺暂停拼团资格后，已关联店铺可供仍获授权的员工重新进入并只读查看。
+
+跳转凭证有效期为 60 秒，店铺会话空闲 30 分钟后过期。首批开放业务查询，活动创建和发布在 SKU 选品接通后开放。接口参数、响应与失败处理见 [商铺单点登录与授权核验协议](docs/shop-sso-authorization-protocol.md)。
+
+新库使用 [初始化脚本](db/init.sql)，已有库执行[店铺关联迁移](groupbuy-ops/db/migration/2026-12-21-1-shop-sso-association.sql)、[授权核验配置迁移](groupbuy-ops/db/migration/2026-12-21-2-shop-authorization-configuration.sql)及[核心活动查询索引迁移](groupbuy-core/db/migration/2026-12-21-1-shop-workspace-query.sql)。部署参数见 [开放平台后端说明](groupbuy-ops/README.md#商铺单店工作区)。
+
+## 历史商铺申请接口
 
 商城服务端使用核心已开通的商城 Bearer 凭证访问商铺申请开放接口
 `/open/v1/group-buy/shop-onboarding/applications`。同一申请使用原 `Idempotency-Key` 重试。审核由团一团运营在开放平台办理。申请及账户以可信商城和商城侧店铺编号隔离。

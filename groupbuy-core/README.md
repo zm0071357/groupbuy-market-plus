@@ -116,6 +116,7 @@ sequenceDiagram
 8. [商城通知](db/migration/2026-12-04-4-mall-trade-notifications.sql)
 9. [商城直接登记与入驻联调地址分开](db/migration/2026-12-14-1-mall-registration.sql)
 10. [商城团结果通知](db/migration/2026-12-14-2-team-result-notify.sql)
+11. [商铺工作区活动查询索引](db/migration/2026-12-21-1-shop-workspace-query.sql)
 
 MySQL DDL 分步提交。迁移中断时先核对已创建的表、字段和索引，再补齐剩余语句，必要时从备份恢复。
 
@@ -274,6 +275,12 @@ WHERE table_schema = DATABASE()
 若商品号不足 32 个字符，先按目标库的字段定义和索引约束扩列。原价字段需支持两位小数及接口允许的价格上限 999999.99 元。确认商城订单号列宽支持接口上限，组队和订单内部 ID 全局唯一。用 `SHOW INDEX FROM group_buy_team_order` 检查是否存在阻止两家商城使用同一外部单号的旧全局唯一索引，按已确认的目标库索引调整。通知任务号须容纳 `MALL_REFUND:` 加内部订单号。
 
 新商城写入数据后，如需回退，先停止开放入口并保留数据库备份，优先切到仍具备归属过滤的兼容版本。切回迁移前的应用时，须先在备份中按归属隔离开放商城的数据，同时保留历史商城最新的订单与任务记录。
+
+### 商铺工作区单点登录
+
+商城服务端使用已有商城凭证调用 `POST /open/v1/group-buy/shop-sso/launches`，请求提供 `externalShopId`、`operatorId` 和 `mallSessionId`。核心从鉴权结果取得商城归属，通过 `GROUPBUY_SHOP_OPS_BASE_URL` 和 `GROUPBUY_SHOP_INTAKE_SERVICE_TOKEN` 转发给运营服务。签发成功返回 HTTP 201、跳转地址及 60 秒有效期。链路暂不可用返回 HTTP 503，商城可从同店入口重新发起。详见[商铺接入协议](../docs/shop-sso-authorization-protocol.md)。
+
+运营服务在受控网络使用 `GROUPBUY_ADMIN_TOKEN` 读取 `/internal/ops/v1/shop-workspace/malls/{mallId}/merchants/{merchantId}/activities` 及其活动、组队详情。所有查询按商城和店铺隔离，分页从 1 开始，默认每页 20 条，最多 100 条。组队订单只返回商城单号和拼团侧状态。升级需执行工作区活动查询索引迁移。回滚旧版本应用时可以保留该索引。
 
 ### 商城大促商品发布
 
