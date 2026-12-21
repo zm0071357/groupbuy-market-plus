@@ -940,3 +940,9 @@ CREATE TABLE ops_shop_authorization_configuration (
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后变更时间',
     PRIMARY KEY (mall_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- groupbuy-core/db/migration/2026-12-21-1-shop-workspace-query.sql
+-- 首批商铺工作区按商城、商铺及活动主键倒序分页。
+-- 执行前确认已完成商城活动归属迁移。
+ALTER TABLE activity
+    ADD KEY idx_shop_workspace_activity_page (mall_id, merchant_id, id);

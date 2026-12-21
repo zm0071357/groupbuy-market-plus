@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.market.plus.infrastructure.dao.ShopWorkspaceDao">
+    <resultMap id="activityRow" type="groupbuy.market.plus.infrastructure.dao.po.ShopWorkspaceRows$Activity">
+        <id column="activity_id" property="activityId"/>
+        <result column="activity_name" property="activityName"/>
+        <result column="status" property="status"/>
+        <result column="opening_enabled" property="openingEnabled"/>
+        <result column="start_time" property="startTime"/>
+        <result column="end_time" property="endTime"/>
+    </resultMap>
+    <resultMap id="productRow" type="groupbuy.market.plus.infrastructure.dao.po.ShopWorkspaceRows$Product">
+        <result column="activity_id" property="activityId"/>
+        <result column="goods_name" property="goodsName"/>
+    </resultMap>
+    <resultMap id="teamRow" type="groupbuy.market.plus.infrastructure.dao.po.ShopWorkspaceRows$Team">
+        <id column="team_id" property="teamId"/>
+        <result column="status" property="status"/>
+        <result column="target_count" property="targetCount"/>
+        <result column="complete_count" property="completeCount"/>
+    </resultMap>
+    <resultMap id="orderRow" type="groupbuy.market.plus.infrastructure.dao.po.ShopWorkspaceRows$Order">
+        <id column="out_trade_no" property="outTradeNo"/>
+        <result column="status" property="status"/>
+    </resultMap>
+
+    <!-- 所有读操作都按商城及店铺共同限制归属。 -->
+    <sql id="owner">
+        mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId}
+    </sql>
+    <sql id="activityColumns">
+        activity_id, activity_name, status, opening_enabled, start_time, end_time
+    </sql>
+    <sql id="activityIds">
+        <foreach collection="activityIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </sql>
+    <sql id="teamColumns">
+        team_id, status, target_count, complete_count
+    </sql>
+
+    <select id="activities" resultMap="activityRow">
+        select <include refid="activityColumns"/> from activity
+        where <include refid="owner"/>
+        order by id desc limit #{limit} offset #{offset}
+    </select>
+
+    <select id="activity" resultMap="activityRow">
+        select <include refid="activityColumns"/> from activity
+        where <include refid="owner"/> and activity_id = #{activityId}
+    </select>
+
+    <!-- 商品切换至新活动后，仍可用发布时保存的商城商品编号查旧活动商品。 -->
+    <select id="products" resultMap="productRow">
+        select m.activity_id, s.goods_name
+        from sc_sku_activity m
+        join sku s on s.mall_id = m.mall_id and s.merchant_id = m.merchant_id and s.goods_id = m.goods_id
+        where m.mall_id = #{owner.mallId} and m.merchant_id = #{owner.merchantId}
+            and m.activity_id in <include refid="activityIds"/>
+        union
+        select d.activity_id, s.goods_name
+        from group_buy_activity_admin d
+        join sku s on s.mall_id = d.mall_id and s.merchant_id = d.merchant_id
+            and s.external_goods_id = json_unquote(json_extract(d.draft_json, '$.goodsId')) collate utf8mb4_bin
+        where d.mall_id = #{owner.mallId} and d.merchant_id = #{owner.merchantId}
+            and d.id in <include refid="activityIds"/> and d.activity_id = d.id
+        order by activity_id, goods_name
+    </select>
+
+    <select id="teams" resultMap="teamRow">
+        select <include refid="teamColumns"/> from group_buy_team
+        where <include refid="owner"/> and activity_id = #{activityId}
+        order by id desc limit #{limit} offset #{offset}
+    </select>
+
+    <select id="team" resultMap="teamRow">
+        select <include refid="teamColumns"/> from group_buy_team
+        where <include refid="owner"/> and activity_id = #{activityId} and team_id = #{teamId}
+    </select>
+
+    <select id="orders" resultMap="orderRow">
+        select out_trade_no, status from group_buy_team_order
+        where <include refid="owner"/> and activity_id = #{activityId} and team_id = #{teamId}
+        order by id desc limit #{limit} offset #{offset}
+    </select>
+</mapper>
