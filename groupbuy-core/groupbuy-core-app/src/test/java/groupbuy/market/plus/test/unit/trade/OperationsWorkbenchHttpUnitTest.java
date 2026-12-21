@@ -17,6 +17,7 @@ import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
+import org.springframework.http.MediaType;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 import java.math.BigDecimal;
@@ -32,6 +33,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -62,7 +64,7 @@ public class OperationsWorkbenchHttpUnitTest {
     public void workbenchEndpointsRequireTrustedAdminCredential() throws Exception {
         mvc.perform(get(BASE + "/orders")).andExpect(status().isUnauthorized());
         mvc.perform(get(BASE + "/teams")).andExpect(status().isUnauthorized());
-        mvc.perform(get(BASE + "/shop-counts").param("merchantIds", "shop-1")).andExpect(status().isUnauthorized());
+        mvc.perform(post(BASE + "/shop-counts").contentType(MediaType.APPLICATION_JSON).content("[\"shop-1\"]")).andExpect(status().isUnauthorized());
         verifyNoInteractions(repository);
     }
 
@@ -108,13 +110,14 @@ public class OperationsWorkbenchHttpUnitTest {
 
     @Test
     public void storefrontCountAcceptsTheBoundedCurrentPageAndRejectsInvalidScopes() throws Exception {
-        mvc.perform(get(BASE + "/shop-counts").param("merchantIds", "shop-1,shop-2,shop-1")
+        mvc.perform(post(BASE + "/shop-counts").contentType(MediaType.APPLICATION_JSON)
+                        .content("[\"青禾,店/一\",\"shop-2\",\"青禾,店/一\"]")
                         .header("Authorization", "Bearer " + TOKEN))
                 .andExpect(status().isOk());
         verify(repository).shopCounts(org.mockito.ArgumentMatchers.eq("mall-a"),
-                org.mockito.ArgumentMatchers.eq(List.of("shop-1", "shop-2")), any());
+                org.mockito.ArgumentMatchers.eq(List.of("青禾,店/一", "shop-2")), any());
 
-        mvc.perform(get(BASE + "/orders").param("merchantId", "wrong shop")
+        mvc.perform(get(BASE + "/orders").param("merchantId", " wrong shop")
                         .header("Authorization", "Bearer " + TOKEN))
                 .andExpect(status().isBadRequest());
         verify(repository, org.mockito.Mockito.never()).orders(any(), any());

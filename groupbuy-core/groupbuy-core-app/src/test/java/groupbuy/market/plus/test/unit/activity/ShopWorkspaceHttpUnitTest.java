@@ -35,8 +35,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** 验证工作区的实际路由、后台鉴权及店铺隔离。 */
 public class ShopWorkspaceHttpUnitTest {
     private static final String TOKEN = "test-only-workspace-admin-credential";
-    private static final String BASE = "/internal/ops/v1/shop-workspace/malls/mall-a/merchants/shop-1/activities";
-    private static final ActivityOwnerVO OWNER = ActivityOwnerVO.merchant("mall-a", "shop-1");
+    private static final String BASE = "/internal/ops/v1/shop-workspace/malls/mall-a/activities";
+    private static final String SHOP_ID = "青禾/一店";
+    private static final ActivityOwnerVO OWNER = ActivityOwnerVO.merchant("mall-a", SHOP_ID);
     private static final ShopWorkspaceVO.PageRequest DEFAULT_PAGE = new ShopWorkspaceVO.PageRequest(1, 20);
 
     private AnnotationConfigWebApplicationContext context;
@@ -73,7 +74,7 @@ public class ShopWorkspaceHttpUnitTest {
         when(repository.activities(OWNER, page)).thenReturn(List.of(record, record));
         when(repository.products(OWNER, List.of(longId))).thenReturn(Map.of(longId, List.of("春茶")));
 
-        mvc.perform(get(BASE).param("size", "1").header("Authorization", "Bearer " + TOKEN))
+        mvc.perform(get(BASE).param("merchantId", SHOP_ID).param("size", "1").header("Authorization", "Bearer " + TOKEN))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"))
                 .andExpect(jsonPath("$.data.items.length()").value(1))
                 .andExpect(jsonPath("$.data.items[0].activityId").value(Long.toString(longId)))
@@ -90,22 +91,24 @@ public class ShopWorkspaceHttpUnitTest {
         when(repository.orders(OWNER, 101L, "team-1", DEFAULT_PAGE))
                 .thenReturn(List.of(new ShopWorkspaceVO.Order("mall-order-1", OrderStatusEnum.COMPLETE)));
 
-        mvc.perform(get(BASE + "/101/teams/team-1").header("Authorization", "Bearer " + TOKEN))
+        mvc.perform(get(BASE + "/101/teams/team-1").param("merchantId", SHOP_ID).header("Authorization", "Bearer " + TOKEN))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.orders.items[0].outTradeNo").value("mall-order-1"))
                 .andExpect(jsonPath("$.data.orders.items[0].status").value("COMPLETE"))
                 .andExpect(jsonPath("$.data.orders.items[0].userId").doesNotExist());
 
         for (String forbidden : List.of(BASE + "/100/teams/team-1",
-                BASE.replace("mall-a", "mall-b") + "/101/teams/team-1",
-                BASE.replace("shop-1", "shop-2") + "/101/teams/team-1")) {
-            mvc.perform(get(forbidden).header("Authorization", "Bearer " + TOKEN))
+                BASE.replace("mall-a", "mall-b") + "/101/teams/team-1")) {
+            mvc.perform(get(forbidden).param("merchantId", SHOP_ID).header("Authorization", "Bearer " + TOKEN))
                     .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("SHOP_RESOURCE_NOT_FOUND"));
         }
+        mvc.perform(get(BASE + "/101/teams/team-1").param("merchantId", "shop-2")
+                        .header("Authorization", "Bearer " + TOKEN))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("SHOP_RESOURCE_NOT_FOUND"));
     }
 
     @Test
     public void rejectsInvalidPageSizeBeforeQuerying() throws Exception {
-        mvc.perform(get(BASE).param("size", "101").header("Authorization", "Bearer " + TOKEN))
+        mvc.perform(get(BASE).param("merchantId", SHOP_ID).param("size", "101").header("Authorization", "Bearer " + TOKEN))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("SHOP_SSO_INVALID_REQUEST"));
         verifyNoInteractions(repository);
     }

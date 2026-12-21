@@ -26,7 +26,7 @@ import java.util.List;
 
 /** 提供商城服务端选品同步、普通团配置和发布接口。 */
 @RestController
-@RequestMapping("/open/v1/group-buy/merchants/{merchantId}")
+@RequestMapping({"/open/v1/group-buy/shop", "/open/v1/group-buy/merchants/{merchantId}"})
 public class MallActivityAdminController {
 
     private static final int DEFAULT_VALID_MINUTES = 30;
@@ -38,9 +38,10 @@ public class MallActivityAdminController {
     /** 新增或同步该商家名下商城商品。 */
     @PutMapping("/products/{goodsId}")
     public Response<Void> syncProduct(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
-                                      @PathVariable String merchantId, @PathVariable String goodsId,
+                                      @PathVariable(value = "merchantId", required = false) String pathMerchantId,
+                                      @RequestParam(value = "merchantId", required = false) String merchantId, @PathVariable String goodsId,
                                       @RequestBody MallActivityAdminDTO.ProductRequest request) {
-        service.syncProduct(ActivityOwnerVO.merchant(mallId, merchantId), goodsId, request.name(),
+        service.syncProduct(owner(mallId, pathMerchantId, merchantId), goodsId, request.name(),
                 request.originalPrice(), request.enabled());
         return success(null);
     }
@@ -49,9 +50,10 @@ public class MallActivityAdminController {
     @GetMapping("/products")
     public Response<List<MallActivityAdminDTO.Product>> products(
             @RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
-            @PathVariable String merchantId, @RequestParam(defaultValue = "0") long afterId,
+            @PathVariable(value = "merchantId", required = false) String pathMerchantId,
+            @RequestParam(value = "merchantId", required = false) String merchantId, @RequestParam(defaultValue = "0") long afterId,
             @RequestParam(defaultValue = "20") int limit) {
-        return success(service.products(ActivityOwnerVO.merchant(mallId, merchantId), afterId, limit).stream()
+        return success(service.products(owner(mallId, pathMerchantId, merchantId), afterId, limit).stream()
                 .map(row -> new MallActivityAdminDTO.Product(row.id(), row.goodsId(), row.name(), row.originalPrice())).toList());
     }
 
@@ -59,57 +61,64 @@ public class MallActivityAdminController {
     @GetMapping("/activities")
     public Response<List<MallActivityAdminDTO.Activity>> list(
             @RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
-            @PathVariable String merchantId, @RequestParam(defaultValue = "0") long afterId,
+            @PathVariable(value = "merchantId", required = false) String pathMerchantId,
+            @RequestParam(value = "merchantId", required = false) String merchantId, @RequestParam(defaultValue = "0") long afterId,
             @RequestParam(defaultValue = "20") int limit) {
-        return success(service.list(ActivityOwnerVO.merchant(mallId, merchantId), afterId, limit).stream()
+        return success(service.list(owner(mallId, pathMerchantId, merchantId), afterId, limit).stream()
                 .map(this::toDto).toList());
     }
 
     /** 查询该商家的活动配置与状态。 */
     @GetMapping("/activities/{id}")
     public Response<MallActivityAdminDTO.Activity> detail(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
-                                                         @PathVariable String merchantId, @PathVariable long id) {
-        return success(toDto(service.detail(ActivityOwnerVO.merchant(mallId, merchantId), id)));
+                                                         @PathVariable(value = "merchantId", required = false) String pathMerchantId,
+                                                         @RequestParam(value = "merchantId", required = false) String merchantId, @PathVariable long id) {
+        return success(toDto(service.detail(owner(mallId, pathMerchantId, merchantId), id)));
     }
 
     /** 校验草稿并返回预览价。 */
     @PostMapping("/activities/preview")
     public Response<MallActivityAdminDTO.Preview> preview(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
-                                                         @PathVariable String merchantId,
+                                                         @PathVariable(value = "merchantId", required = false) String pathMerchantId,
+                                                         @RequestParam(value = "merchantId", required = false) String merchantId,
                                                          @RequestBody MallActivityAdminDTO.Draft draft) {
-        ActivityDraftVO validated = service.preview(ActivityOwnerVO.merchant(mallId, merchantId), toDomain(draft));
+        ActivityDraftVO validated = service.preview(owner(mallId, pathMerchantId, merchantId), toDomain(draft));
         return success(new MallActivityAdminDTO.Preview(toDto(validated), GroupBuyPrice.leaderPrice(validated.tiers().get(0).memberPrice())));
     }
 
     /** 为指定商家创建活动草稿。 */
     @PostMapping("/activities")
     public Response<MallActivityAdminDTO.Id> create(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
-                                                    @PathVariable String merchantId,
+                                                    @PathVariable(value = "merchantId", required = false) String pathMerchantId,
+                                                    @RequestParam(value = "merchantId", required = false) String merchantId,
                                                     @RequestBody MallActivityAdminDTO.Draft draft) {
-        return success(new MallActivityAdminDTO.Id(service.create(ActivityOwnerVO.merchant(mallId, merchantId), toDomain(draft))));
+        return success(new MallActivityAdminDTO.Id(service.create(owner(mallId, pathMerchantId, merchantId), toDomain(draft))));
     }
 
     /** 更新指定商家尚未发布的活动草稿。 */
     @PutMapping("/activities/{id}")
     public Response<Void> update(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
-                                 @PathVariable String merchantId, @PathVariable long id,
+                                 @PathVariable(value = "merchantId", required = false) String pathMerchantId,
+                                 @RequestParam(value = "merchantId", required = false) String merchantId, @PathVariable long id,
                                  @RequestBody MallActivityAdminDTO.Draft draft) {
-        service.update(ActivityOwnerVO.merchant(mallId, merchantId), id, toDomain(draft));
+        service.update(owner(mallId, pathMerchantId, merchantId), id, toDomain(draft));
         return success(null);
     }
 
     /** 发布指定商家活动并返回活动编号。 */
     @PostMapping("/activities/{id}/publish")
     public Response<MallActivityAdminDTO.Id> publish(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
-                                                     @PathVariable String merchantId, @PathVariable long id) {
-        return success(new MallActivityAdminDTO.Id(service.publish(ActivityOwnerVO.merchant(mallId, merchantId), id)));
+                                                     @PathVariable(value = "merchantId", required = false) String pathMerchantId,
+                                                     @RequestParam(value = "merchantId", required = false) String merchantId, @PathVariable long id) {
+        return success(new MallActivityAdminDTO.Id(service.publish(owner(mallId, pathMerchantId, merchantId), id)));
     }
 
     /** 下架指定商家活动，已有组队继续处理。 */
     @PostMapping("/activities/{id}/offline")
     public Response<Void> offline(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
-                                  @PathVariable String merchantId, @PathVariable long id) {
-        service.offline(ActivityOwnerVO.merchant(mallId, merchantId), id);
+                                  @PathVariable(value = "merchantId", required = false) String pathMerchantId,
+                                  @RequestParam(value = "merchantId", required = false) String merchantId, @PathVariable long id) {
+        service.offline(owner(mallId, pathMerchantId, merchantId), id);
         return success(null);
     }
 
@@ -117,6 +126,13 @@ public class MallActivityAdminController {
     @ExceptionHandler(AppException.class)
     public Response<Void> businessError(AppException exception) {
         return Response.<Void>builder().code(exception.getCode()).info(exception.getInfo()).build();
+    }
+
+    private ActivityOwnerVO owner(String mallId, String pathMerchantId, String merchantId) {
+        if (pathMerchantId != null && merchantId != null && !pathMerchantId.equals(merchantId)) {
+            throw new AppException(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(), ResponseCodeEnum.ILLEGAL_PARAMETER.getInfo());
+        }
+        return ActivityOwnerVO.merchant(mallId, pathMerchantId == null ? merchantId : pathMerchantId);
     }
 
     private ActivityDraftVO toDomain(MallActivityAdminDTO.Draft draft) {

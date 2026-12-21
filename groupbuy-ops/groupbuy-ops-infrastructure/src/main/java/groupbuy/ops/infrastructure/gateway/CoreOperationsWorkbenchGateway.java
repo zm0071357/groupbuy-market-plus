@@ -34,13 +34,13 @@ public class CoreOperationsWorkbenchGateway implements CoreWorkbenchPort {
 
     @Override
     public Page<Order> orders(String mallId, WorkbenchFilter filter) {
-        return get(mallId, "orders", query(filter),
+        return request(mallId, "orders?" + query(filter), null,
                 mapper.getTypeFactory().constructParametricType(Page.class, Order.class));
     }
 
     @Override
     public Page<Team> teams(String mallId, WorkbenchFilter filter) {
-        return get(mallId, "teams", query(filter),
+        return request(mallId, "teams?" + query(filter), null,
                 mapper.getTypeFactory().constructParametricType(Page.class, Team.class));
     }
 
@@ -49,22 +49,30 @@ public class CoreOperationsWorkbenchGateway implements CoreWorkbenchPort {
         if (merchantIds.isEmpty()) {
             return List.of();
         }
-        return get(mallId, "shop-counts", "merchantIds=" + encode(String.join(",", merchantIds)),
+        return request(mallId, "shop-counts", merchantIds,
                 mapper.getTypeFactory().constructCollectionType(List.class, ShopCounts.class));
     }
 
-    private <T> T get(String mallId, String resource, String query, JavaType type) {
+    private <T> T request(String mallId, String resource, List<String> shopIds, JavaType type) {
         if (base == null || token.length() < 32 || token.chars().anyMatch(ch -> ch < 33 || ch > 126)) {
             throw ShopSsoException.workspaceUnavailable();
         }
         HttpURLConnection connection = null;
         try {
-            String path = "internal/ops/v1/operations/" + encode(mallId) + "/" + resource + "?" + query;
+            String path = "internal/ops/v1/operations/" + encode(mallId) + "/" + resource;
             connection = (HttpURLConnection) base.resolve(path).toURL().openConnection(Proxy.NO_PROXY);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Authorization", "Bearer " + token);
             connection.setConnectTimeout(1500);
             connection.setReadTimeout(3000);
+            if (shopIds != null) {
+                connection.setRequestMethod("POST");
+                connection.setRequestProperty("Content-Type", "application/json");
+                connection.setDoOutput(true);
+                try (var output = connection.getOutputStream()) {
+                    mapper.writeValue(output, shopIds);
+                }
+            }
             int status = connection.getResponseCode();
             if (status == 400) {
                 throw WorkbenchFilter.invalid();

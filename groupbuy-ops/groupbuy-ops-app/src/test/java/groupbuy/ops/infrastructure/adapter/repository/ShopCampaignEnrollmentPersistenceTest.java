@@ -35,13 +35,9 @@ class ShopCampaignEnrollmentPersistenceTest {
                     merchant_id VARCHAR(128), goods_id VARCHAR(32), status VARCHAR(20), needs_offline INT)
                 """);
         jdbc.execute("""
-                CREATE TABLE ops_shop_sso_association (mall_id VARCHAR(32), merchant_id VARCHAR(36),
-                    external_shop_id VARCHAR(128))
-                """);
-        jdbc.execute("""
                 CREATE TABLE ops_shop_campaign_enrollment (
                     id BIGINT AUTO_INCREMENT PRIMARY KEY, mall_id VARCHAR(32), campaign_id BIGINT,
-                    merchant_id VARCHAR(36), external_shop_id VARCHAR(128), shop_name VARCHAR(128),
+                    merchant_id VARCHAR(128), external_shop_id VARCHAR(128), shop_name VARCHAR(128),
                     sku_id VARCHAR(32), goods_name VARCHAR(128), start_at TIMESTAMP, end_at TIMESTAMP,
                     version BIGINT, status VARCHAR(24), review_status VARCHAR(16), ever_approved BOOLEAN DEFAULT FALSE,
                     approved_offer VARCHAR(4000), pending_offer VARCHAR(4000), reason VARCHAR(500), review_reason VARCHAR(500),
@@ -53,7 +49,6 @@ class ShopCampaignEnrollmentPersistenceTest {
                 INSERT INTO ops_campaign (id, mall_id, name, status, start_time, end_time)
                 VALUES (1,'mall-a','年货节','PUBLISHED',TIMESTAMP '2027-01-08 10:00:00',TIMESTAMP '2027-01-08 18:00:00')
                 """);
-        jdbc.update("INSERT INTO ops_shop_sso_association VALUES ('mall-a','shop-a','external-a')");
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(dataSource);
         factory.setMapperLocations(new ClassPathResource("mybatis/mapper/shop_campaign_enrollment_mapper.xml"),
@@ -67,7 +62,7 @@ class ShopCampaignEnrollmentPersistenceTest {
         var quote = new PriceSnapshot(new EnrollmentInput("tea", "ORDINARY", 60,
                 List.of(new PriceTier(5, new BigDecimal("79"), null, "N", new BigDecimal("79"), null)), null),
                 new BigDecimal("100"), "茶", submitted);
-        repo.insert(new Enrollment(0, 1, "mall-a", "shop-a", "external-a", "青禾", "tea", "茶", start, end,
+        repo.insert(new Enrollment(0, 1, "mall-a", "shop-a", "shop-a", "青禾", "tea", "茶", start, end,
                 1, Status.PENDING, ReviewStatus.PENDING, null, quote, null, null, null, null, start, submitted, "年货节"));
         var pending = repo.findSku("mall-a", "shop-a", 1, "tea").orElseThrow();
         assertFalse(repo.hasReservation("mall-a", "shop-a", "tea", start, end));
@@ -87,7 +82,7 @@ class ShopCampaignEnrollmentPersistenceTest {
         assertTrue(repo.replace(withdrawn, withdrawn.propose(quote, submitted)));
         assertEquals(Boolean.TRUE, jdbc.queryForObject(
                 "SELECT ever_approved FROM ops_shop_campaign_enrollment WHERE id = ?", Boolean.class, pending.id()));
-        jdbc.update("INSERT INTO ops_campaign_submission VALUES ('mall-a',1,'external-a','tea','APPROVED',0)");
+        jdbc.update("INSERT INTO ops_campaign_submission VALUES ('mall-a',1,'shop-a','tea','APPROVED',0)");
         assertTrue(repo.hasReservation("mall-a", "shop-a", "tea", start, end));
     }
 }

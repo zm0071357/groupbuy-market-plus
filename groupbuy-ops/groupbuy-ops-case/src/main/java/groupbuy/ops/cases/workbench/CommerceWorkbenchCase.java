@@ -49,7 +49,7 @@ public class CommerceWorkbenchCase {
     /** 商城运营查询已首次发布的日常拼团。 */
     public Page<Daily> daily(String mallId, String merchantId, String status, Instant from, Instant to, int page, int size) {
         WorkbenchFilter.requirePaging(page, size);
-        merchantFilter(merchantId);
+        WorkbenchFilter.requireShopId(merchantId);
         String group = status == null ? "CURRENT" : status;
         if (!DAILY_GROUPS.contains(group) || (from != null && to != null && !from.isBefore(to))) {
             throw WorkbenchFilter.invalid();
@@ -79,7 +79,7 @@ public class CommerceWorkbenchCase {
     /** 查看归属商城的大促报名及生效结果。 */
     public Page<Submission> submissions(String mallId, long campaignId, String merchantId, String status, int page, int size) {
         WorkbenchFilter.requirePaging(page, size);
-        merchantFilter(merchantId);
+        WorkbenchFilter.requireShopId(merchantId);
         if (campaignId < 1 || (status != null && !"ALL".equals(status) && !SUBMISSION_STATES.contains(status))) {
             throw WorkbenchFilter.invalid();
         }
@@ -190,12 +190,6 @@ public class CommerceWorkbenchCase {
 
     private static int offset(int page, int size) {
         return (page - 1) * size;
-    }
-
-    private static void merchantFilter(String merchantId) {
-        if (merchantId != null && !merchantId.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}")) {
-            throw WorkbenchFilter.invalid();
-        }
     }
 
     private static ShopSsoException missing() {

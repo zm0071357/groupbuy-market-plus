@@ -31,11 +31,9 @@ public interface ShopCampaignEnrollmentDao {
 
     List<ShopCampaignEnrollmentPO> due(@Param("now") Instant now, @Param("limit") int limit);
 
-    String externalShopId(@Param("mallId") String mallId, @Param("merchantId") String merchantId);
-
     boolean hasReservation(@Param("mallId") String mallId, @Param("merchantId") String merchantId,
                            @Param("skuId") String skuId, @Param("start") Instant start, @Param("end") Instant end,
-                           @Param("excludedId") Long excludedId, @Param("externalShopId") String externalShopId);
+                           @Param("excludedId") Long excludedId);
 
     record CampaignCount(long campaignId, long submittedSkus) {}
 }

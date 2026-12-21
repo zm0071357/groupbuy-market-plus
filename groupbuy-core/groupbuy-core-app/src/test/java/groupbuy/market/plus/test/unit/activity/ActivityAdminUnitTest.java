@@ -156,6 +156,23 @@ public class ActivityAdminUnitTest {
         verify(repository, never()).update(eq(owner), eq(99L), any());
     }
 
+    @Test
+    public void shopCatalogAcceptsTheMallShopIdAsAQueryParameter() throws Exception {
+        String shopId = "青禾/一店";
+        ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", shopId);
+        when(repository.find(owner, 99L)).thenReturn(
+                new ManagedActivityEntity(99L, null, ManagedActivityEntity.State.DRAFT, draft()));
+        MallActivityAdminController controller = new MallActivityAdminController();
+        ReflectionTestUtils.setField(controller, "service", service);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        mvc.perform(get("/open/v1/group-buy/shop/activities/99")
+                        .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                        .param("merchantId", shopId))
+                .andExpect(jsonPath("$.code").value("0000"));
+        verify(repository).find(owner, 99L);
+    }
+
     private MockMvc mvc(String token) {
         ActivityAdminController controller = new ActivityAdminController();
         ReflectionTestUtils.setField(controller, "service", service);

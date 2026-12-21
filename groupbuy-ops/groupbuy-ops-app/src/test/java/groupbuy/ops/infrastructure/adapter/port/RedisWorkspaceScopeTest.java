@@ -27,7 +27,7 @@ class RedisWorkspaceScopeTest {
         String token = "a".repeat(43);
         var shopGrant = new ShopSsoGrant("mall-a", "employee", "login-a", "shop-a",
                 new ShopAuthorization("ALLOWED", "VIEW", "p1", "ACTIVE", "s1", "青禾"));
-        var shop = new ShopWorkspaceSession(shopGrant, "merchant-1", "商城 A", "青禾");
+        var shop = new ShopWorkspaceSession(shopGrant, "商城 A", "青禾");
         var mall = new MallOperationsSession(new MallOperationsSession.Grant("mall-a", "employee", "login-a", "p2"), "商城 A");
         String digest = MerchantRedisKeys.digest(token);
         redisValue("merchant:{shop-sso}:workspace:" + digest, mapper.writeValueAsString(shop));

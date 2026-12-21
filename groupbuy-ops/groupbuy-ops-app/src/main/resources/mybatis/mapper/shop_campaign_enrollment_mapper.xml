@@ -83,10 +83,6 @@
         )
         ORDER BY COALESCE(e.next_attempt_at, e.start_at), e.id LIMIT #{limit}
     </select>
-    <select id="externalShopId" resultType="string">
-        SELECT external_shop_id FROM ops_shop_sso_association
-        WHERE mall_id = #{mallId} AND merchant_id = #{merchantId}
-    </select>
     <select id="hasReservation" resultType="boolean">
         SELECT EXISTS (
             SELECT 1 FROM ops_shop_campaign_enrollment e
@@ -96,16 +92,14 @@
               AND (e.status IN ('ENDING','WAITING_VERIFICATION','ACTIVE') OR
                  (c.status = 'PUBLISHED' AND e.status = 'APPROVED'))
               <if test="excludedId != null">AND e.id != #{excludedId}</if>
-            <if test="externalShopId != null">
-                UNION ALL
-                SELECT 1 FROM ops_campaign_submission legacy
-                JOIN ops_campaign c ON c.id = legacy.campaign_id AND c.mall_id = legacy.mall_id
-                WHERE legacy.mall_id = #{mallId} AND legacy.merchant_id = #{externalShopId}
-                  AND legacy.goods_id = #{skuId}
-                  AND c.start_time &lt; #{end} AND c.end_time > #{start}
-                  AND ((legacy.status = 'OFFLINE' AND legacy.needs_offline = 1)
-                       OR legacy.status = 'ACTIVE' OR (c.status = 'PUBLISHED' AND legacy.status = 'APPROVED'))
-            </if>
+            UNION ALL
+            SELECT 1 FROM ops_campaign_submission legacy
+            JOIN ops_campaign c ON c.id = legacy.campaign_id AND c.mall_id = legacy.mall_id
+            WHERE legacy.mall_id = #{mallId} AND legacy.merchant_id = #{merchantId}
+              AND legacy.goods_id = #{skuId}
+              AND c.start_time &lt; #{end} AND c.end_time > #{start}
+              AND ((legacy.status = 'OFFLINE' AND legacy.needs_offline = 1)
+                   OR legacy.status = 'ACTIVE' OR (c.status = 'PUBLISHED' AND legacy.status = 'APPROVED'))
         )
     </select>
 </mapper>

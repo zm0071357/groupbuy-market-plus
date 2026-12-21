@@ -64,7 +64,7 @@ class ShopSsoControllerTest {
     void exchangeDoesNotRequireCoreCredentialAndReturnsOnlyEffectivePermission() throws Exception {
         var current = new ShopAuthorization("ALLOWED", "MANAGE", "p1", "SUSPENDED", "s2", "青禾");
         var grant = new ShopSsoGrant("mall-a", "employee", "login-a", "shop-a", current);
-        var session = new ShopWorkspaceSession(grant, "merchant-01", "商城 A", "青禾");
+        var session = new ShopWorkspaceSession(grant, "商城 A", "青禾");
         when(service.exchange(LAUNCH)).thenReturn(new ShopSsoCaseService.Exchange(WORKSPACE, session));
 
         mvc.perform(post(ShopSsoApi.WORKSPACE_EXCHANGE).contentType(MediaType.APPLICATION_JSON)
@@ -74,7 +74,7 @@ class ShopSsoControllerTest {
                 .andExpect(jsonPath("$.data.workspaceToken").value(WORKSPACE))
                 .andExpect(jsonPath("$.data.shopEligibility").value("SUSPENDED"))
                 .andExpect(jsonPath("$.data.permission").value("VIEW"))
-                .andExpect(jsonPath("$.data.merchantId").value("merchant-01"))
+                .andExpect(jsonPath("$.data.merchantId").value("shop-a"))
                 .andExpect(jsonPath("$.data.externalShopId").doesNotExist())
                 .andExpect(jsonPath("$.data.idleTimeoutSeconds").value(1800));
     }

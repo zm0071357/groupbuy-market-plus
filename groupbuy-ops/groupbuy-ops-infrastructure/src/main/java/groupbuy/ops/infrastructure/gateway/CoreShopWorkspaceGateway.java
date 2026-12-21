@@ -30,29 +30,28 @@ public class CoreShopWorkspaceGateway implements ShopWorkspaceQueryPort {
 
     @Override
     public Page<Activity> activities(String mallId, String merchantId, int page, int size) {
-        return read(path(mallId, merchantId) + pagination(page, size),
+        return read(path(mallId) + query(merchantId, page, size),
                 mapper.getTypeFactory().constructParametricType(Page.class, Activity.class));
     }
 
     @Override
     public ActivityDetail activity(String mallId, String merchantId, long activityId, int page, int size) {
-        return read(path(mallId, merchantId) + "/" + activityId + pagination(page, size),
+        return read(path(mallId) + "/" + activityId + query(merchantId, page, size),
                 mapper.constructType(ActivityDetail.class));
     }
 
     @Override
     public TeamDetail team(String mallId, String merchantId, long activityId, String teamId, int page, int size) {
-        return read(path(mallId, merchantId) + "/" + activityId + "/teams/" + encode(teamId) + pagination(page, size),
+        return read(path(mallId) + "/" + activityId + "/teams/" + encode(teamId) + query(merchantId, page, size),
                 mapper.constructType(TeamDetail.class));
     }
 
-    private static String path(String mallId, String merchantId) {
-        return "internal/ops/v1/shop-workspace/malls/" + encode(mallId)
-                + "/merchants/" + encode(merchantId) + "/activities";
+    private static String path(String mallId) {
+        return "internal/ops/v1/shop-workspace/malls/" + encode(mallId) + "/activities";
     }
 
-    private static String pagination(int page, int size) {
-        return "?page=" + page + "&size=" + size;
+    private static String query(String merchantId, int page, int size) {
+        return "?merchantId=" + encode(merchantId) + "&page=" + page + "&size=" + size;
     }
 
     private static String encode(String part) {

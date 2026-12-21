@@ -10,6 +10,7 @@ import groupbuy.market.plus.types.exception.AppException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,7 +26,7 @@ import java.util.regex.Pattern;
 /** 提供受后台服务凭证保护的单店工作区查询。 */
 @Slf4j
 @RestController
-@RequestMapping("/internal/ops/v1/shop-workspace/malls/{mallId}/merchants/{merchantId}/activities")
+@RequestMapping("/internal/ops/v1/shop-workspace/malls/{mallId}/activities")
 public class ShopWorkspaceQueryController {
     private static final Pattern TEAM_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
     private final ShopWorkspaceQueryService service;
@@ -37,7 +38,7 @@ public class ShopWorkspaceQueryController {
     /** 分页展示指定店铺的活动。 */
     @GetMapping
     public ResponseEntity<Response<ShopWorkspaceDTO.Page<ShopWorkspaceDTO.Activity>>> activities(
-            @PathVariable String mallId, @PathVariable String merchantId,
+            @PathVariable String mallId, @RequestParam("merchantId") String merchantId,
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
         return success(toPage(service.activities(ActivityOwnerVO.merchant(mallId, merchantId),
                 new ShopWorkspaceVO.PageRequest(page, size)), ShopWorkspaceQueryController::toActivity));
@@ -46,7 +47,7 @@ public class ShopWorkspaceQueryController {
     /** 展示指定店铺活动以及该活动的组队记录。 */
     @GetMapping("/{activityId}")
     public ResponseEntity<Response<ShopWorkspaceDTO.ActivityDetail>> activity(
-            @PathVariable String mallId, @PathVariable String merchantId, @PathVariable long activityId,
+            @PathVariable String mallId, @RequestParam("merchantId") String merchantId, @PathVariable long activityId,
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size) {
         validateActivityId(activityId);
         var detail = service.activity(ActivityOwnerVO.merchant(mallId, merchantId), activityId,
@@ -60,7 +61,7 @@ public class ShopWorkspaceQueryController {
     /** 展示指定组队结果以及桥接商城查单所需的订单号和状态。 */
     @GetMapping("/{activityId}/teams/{teamId}")
     public ResponseEntity<Response<ShopWorkspaceDTO.TeamDetail>> team(
-            @PathVariable String mallId, @PathVariable String merchantId, @PathVariable long activityId,
+            @PathVariable String mallId, @RequestParam("merchantId") String merchantId, @PathVariable long activityId,
             @PathVariable String teamId, @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         validateActivityId(activityId);
@@ -87,7 +88,7 @@ public class ShopWorkspaceQueryController {
     }
 
     /** 参数类型解析失败时统一使用400响应。 */
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
     public ResponseEntity<Response<Void>> invalid() {
         return error(400, "SHOP_SSO_INVALID_REQUEST", "请核对工作区查询参数");
     }

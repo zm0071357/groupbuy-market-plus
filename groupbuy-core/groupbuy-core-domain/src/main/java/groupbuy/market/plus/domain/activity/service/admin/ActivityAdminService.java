@@ -107,8 +107,7 @@ public class ActivityAdminService {
     private void validateDraftShape(ActivityDraftVO draft, boolean deferredPrice) {
         if (draft == null || !text(draft.name(), deferredPrice ? 100 : 64) || !text(draft.goodsId(), 32)
                 || !text(draft.source(), 16) || !text(draft.channel(), 16)
-                || draft.eligibilityShopId() != null && (!text(draft.eligibilityShopId(), 64)
-                     || draft.eligibilityShopId().codePoints().anyMatch(Character::isISOControl))
+                || draft.eligibilityShopId() != null && !ActivityOwnerVO.isValidShopId(draft.eligibilityShopId())
                 || draft.startTime() == null || draft.endTime() == null || !draft.startTime().isBefore(draft.endTime())
                 || draft.validMinutes() == null || draft.validMinutes() < 1 || draft.validMinutes() > 10080
                 || draft.userLimit() == null || draft.userLimit() < 1 || draft.userLimit() > 10000

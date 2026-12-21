@@ -60,12 +60,12 @@ public class ShopCampaignEnrollmentRepositoryAdapter implements ShopCampaignEnro
 
     @Override
     public boolean hasOtherReservation(Enrollment row) {
-        return dao.hasReservation(row.mallId(), row.merchantId(), row.skuId(), row.startAt(), row.endAt(), row.id(), row.externalShopId());
+        return dao.hasReservation(row.mallId(), row.merchantId(), row.skuId(), row.startAt(), row.endAt(), row.id());
     }
 
     @Override
     public boolean hasReservation(String mallId, String merchantId, String skuId, Instant start, Instant end) {
-        return dao.hasReservation(mallId, merchantId, skuId, start, end, null, dao.externalShopId(mallId, merchantId));
+        return dao.hasReservation(mallId, merchantId, skuId, start, end, null);
     }
 
     @Override

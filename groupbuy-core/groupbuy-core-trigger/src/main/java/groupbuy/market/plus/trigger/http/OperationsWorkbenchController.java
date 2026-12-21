@@ -10,10 +10,13 @@ import groupbuy.market.plus.types.exception.AppException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -70,9 +73,9 @@ public class OperationsWorkbenchController {
     }
 
     /** 批量查询当前页店铺的在售活动和有效组队数量。 */
-    @GetMapping("/shop-counts")
+    @PostMapping("/shop-counts")
     public ResponseEntity<Response<List<OperationsWorkbenchDTO.ShopCounts>>> shopCounts(
-            @PathVariable("mallId") String mallId, @RequestParam("merchantIds") List<String> merchantIds) {
+            @PathVariable("mallId") String mallId, @RequestBody List<String> merchantIds) {
         return success(query.shopCounts(mallId, merchantIds).stream().map(row ->
                 new OperationsWorkbenchDTO.ShopCounts(row.merchantId(), row.activeActivities(), row.activeTeams())).toList());
     }
@@ -88,7 +91,8 @@ public class OperationsWorkbenchController {
     }
 
     /** 缺失或无法解析的字段使用相同错误契约。 */
-    @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class,
+            HttpMessageNotReadableException.class})
     public ResponseEntity<Response<Void>> invalid() {
         return error(400, "SHOP_SSO_INVALID_REQUEST", "请核对工作台查询参数");
     }

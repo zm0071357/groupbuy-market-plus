@@ -7,8 +7,8 @@
         end_at endAt, publication_id publicationId, activity_id activityId, reason, next_attempt_at nextAttemptAt
     </sql>
     <select id="lockShop" resultType="string">
-        SELECT merchant_id FROM ops_shop_sso_association
-        WHERE mall_id = #{mallId} AND merchant_id = #{merchantId} FOR UPDATE
+        SELECT external_shop_id FROM ops_shop_sso_association
+        WHERE mall_id = #{mallId} AND external_shop_id = #{merchantId} FOR UPDATE
     </select>
     <select id="find" resultType="groupbuy.ops.infrastructure.dao.po.ShopDailyActivityPO">
         SELECT <include refid="columns"/> FROM ops_shop_daily_activity

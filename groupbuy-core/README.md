@@ -216,7 +216,7 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 
 ### 商城接入与商家活动管理
 
-中台运营使用 `GROUPBUY_ADMIN_TOKEN` 管理商城接入。商城服务端持独立凭证调用开放接口，并负责确认当前登录人有权操作路径中的 `merchantId`。中台从凭证确定 `mallId`，商品和活动按 `mallId + merchantId` 归属保存。两个商家或商城可以复用相同的外部商品号。
+中台运营使用 `GROUPBUY_ADMIN_TOKEN` 管理商城接入。商城服务端持独立凭证调用开放接口，确认当前登录人有权操作 `merchantId` 指定的店铺。`merchantId` 直接填写商城维护的店铺编号，与单点登录的 `externalShopId` 相同。中台从凭证确定 `mallId`，商品、活动和交易按 `mallId + merchantId` 归属保存。不同商城可以使用相同的店铺编号，两个店铺或商城也可以使用相同的外部商品号。
 
 | 方法 | 运营路径 | 用途 |
 |---|---|---|
@@ -231,7 +231,7 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 
 签发响应的 `data.token` 仅在创建和轮换时返回，请存入商城服务端的凭证管理系统。商城通过 `Authorization: Bearer <token>` 调用开放接口。凭证无效时返回 HTTP 401、业务码 `E0043`。商城停用后，已锁单订单可继续重放、查询、结算和退单。新增锁单在事务提交前校验启用状态，停用时返回 `E0056`。仅供商铺入驻审核使用的登记地址沿用独立的入驻接口，商城交易通知使用团上绑定的地址。
 
-以下路径以 `/open/v1/group-buy/merchants/{merchantId}` 为前缀。
+以下路径以 `/open/v1/group-buy/shop` 为前缀，使用查询参数 `merchantId` 传入商城店铺编号。例如，店铺 `青禾/一号店` 的商品列表通过 `GET /open/v1/group-buy/shop/products?merchantId=%E9%9D%92%E7%A6%BE%2F%E4%B8%80%E5%8F%B7%E5%BA%97` 查询。可直接放入 URI 路径段的店铺编号也可使用 `/open/v1/group-buy/merchants/{merchantId}` 作为前缀。
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
@@ -282,7 +282,7 @@ WHERE table_schema = DATABASE()
 
 商城服务端使用已有商城凭证调用 `POST /open/v1/group-buy/shop-sso/launches`，请求提供 `externalShopId`、`operatorId` 和 `mallSessionId`。核心从鉴权结果取得商城归属，通过 `GROUPBUY_SHOP_OPS_BASE_URL` 和 `GROUPBUY_SHOP_INTAKE_SERVICE_TOKEN` 转发给运营服务。签发成功返回 HTTP 201、跳转地址及 60 秒有效期。链路暂不可用返回 HTTP 503，商城可从同店入口重新发起。详见[商铺接入协议](../docs/shop-sso-authorization-protocol.md)。
 
-运营服务在受控网络使用 `GROUPBUY_ADMIN_TOKEN` 读取 `/internal/ops/v1/shop-workspace/malls/{mallId}/merchants/{merchantId}/activities` 及其活动、组队详情。所有查询按商城和店铺隔离，分页从 1 开始，默认每页 20 条，最多 100 条。组队订单只返回商城单号和拼团侧状态。升级需执行工作区活动查询索引迁移。回滚旧版本应用时可以保留该索引。
+运营服务在受控网络使用 `GROUPBUY_ADMIN_TOKEN` 读取 `/internal/ops/v1/shop-workspace/malls/{mallId}/activities` 及其活动、组队详情，在查询参数 `merchantId` 传入商城店铺编号。所有查询按商城和店铺隔离，分页从 1 开始，默认每页 20 条，最多 100 条。组队订单只返回商城单号和拼团侧状态。升级需执行工作区活动查询索引迁移。回滚旧版本应用时可以保留该索引。
 
 ### 商铺日常拼团生效
 
@@ -302,7 +302,7 @@ WHERE table_schema = DATABASE()
 | --- | --- |
 | `GET /orders` | 以锁单时间倒序分页，默认最近 7 天。精确 `outTradeNo` 查单不限日期。单号在当前商城内唯一。订单状态与组队状态分别返回。 |
 | `GET /teams` | 以开团时间倒序分页，默认最近 7 天。未提供日期时，精确 `teamId` 下钻不限日期。已超过售卖截止且仍未流转的团显示 `EXPIRED`。 |
-| `GET /shop-counts` | 逗号分隔传入本页最多 100 个店铺的 `merchantIds`，返回各店此刻的在售活动数和仍在有效期内的拼团中组队数。 |
+| `POST /shop-counts` | 请求体为 JSON 字符串数组，例如 `["shop-1","shop-2"]`，最多 100 个店铺编号。返回各店此刻的在售活动数和仍在有效期内的拼团中组队数。 |
 
 订单和组队都可按店铺、活动及状态筛选，时间传 ISO-8601，`from` 包含、`to` 排除。无结果返回空列表。商家和商城查询均使用相同的分页响应。
 
@@ -335,7 +335,7 @@ WHERE table_schema = DATABASE()
 
 ### 商品页试算 `/index/calc`
 
-商城交易请求统一在服务端发送 `Authorization: Bearer <商城凭证>`。商城校验商家和用户身份，向中台传入 `merchantId`。中台由凭证识别商城，使用登记商品的来源和渠道。
+商城交易请求统一在服务端发送 `Authorization: Bearer <商城凭证>`。商城校验商家和用户身份，将本商城的店铺编号作为 `merchantId` 传入。编号支持 1 至 128 个 Unicode 字符，首尾不含空白，值内不含控制字符。商城须保证编号稳定且不会复用。中台由凭证识别商城，使用登记商品的来源和渠道。
 
 ```json
 {"merchantId":"merchant-a","userId":"user01","goodsId":"sku-01"}
@@ -473,7 +473,7 @@ WHERE table_schema = DATABASE()
 
 ### 商城交易回调
 
-中台将成团成功或超时失败的结果发送到商城在开团时提供的 HTTPS 地址。每团生成一条结果事件。商城验证签名及时间窗口，核对事件头与消息体的 `eventId` 一致，按事件 ID 幂等接收，返回 HTTP 2xx 和响应体 `success` 确认送达。
+中台将成团成功或超时失败的结果发送到商城在开团时提供的 HTTPS 地址。每团生成一条结果事件，消息中的 `merchantId` 是接入商城自己的店铺编号。商城验证签名及时间窗口，核对事件头与消息体的 `eventId` 一致，按事件 ID 幂等接收，返回 HTTP 2xx 和响应体 `success` 确认送达。
 
 | 事件 `type` | 商城处理 |
 | --- | --- |

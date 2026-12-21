@@ -1,5 +1,6 @@
 package groupbuy.ops.domain.workbench;
 
+import groupbuy.ops.domain.shopsso.ShopAuthorization;
 import groupbuy.ops.domain.shopsso.ShopSsoException;
 
 import java.time.Instant;
@@ -12,8 +13,8 @@ public record WorkbenchFilter(String merchantId, Long activityId, String teamId,
     public static WorkbenchFilter trade(String merchantId, Long activityId, String teamId, String outTradeNo, String status,
                                         Instant from, Instant to, int page, int size, Instant now) {
         requirePaging(page, size);
-        if ((merchantId != null && !merchantId.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}"))
-                || (activityId != null && activityId < 1)
+        requireShopId(merchantId);
+        if ((activityId != null && activityId < 1)
                 || (teamId != null && !teamId.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}"))
                 || (status != null && !status.matches("[A-Z_]{1,25}"))) {
             throw invalid();
@@ -33,6 +34,13 @@ public record WorkbenchFilter(String merchantId, Long activityId, String teamId,
             throw invalid();
         }
         return new WorkbenchFilter(merchantId, activityId, teamId, null, status, start, end, page, size);
+    }
+
+    /** 店铺筛选沿用商城授予单店会话时的标识约定。 */
+    public static void requireShopId(String merchantId) {
+        if (merchantId != null && !ShopAuthorization.validValue(merchantId)) {
+            throw invalid();
+        }
     }
 
     /** 将缺少或过大的分页请求统一为参数错误。 */

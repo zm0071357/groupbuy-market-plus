@@ -38,7 +38,7 @@ class ShopDailyCaseServiceTest {
         var activity = row(SCHEDULED, start);
         when(repo.replace(any(), any())).thenReturn(true);
         when(core.find(any())).thenReturn(Optional.empty());
-        when(sku.verify(eq("mall"), eq("external"), anyList())).thenReturn(verified(now));
+        when(sku.verify(eq("mall"), eq("merchant"), anyList())).thenReturn(verified(now));
         service.advance(activity);
         var changes = ArgumentCaptor.forClass(ShopDailyActivity.class);
         verify(repo, times(2)).replace(any(), changes.capture());
@@ -51,7 +51,7 @@ class ShopDailyCaseServiceTest {
         var activity = row(SCHEDULED, start);
         when(repo.replace(any(), any())).thenReturn(true);
         when(core.find(any())).thenReturn(Optional.empty());
-        when(sku.verify(eq("mall"), eq("external"), anyList())).thenReturn(verified(start.minusSeconds(1)));
+        when(sku.verify(eq("mall"), eq("merchant"), anyList())).thenReturn(verified(start.minusSeconds(1)));
         when(core.open(any())).thenReturn("9001");
         service.advance(activity);
         var activated = ArgumentCaptor.forClass(ShopDailyActivity.class);
@@ -80,9 +80,9 @@ class ShopDailyCaseServiceTest {
         } else {
             when(repo.overlaps(any())).thenReturn(true);
         }
-        when(sku.verify(eq("mall"), eq("external"), anyList())).thenReturn(verified(now.minusSeconds(30)));
-        var manager = new ShopWorkspaceSession(new ShopSsoGrant("mall", "id", "login", "external",
-                new ShopAuthorization("ALLOWED", "MANAGE", "a", "ACTIVE", "b", "shop")), "merchant", "mall", "shop");
+        when(sku.verify(eq("mall"), eq("merchant"), anyList())).thenReturn(verified(now.minusSeconds(30)));
+        var manager = new ShopWorkspaceSession(new ShopSsoGrant("mall", "id", "login", "merchant",
+                new ShopAuthorization("ALLOWED", "MANAGE", "a", "ACTIVE", "b", "shop")), "mall", "shop");
         assertThrows(groupbuy.ops.domain.shopsso.ShopSsoException.class,
                 () -> service.edit(manager, activity.id(), activity.version(), activity.spec()));
         verify(repo, never()).replace(any(), any());
@@ -91,7 +91,7 @@ class ShopDailyCaseServiceTest {
     private ShopDailyActivity row(ShopDailyActivity.Status status, Instant opening) {
         var spec = new ShopDailyActivity.Spec("sku-1", "茶", "ORDINARY", opening, opening.plusSeconds(3600), 30, 2,
                 List.of(new ShopDailyActivity.Tier(3, new BigDecimal("79"), null)), null);
-        return new ShopDailyActivity("id", "mall", "merchant", "external", 1, status, spec, "茶",
+        return new ShopDailyActivity("id", "mall", "merchant", "merchant", 1, status, spec, "茶",
                 new BigDecimal("100"), "publication", null, null, start);
     }
 

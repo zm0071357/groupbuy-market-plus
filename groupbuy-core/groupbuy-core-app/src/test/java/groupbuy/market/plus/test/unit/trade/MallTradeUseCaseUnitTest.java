@@ -89,6 +89,28 @@ public class MallTradeUseCaseUnitTest {
     }
 
     @Test
+    public void sameMallShopIdIsUsedDirectlyAndScopedByAuthenticatedMall() throws Exception {
+        String shopId = "店/铺,😀";
+        TradeController controller = new TradeController();
+        ReflectionTestUtils.setField(controller, "mallTradeQueryService", queryService);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        for (String mallId : java.util.List.of("mall-a", "mall-b")) {
+            ActivityOwnerVO owner = ActivityOwnerVO.merchant(mallId, shopId);
+            when(repository.findMallOrder(owner, "same-out-no")).thenReturn(locked(mallId, owner));
+
+            mvc.perform(post("/trade/lock_order")
+                            .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, mallId)
+                            .contentType("application/json").content("""
+                                    {"merchantId":"店/铺,😀","userId":"user","goodsId":"goods",
+                                     "activityId":10,"outTradeNo":"same-out-no"}
+                                    """))
+                    .andExpect(jsonPath("$.code").value("0000"))
+                    .andExpect(jsonPath("$.data.orderId").value(mallId));
+        }
+    }
+
+    @Test
     public void newOpeningRequiresTeamResultCallbackBeforeTrial() throws Exception {
         TradeController controller = new TradeController();
         ReflectionTestUtils.setField(controller, "mallTradeQueryService", queryService);

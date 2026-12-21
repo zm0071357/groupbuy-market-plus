@@ -21,7 +21,7 @@
     <select id="daily" resultType="groupbuy.ops.infrastructure.dao.OperationsWorkbenchDao$DailyRow">
         SELECT <include refid="dailyColumns"/>
         FROM ops_shop_daily_activity d LEFT JOIN ops_shop_sso_association s
-          ON d.mall_id = s.mall_id AND d.merchant_id = s.merchant_id
+          ON d.mall_id = s.mall_id AND d.merchant_id = s.external_shop_id
         WHERE d.mall_id = #{mallId} AND d.publication_id IS NOT NULL
         <if test="from != null">AND d.end_at > #{from}</if>
         <if test="to != null">AND d.start_at &lt; #{to}</if>
@@ -50,7 +50,7 @@
     <select id="publishedDaily" resultType="groupbuy.ops.infrastructure.dao.OperationsWorkbenchDao$DailyRow">
         SELECT <include refid="dailyColumns"/>
         FROM ops_shop_daily_activity d LEFT JOIN ops_shop_sso_association s
-          ON d.mall_id = s.mall_id AND d.merchant_id = s.merchant_id
+          ON d.mall_id = s.mall_id AND d.merchant_id = s.external_shop_id
         WHERE d.mall_id = #{mallId} AND d.id = #{id} AND d.publication_id IS NOT NULL
     </select>
     <select id="campaigns" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$Campaign">
@@ -62,7 +62,7 @@
           SELECT entries.campaign_id,
                  COUNT(DISTINCT CASE WHEN entries.approved = 1 THEN entries.shop_scope END) AS participating_shops,
                  COUNT(DISTINCT CASE WHEN entries.selling = 1
-                     THEN CONCAT(entries.shop_scope, ':', entries.sku_id) END) AS active_skus
+                     THEN CONCAT(CHAR_LENGTH(entries.shop_scope), ':', entries.shop_scope, entries.sku_id) END) AS active_skus
           FROM (
             SELECT p.campaign_id, p.merchant_id AS shop_scope, p.goods_id AS sku_id,
                    CASE WHEN p.status IN ('APPROVED','ACTIVE','NOT_EFFECTIVE','OFFLINE','WITHDRAWN') THEN 1 ELSE 0 END AS approved,
@@ -87,15 +87,12 @@
         SELECT row_data.id, row_data.merchantId, row_data.shopName, row_data.skuId,
           row_data.status, row_data.activityId, row_data.reason
         FROM (
-        SELECT CONCAT('legacy-', p.id) AS id, p.id AS sortId, p.merchant_id AS merchantId, COALESCE(s.workbench_shop_name, registered.workbench_shop_name) AS shopName,
+        SELECT CONCAT('legacy-', p.id) AS id, p.id AS sortId, p.merchant_id AS merchantId, s.workbench_shop_name AS shopName,
           p.goods_id AS skuId, p.status, p.activity_id AS activityId, p.reason
         FROM ops_campaign_submission p LEFT JOIN ops_shop_sso_association s
-          ON s.mall_id = p.mall_id AND s.merchant_id = p.merchant_id
-        LEFT JOIN ops_shop_sso_association registered
-          ON registered.mall_id = p.mall_id AND s.merchant_id IS NULL
-          AND registered.external_shop_id COLLATE utf8mb4_bin = p.merchant_id
+          ON s.mall_id = p.mall_id AND s.external_shop_id = p.merchant_id
         WHERE p.mall_id = #{mallId} AND p.campaign_id = #{campaignId}
-        <if test="merchantId != null">AND (p.merchant_id = #{merchantId} OR registered.merchant_id = #{merchantId})</if>
+        <if test="merchantId != null">AND p.merchant_id = #{merchantId}</if>
         <if test="status != null">AND p.status = #{status}</if>
         UNION ALL
         SELECT CONCAT('workspace-', w.id), w.id, w.merchant_id, w.shop_name, w.sku_id,
@@ -107,24 +104,24 @@
         ) row_data ORDER BY row_data.sortId DESC, row_data.id DESC LIMIT #{take} OFFSET #{offset}
     </select>
     <select id="shops" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$Shop">
-        SELECT merchant_id AS merchantId, external_shop_id AS externalShopId,
+        SELECT external_shop_id AS merchantId, external_shop_id AS externalShopId,
           workbench_shop_name AS shopName, 'UNKNOWN' AS shopEligibility, 0 AS activeActivities, 0 AS activeTeams
         FROM ops_shop_sso_association WHERE mall_id = #{mallId}
-        ORDER BY first_access_at DESC, merchant_id DESC LIMIT #{take} OFFSET #{offset}
+        ORDER BY first_access_at DESC, external_shop_id DESC LIMIT #{take} OFFSET #{offset}
     </select>
     <select id="shopsByIds" resultType="groupbuy.ops.domain.workbench.WorkbenchViews$Shop">
-        SELECT merchant_id AS merchantId, external_shop_id AS externalShopId,
+        SELECT external_shop_id AS merchantId, external_shop_id AS externalShopId,
           workbench_shop_name AS shopName, 'UNKNOWN' AS shopEligibility, 0 AS activeActivities, 0 AS activeTeams
-        FROM ops_shop_sso_association WHERE mall_id = #{mallId} AND merchant_id IN
+        FROM ops_shop_sso_association WHERE mall_id = #{mallId} AND external_shop_id IN
         <foreach collection="merchantIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
     <select id="shopNames" resultType="groupbuy.ops.infrastructure.dao.OperationsWorkbenchDao$ShopName">
-        SELECT merchant_id AS merchantId, workbench_shop_name AS shopName
-        FROM ops_shop_sso_association WHERE mall_id = #{mallId} AND merchant_id IN
+        SELECT external_shop_id AS merchantId, workbench_shop_name AS shopName
+        FROM ops_shop_sso_association WHERE mall_id = #{mallId} AND external_shop_id IN
         <foreach collection="merchantIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
     <update id="saveShopName">
         UPDATE ops_shop_sso_association SET workbench_shop_name = #{shopName}
-        WHERE mall_id = #{mallId} AND merchant_id = #{merchantId}
+        WHERE mall_id = #{mallId} AND external_shop_id = #{merchantId}
     </update>
 </mapper>

@@ -46,21 +46,21 @@ class ShopSsoCaseServiceTest {
         when(tokens.issueLaunch(grant)).thenReturn("launch");
 
         assertThat(service.launch("mall-a", "employee", "login-a", "shop-a")).isEqualTo("launch");
-        verify(shops, never()).findOrCreate(any(), any());
+        verify(shops, never()).registerIfAbsent(any(), any());
     }
 
     @Test
-    void firstViewerRegistersOnceWhenExchangingAndShopIdComesFromTheAssociation() {
+    void firstViewerRegistersTheMallShopIdWhenExchanging() {
         when(tokens.findLaunch("launch")).thenReturn(Optional.of(grant));
-        when(shops.findOrCreate("mall-a", "shop-a")).thenReturn("m-shop");
         when(tokens.newWorkspaceToken()).thenReturn("session");
 
         var result = service.exchange("launch");
 
         assertThat(result.workspaceToken()).isEqualTo("session");
-        assertThat(result.session().merchantId()).isEqualTo("m-shop");
+        assertThat(result.session().merchantId()).isEqualTo("shop-a");
         assertThat(result.session().permission()).isEqualTo("VIEW");
         assertThat(result.session().mallName()).isEqualTo("商城 A");
+        verify(shops).registerIfAbsent("mall-a", "shop-a");
         verify(tokens).exchange(eq("launch"), eq("session"), any());
         verify(transactions).commit(any());
     }
@@ -71,13 +71,12 @@ class ShopSsoCaseServiceTest {
 
         assertThatThrownBy(() -> service.exchange("launch"))
                 .isInstanceOfSatisfying(ShopSsoException.class, failure -> assertThat(failure.code()).isEqualTo("SHOP_LAUNCH_INVALID"));
-        verify(shops, never()).findOrCreate(any(), any());
+        verify(shops, never()).registerIfAbsent(any(), any());
     }
 
     @Test
     void redisFailureRollsBackStoreAssociation() {
         when(tokens.findLaunch("launch")).thenReturn(Optional.of(grant));
-        when(shops.findOrCreate("mall-a", "shop-a")).thenReturn("m-shop");
         when(tokens.newWorkspaceToken()).thenReturn("session");
         org.mockito.Mockito.doThrow(new IllegalStateException("transient")).when(tokens)
                 .exchange(eq("launch"), eq("session"), any());
@@ -92,7 +91,7 @@ class ShopSsoCaseServiceTest {
     void suspendedShopCanOpenOnlyAnExistingAssociation() {
         when(mallAuthorization.verify("mall-a", "employee", "login-a", "shop-a")).thenReturn(
                 new ShopAuthorization("ALLOWED", "MANAGE", "p1", "SUSPENDED", "s2", "青禾"));
-        when(shops.findMerchantId("mall-a", "shop-a")).thenReturn(Optional.empty());
+        when(shops.exists("mall-a", "shop-a")).thenReturn(false);
 
         assertThatThrownBy(() -> service.launch("mall-a", "employee", "login-a", "shop-a"))
                 .isInstanceOfSatisfying(ShopSsoException.class, failure -> assertThat(failure.code()).isEqualTo("SHOP_ONBOARDING_SUSPENDED"));
@@ -100,7 +99,7 @@ class ShopSsoCaseServiceTest {
 
     @Test
     void permissionVersionChangeRejectsAndRevokesOnlyThatWorkspace() {
-        when(tokens.findSession("session")).thenReturn(Optional.of(new ShopWorkspaceSession(grant, "m-shop", "商城 A", "青禾")));
+        when(tokens.findSession("session")).thenReturn(Optional.of(new ShopWorkspaceSession(grant, "商城 A", "青禾")));
         when(mallAuthorization.verify("mall-a", "employee", "login-a", "shop-a"))
                 .thenReturn(new ShopAuthorization("ALLOWED", "VIEW", "p3", "ACTIVE", "s1", "青禾"));
 
@@ -111,7 +110,7 @@ class ShopSsoCaseServiceTest {
 
     @Test
     void mallOutageRejectsQueryWithoutRevokingOrRenewingTheSession() {
-        when(tokens.findSession("session")).thenReturn(Optional.of(new ShopWorkspaceSession(grant, "m-shop", "商城 A", "青禾")));
+        when(tokens.findSession("session")).thenReturn(Optional.of(new ShopWorkspaceSession(grant, "商城 A", "青禾")));
         when(mallAuthorization.verify("mall-a", "employee", "login-a", "shop-a")).thenThrow(ShopSsoException.unavailable());
 
         assertThatThrownBy(() -> service.authorize("session", true))

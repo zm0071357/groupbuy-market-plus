@@ -63,10 +63,12 @@ public class ShopSsoCaseService {
             AtomicBoolean tokenMayExist = new AtomicBoolean();
             try {
                 return transaction.execute(status -> {
-                    String merchantId = current.suspended()
-                            ? requireAssociatedShop(grant.mallId(), grant.externalShopId())
-                            : shops.findOrCreate(grant.mallId(), grant.externalShopId());
-                    ShopWorkspaceSession session = new ShopWorkspaceSession(grant, merchantId, mallName, current.shopName());
+                    if (current.suspended()) {
+                        requireAssociatedShop(grant.mallId(), grant.externalShopId());
+                    } else {
+                        shops.registerIfAbsent(grant.mallId(), grant.externalShopId());
+                    }
+                    ShopWorkspaceSession session = new ShopWorkspaceSession(grant, mallName, current.shopName());
                     // 写入 Redis 后才提交首次关联。Redis 失败时回滚，数据库提交失败时撤销未交付会话。
                     tokenMayExist.set(true);
                     try {
@@ -101,7 +103,7 @@ public class ShopSsoCaseService {
                 if (interactive) {
                     tokens.renew(workspaceToken);
                 }
-                return new ShopWorkspaceSession(grant, session.merchantId(), mallName, current.shopName());
+                return new ShopWorkspaceSession(grant, mallName, current.shopName());
             } catch (ShopSsoException failure) {
                 if (failure.isAuthorizationRejection()) {
                     revokeQuietly(workspaceToken);
@@ -140,8 +142,10 @@ public class ShopSsoCaseService {
         return malls.findEnabledName(mallId).orElseThrow(ShopSsoException::accessDenied);
     }
 
-    private String requireAssociatedShop(String mallId, String externalShopId) {
-        return shops.findMerchantId(mallId, externalShopId).orElseThrow(ShopSsoException::shopSuspended);
+    private void requireAssociatedShop(String mallId, String externalShopId) {
+        if (!shops.exists(mallId, externalShopId)) {
+            throw ShopSsoException.shopSuspended();
+        }
     }
 
     private static void requireUnchanged(ShopSsoGrant grant, ShopAuthorization current) {
