@@ -2,10 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ArrowRight, Eye, EyeOff, LoaderCircle } from 'lucide-vue-next'
-import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
-import BrandMark from '../components/BrandMark.vue'
+import { DialogTitle, TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import EmailCodeField from '../components/EmailCodeField.vue'
-import LoginGroupIllustration from '../components/LoginGroupIllustration.vue'
 import RegistrationSuccess from '../components/RegistrationSuccess.vue'
 import Button from '../components/ui/Button.vue'
 import { useSessionStore } from '../stores/session'
@@ -13,6 +11,7 @@ import { validEmail, validEmailCode } from '../api/email'
 import { MerchantApiError, merchantApi } from '../api/merchant'
 import { OpsApiError, platformApi, type PlatformActivationChallenge } from '../api/ops'
 
+const emit = defineEmits<{ busyChange: [value: boolean] }>()
 const router = useRouter()
 const route = useRoute()
 const session = useSessionStore()
@@ -29,6 +28,7 @@ const activation = ref<PlatformActivationChallenge | null>(null)
 const revealed = ref(false)
 const sending = ref(false)
 const busy = ref(false)
+watch(() => busy.value || sending.value, value => emit('busyChange', value))
 const error = ref('')
 const heading = ref<HTMLElement | null>(null)
 const registered = ref<{ username: string; email: string } | null>(null)
@@ -183,148 +183,136 @@ watch(registering, (value) => {
 </script>
 
 <template>
-  <main class="login-frame">
-    <div class="login-illustration-panel">
-      <LoginGroupIllustration />
+  <div class="login-form">
+    <div class="login-form-heading">
+      <DialogTitle as-child><h1 id="login-title" ref="heading" tabindex="-1">{{ title }}</h1></DialogTitle>
+      <p v-if="registering && !registered">注册后即可提交和查看商城入驻申请。</p>
     </div>
 
-    <section class="login-sheet" aria-labelledby="login-title">
-      <div class="login-form">
-        <div class="login-wordmark">
-          <BrandMark />
-          <strong>团一团开放平台</strong>
-        </div>
-        <div class="login-form-heading">
-          <h1 id="login-title" ref="heading" tabindex="-1">{{ title }}</h1>
-          <p v-if="registering && !registered">注册后即可提交和查看商城入驻申请。</p>
-        </div>
-
-        <form v-if="activation" class="login-fields" @submit.prevent="activate">
-          <p class="login-hint">邮箱 {{ activation.email }} 已验证。请记下用户名，设置密码后即可查看商铺。</p>
-          <div class="login-field">
-            <label for="activation-username" class="field-label">平台分配的用户名</label>
-            <input
-              id="activation-username" :value="activation.username" class="field-input technical-id"
-              name="username" autocomplete="username" readonly
-            />
-          </div>
-          <div class="login-field">
-            <label for="activation-password" class="field-label">登录密码</label>
-            <div class="password-field">
-              <input
-                id="activation-password" v-model="password" class="field-input" :type="revealed ? 'text' : 'password'"
-                name="password" autocomplete="new-password" aria-describedby="activation-password-hint"
-                maxlength="72" required :disabled="busy"
-              />
-              <button
-                class="icon-button password-toggle" type="button" :aria-pressed="revealed"
-                :aria-label="revealed ? '隐藏密码' : '显示密码'" @click="revealed = !revealed"
-              >
-                <EyeOff v-if="revealed" :size="17" aria-hidden="true" />
-                <Eye v-else :size="17" aria-hidden="true" />
-              </button>
-            </div>
-            <p id="activation-password-hint" class="login-hint">密码长度为 8 至 72 个 UTF-8 字节。</p>
-          </div>
-          <div class="login-field">
-            <label for="activation-confirmation" class="field-label">确认密码</label>
-            <input
-              id="activation-confirmation" v-model="confirmation" class="field-input" type="password"
-              name="confirmation" autocomplete="new-password" maxlength="72" required :disabled="busy"
-            />
-          </div>
-          <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-          <Button class="login-submit" type="submit" :disabled="busy">
-            {{ busy ? '正在设置…' : '设置密码并登录' }}
-            <LoaderCircle v-if="busy" class="spinner" :size="17" aria-hidden="true" />
-            <ArrowRight v-else :size="17" aria-hidden="true" />
-          </Button>
-          <button type="button" class="login-switch activation-back" :disabled="busy" @click="resetActivation">
-            返回邮箱登录
-          </button>
-        </form>
-
-        <RegistrationSuccess
-          v-else-if="registered" :username="registered.username" :email="registered.email"
-          :signed-in="Boolean(session.merchant)" :redirect="redirect"
+    <form v-if="activation" class="login-fields" @submit.prevent="activate">
+      <p class="login-hint">邮箱 {{ activation.email }} 已验证。请记下用户名，设置密码后即可查看商铺。</p>
+      <div class="login-field">
+        <label for="activation-username" class="field-label">平台分配的用户名</label>
+        <input
+          id="activation-username" :value="activation.username" class="field-input technical-id"
+          name="username" autocomplete="username" readonly
         />
-        <template v-else>
-          <TabsRoot v-model="method" class="login-fields">
-            <TabsList v-if="!registering" class="login-methods" aria-label="登录方式">
-              <TabsTrigger class="login-method" value="password" :disabled="busy || sending">账号密码</TabsTrigger>
-              <TabsTrigger class="login-method" value="email" :disabled="busy || sending">邮箱验证码</TabsTrigger>
-            </TabsList>
-            <component :is="registering ? 'div' : TabsContent" v-bind="registering ? {} : { value: method }" class="login-fields">
-              <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-              <p v-else-if="!registering && route.query.registered === '1'" class="session-notice" role="status">
-                账号已注册，请使用邮箱验证码或邮件中的用户名登录。
-              </p>
-              <p v-else-if="!registering && session.expired" class="session-notice" role="status">会话已失效，请重新登录。</p>
-              <p v-else-if="!registering && route.query.logout === 'unconfirmed'" class="session-notice" role="status">
-                本地会话已退出，暂未收到服务端确认。
-              </p>
-
-              <form class="login-fields" @submit.prevent="submit">
-                <div v-if="!needsEmail" class="login-field">
-                  <label for="login-username" class="field-label">用户名</label>
-                  <input
-                    id="login-username" v-model="username" class="field-input" type="text"
-                    name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
-                    maxlength="64" required :disabled="busy"
-                  />
-                </div>
-                <div v-else class="login-field">
-                  <label for="login-email" class="field-label">邮箱</label>
-                  <input
-                    id="login-email" v-model.trim="email" class="field-input" type="email" name="email"
-                    maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false"
-                    placeholder="name@example.com" required :disabled="busy || sending"
-                  />
-                </div>
-                <EmailCodeField
-                  v-show="needsEmail" v-model="code" v-model:sending="sending" :email="normalizedEmail"
-                  :purpose="registering ? 'register' : 'login'" :send="registering ? merchantApi.sendCode : platformApi.sendLoginCode"
-                  :disabled="!needsEmail || busy"
-                />
-                <div v-if="needsPassword" class="login-field">
-                  <label for="login-password" class="field-label">{{ registering ? '设置密码' : '密码' }}</label>
-                  <div class="password-field">
-                    <input
-                      id="login-password" v-model="password" class="field-input" :type="revealed ? 'text' : 'password'"
-                      name="password" :autocomplete="registering ? 'new-password' : 'current-password'"
-                      :aria-describedby="registering ? 'registration-password-hint' : undefined"
-                      maxlength="72" required :disabled="busy"
-                    />
-                    <button
-                      class="icon-button password-toggle" type="button" :aria-pressed="revealed"
-                      :aria-label="revealed ? '隐藏密码' : '显示密码'" @click="revealed = !revealed"
-                    >
-                      <EyeOff v-if="revealed" :size="17" aria-hidden="true" />
-                      <Eye v-else :size="17" aria-hidden="true" />
-                    </button>
-                  </div>
-                  <p v-if="registering" id="registration-password-hint" class="login-hint">密码长度为 8 至 72 个 UTF-8 字节。</p>
-                </div>
-
-                <Button class="login-submit" type="submit" :disabled="busy || sending">
-                  {{ busy ? (registering ? '注册中…' : '登录中…') : (registering ? '注册' : '登录') }}
-                  <LoaderCircle v-if="busy" class="spinner" :size="17" aria-hidden="true" />
-                  <ArrowRight v-else :size="17" aria-hidden="true" />
-                </Button>
-              </form>
-            </component>
-          </TabsRoot>
-
-          <p class="login-switch">
-            {{ registering ? '已有账号？' : '首次申请商城入驻？' }}
-            <RouterLink v-if="!busy && !sending" :to="{ name: registering ? 'login' : 'register', query }">
-              {{ registering ? '去登录' : '商城开发者注册' }}
-            </RouterLink>
-          </p>
-        </template>
       </div>
-    </section>
-  </main>
+      <div class="login-field">
+        <label for="activation-password" class="field-label">登录密码</label>
+        <div class="password-field">
+          <input
+            id="activation-password" v-model="password" class="field-input" :type="revealed ? 'text' : 'password'"
+            name="password" autocomplete="new-password" aria-describedby="activation-password-hint"
+            maxlength="72" required :disabled="busy"
+          />
+          <button
+            class="icon-button password-toggle" type="button" :aria-pressed="revealed"
+            :aria-label="revealed ? '隐藏密码' : '显示密码'" @click="revealed = !revealed"
+          >
+            <EyeOff v-if="revealed" :size="17" aria-hidden="true" />
+            <Eye v-else :size="17" aria-hidden="true" />
+          </button>
+        </div>
+        <p id="activation-password-hint" class="login-hint">密码长度为 8 至 72 个 UTF-8 字节。</p>
+      </div>
+      <div class="login-field">
+        <label for="activation-confirmation" class="field-label">确认密码</label>
+        <input
+          id="activation-confirmation" v-model="confirmation" class="field-input" type="password"
+          name="confirmation" autocomplete="new-password" maxlength="72" required :disabled="busy"
+        />
+      </div>
+      <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+      <Button class="login-submit" type="submit" :disabled="busy">
+        {{ busy ? '正在设置…' : '设置密码并登录' }}
+        <LoaderCircle v-if="busy" class="spinner" :size="17" aria-hidden="true" />
+        <ArrowRight v-else :size="17" aria-hidden="true" />
+      </Button>
+      <button type="button" class="login-switch activation-back" :disabled="busy" @click="resetActivation">
+        返回邮箱登录
+      </button>
+    </form>
+
+    <RegistrationSuccess
+      v-else-if="registered" :username="registered.username" :email="registered.email"
+      :signed-in="Boolean(session.merchant)" :redirect="redirect"
+    />
+    <template v-else>
+      <TabsRoot v-model="method" class="login-fields">
+        <TabsList v-if="!registering" class="login-methods" aria-label="登录方式">
+          <TabsTrigger class="login-method" value="password" :disabled="busy || sending">账号密码</TabsTrigger>
+          <TabsTrigger class="login-method" value="email" :disabled="busy || sending">邮箱验证码</TabsTrigger>
+        </TabsList>
+        <component :is="registering ? 'div' : TabsContent" v-bind="registering ? {} : { value: method }" class="login-fields">
+          <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+          <p v-else-if="!registering && route.query.registered === '1'" class="session-notice" role="status">
+            账号已注册，请使用邮箱验证码或邮件中的用户名登录。
+          </p>
+          <p v-else-if="!registering && session.expired" class="session-notice" role="status">会话已失效，请重新登录。</p>
+          <p v-else-if="!registering && route.query.logout === 'unconfirmed'" class="session-notice" role="status">
+            本地会话已退出，暂未收到服务端确认。
+          </p>
+
+          <form class="login-fields" @submit.prevent="submit">
+            <div v-if="!needsEmail" class="login-field">
+              <label for="login-username" class="field-label">用户名</label>
+              <input
+                id="login-username" v-model="username" class="field-input" type="text"
+                name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
+                maxlength="64" required :disabled="busy"
+              />
+            </div>
+            <div v-else class="login-field">
+              <label for="login-email" class="field-label">邮箱</label>
+              <input
+                id="login-email" v-model.trim="email" class="field-input" type="email" name="email"
+                maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false"
+                placeholder="name@example.com" required :disabled="busy || sending"
+              />
+            </div>
+            <EmailCodeField
+              v-show="needsEmail" v-model="code" v-model:sending="sending" :email="normalizedEmail"
+              :purpose="registering ? 'register' : 'login'" :send="registering ? merchantApi.sendCode : platformApi.sendLoginCode"
+              :disabled="!needsEmail || busy"
+            />
+            <div v-if="needsPassword" class="login-field">
+              <label for="login-password" class="field-label">{{ registering ? '设置密码' : '密码' }}</label>
+              <div class="password-field">
+                <input
+                  id="login-password" v-model="password" class="field-input" :type="revealed ? 'text' : 'password'"
+                  name="password" :autocomplete="registering ? 'new-password' : 'current-password'"
+                  :aria-describedby="registering ? 'registration-password-hint' : undefined"
+                  maxlength="72" required :disabled="busy"
+                />
+                <button
+                  class="icon-button password-toggle" type="button" :aria-pressed="revealed"
+                  :aria-label="revealed ? '隐藏密码' : '显示密码'" @click="revealed = !revealed"
+                >
+                  <EyeOff v-if="revealed" :size="17" aria-hidden="true" />
+                  <Eye v-else :size="17" aria-hidden="true" />
+                </button>
+              </div>
+              <p v-if="registering" id="registration-password-hint" class="login-hint">密码长度为 8 至 72 个 UTF-8 字节。</p>
+            </div>
+
+            <Button class="login-submit" type="submit" :disabled="busy || sending">
+              {{ busy ? (registering ? '注册中…' : '登录中…') : (registering ? '注册' : '登录') }}
+              <LoaderCircle v-if="busy" class="spinner" :size="17" aria-hidden="true" />
+              <ArrowRight v-else :size="17" aria-hidden="true" />
+            </Button>
+          </form>
+        </component>
+      </TabsRoot>
+
+      <p class="login-switch">
+        {{ registering ? '已有账号？' : '首次申请商城入驻？' }}
+        <RouterLink v-if="!busy && !sending" replace :to="{ name: registering ? 'login' : 'register', query }">
+          {{ registering ? '去登录' : '商城开发者注册' }}
+        </RouterLink>
+      </p>
+    </template>
+  </div>
 </template>
 
 <style scoped>

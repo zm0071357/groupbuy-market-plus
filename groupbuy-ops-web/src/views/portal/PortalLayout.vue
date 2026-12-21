@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { ArrowUpRight, SunMoon } from 'lucide-vue-next'
-import { RouterLink, RouterView } from 'vue-router'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { ArrowUpRight, SunMoon, X } from 'lucide-vue-next'
+import { DialogContent, DialogOverlay, DialogRoot } from 'reka-ui'
+import { RouterLink, RouterView, useRouter, type RouteLocationNormalizedLoaded } from 'vue-router'
 import BrandMark from '../../components/BrandMark.vue'
+import LoginView from '../LoginView.vue'
+import PortalHome from './PortalHome.vue'
 import './portal.css'
 
 type Theme = 'system' | 'light' | 'dark'
@@ -17,6 +20,34 @@ function readTheme(): Theme {
     // 限制浏览器存储时，仍可在本次访问切换。
   }
   return 'system'
+}
+
+const router = useRouter()
+const background = shallowRef<RouteLocationNormalizedLoaded>()
+const authOpen = computed(() => Boolean(router.currentRoute.value.meta.portalAuth))
+const authBusy = ref(false)
+let previousFocus: HTMLElement | null = null
+
+watch(router.currentRoute, (route, before) => {
+  if (!route.meta.portalAuth) {
+    if (route.meta.portal) background.value = route
+    authBusy.value = false
+  } else if (before?.meta.portal && !before.meta.portalAuth) {
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }
+}, { immediate: true })
+
+function closeAuth() {
+  if (authBusy.value) return
+  const destination = background.value?.fullPath
+  if (destination && router.options.history.state.back === destination) router.back()
+  else void router.replace(destination ?? { name: 'portal-home' })
+}
+
+function restoreFocus(event: Event) {
+  event.preventDefault()
+  previousFocus?.focus({ preventScroll: true })
+  previousFocus = null
 }
 
 const theme = ref<Theme>(readTheme())
@@ -52,13 +83,14 @@ watch(theme, value => {
               <option value="dark">深色</option>
             </select>
           </label>
-          <RouterLink class="portal-login" :to="{ name: 'login' }">登录</RouterLink>
-          <RouterLink class="portal-button portal-solid" :to="{ name: 'register' }">快速注册</RouterLink>
+          <RouterLink class="portal-login" aria-haspopup="dialog" :to="{ name: 'login' }">登录</RouterLink>
+          <RouterLink class="portal-button portal-solid" aria-haspopup="dialog" :to="{ name: 'register' }">快速注册</RouterLink>
         </div>
       </div>
     </header>
     <div id="portal-content" tabindex="-1" class="portal-content">
-      <RouterView />
+      <RouterView v-if="background" :route="background" />
+      <PortalHome v-else />
     </div>
     <footer class="portal-footer">
       <div class="portal-wrap portal-footer-inner">
@@ -66,5 +98,17 @@ watch(theme, value => {
         <RouterLink :to="{ name: 'portal-docs' }">API 文档 <ArrowUpRight :size="15" aria-hidden="true" /></RouterLink>
       </div>
     </footer>
+    <DialogRoot :open="authOpen" @update:open="open => !open && closeAuth()">
+      <DialogOverlay class="portal-auth-overlay" />
+      <DialogContent
+        class="portal-auth-dialog" :aria-describedby="undefined" @interact-outside.prevent
+        @close-auto-focus="restoreFocus"
+      >
+        <button type="button" class="icon-button portal-auth-close" aria-label="关闭弹窗" :disabled="authBusy" @click="closeAuth">
+          <X :size="20" aria-hidden="true" />
+        </button>
+        <LoginView @busy-change="authBusy = $event" />
+      </DialogContent>
+    </DialogRoot>
   </div>
 </template>

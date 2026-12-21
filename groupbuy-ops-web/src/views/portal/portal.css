@@ -101,7 +101,30 @@
 .portal-product-scope dl { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
 .portal-product-scope dt { margin-bottom: 4px; font-size: 17px; font-weight: 700; }
 
-.portal .login-frame { min-height: min(680px, calc(100dvh - 144px)); }
+.portal-auth-overlay {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  background: rgb(22 16 12 / 52%);
+}
+.portal-auth-dialog {
+  position: fixed;
+  z-index: 41;
+  top: 50%;
+  left: 50%;
+  width: min(474px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--portal-line);
+  border-radius: 16px;
+  padding: clamp(24px, 4vw, 39px);
+  background: var(--portal-surface);
+}
+.portal-auth-dialog .login-form { width: 100%; }
+.portal-auth-dialog .login-form-heading { padding-inline-end: 32px; }
+.portal-auth-close { position: absolute; top: 13px; right: 13px; }
 .portal-footer { border-top: 1px solid var(--portal-line); color: var(--portal-muted); }
 .portal-footer-inner { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 12px; }
 

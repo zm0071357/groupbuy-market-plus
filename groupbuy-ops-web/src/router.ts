@@ -41,6 +41,7 @@ export function createOpsRouter(pinia: Pinia) {
     history: createWebHistory(),
     scrollBehavior(to, from, savedPosition) {
       if (savedPosition) return savedPosition
+      if (to.meta.portalAuth || from.meta.portalAuth) return
       if (to.name === 'portal-docs' && to.hash) return { el: to.hash }
       if (to.meta.portal && to.path !== from.path) return { top: 0 }
     },
@@ -53,8 +54,8 @@ export function createOpsRouter(pinia: Pinia) {
           { path: '', name: 'portal-home', component: () => import('./views/portal/PortalHome.vue') },
           { path: 'product', name: 'portal-product', component: () => import('./views/portal/PortalProduct.vue'), meta: { title: '产品介绍' } },
           { path: 'docs', name: 'portal-docs', component: () => import('./views/portal/PortalDocs.vue'), meta: { title: 'API 文档' } },
-          { path: 'login', name: 'login', component: LoginView, meta: { title: '登录' } },
-          { path: 'register', name: 'register', component: LoginView, meta: { title: '商城开发者注册' } },
+          { path: 'login', name: 'login', component: LoginView, meta: { title: '登录', portalAuth: true } },
+          { path: 'register', name: 'register', component: LoginView, meta: { title: '商城开发者注册', portalAuth: true } },
         ],
       },
       {
