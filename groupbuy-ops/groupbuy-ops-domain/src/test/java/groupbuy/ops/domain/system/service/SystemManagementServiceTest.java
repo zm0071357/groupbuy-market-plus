@@ -95,8 +95,8 @@ class SystemManagementServiceTest {
         assertThat(assertThrows(OpsException.class,
                 () -> service.assignRoles(actor(ADMIN, "system:user:assign-role"), ADMIN, Set.of(RoleCodeEnum.OPERATOR))).getError())
                 .isEqualTo(OpsErrorCodeEnum.CONFLICT);
-        verify(repository, never()).updateEnabled(any(), anyLong());
-        verify(repository, never()).replaceRoles(ADMIN, Set.of(RoleCodeEnum.OPERATOR));
+        verify(repository, never()).changeEnabled(anyLong(), any(), anyLong());
+        verify(repository, never()).changeRoles(ADMIN, ADMIN, Set.of(RoleCodeEnum.OPERATOR));
     }
 
     @Test
@@ -107,7 +107,7 @@ class SystemManagementServiceTest {
         InOrder order = inOrder(repository);
         order.verify(repository).withAdministrationLock(any());
         order.verify(repository).permissionsForRoles(Set.of(RoleCodeEnum.DEVELOPER));
-        verify(repository, never()).updateEnabled(any(), anyLong());
+        verify(repository, never()).changeEnabled(anyLong(), any(), anyLong());
     }
 
     @Test
@@ -119,7 +119,7 @@ class SystemManagementServiceTest {
         InOrder order = inOrder(repository);
         order.verify(repository).withAdministrationLock(any());
         order.verify(repository).findUser(ADMIN);
-        verify(repository, never()).updateEnabled(any(), anyLong());
+        verify(repository, never()).changeEnabled(anyLong(), any(), anyLong());
     }
 
     @Test
@@ -129,10 +129,10 @@ class SystemManagementServiceTest {
         var current = developerUser(true);
 
         service.setEnabled(actor(ADMIN), DEVELOPER, false);
-        verify(repository).updateEnabled(argThat(user -> user.id() == DEVELOPER
+        verify(repository).changeEnabled(eq(ADMIN), argThat(user -> user.id() == DEVELOPER
                 && !user.enabled() && user.authVersion() == 6L), eq(5L));
         service.resetPassword(actor(ADMIN, "system:user:reset-password"), DEVELOPER, PASSWORD);
-        verify(repository).updatePassword(argThat(user -> user.id() == DEVELOPER
+        verify(repository).changePassword(eq(ADMIN), argThat(user -> user.id() == DEVELOPER
                 && "updated-hash".equals(user.passwordHash()) && user.authVersion() == 6L), eq(5L));
         assertThat(current.withEnabled(false).authVersion()).isEqualTo(6L);
         assertThat(current.withPasswordHash("updated-hash").authVersion()).isEqualTo(6L);
@@ -145,19 +145,13 @@ class SystemManagementServiceTest {
         grant(ADMIN, "system:user:create", "system:user:assign-role");
         when(repository.findUserByUsername("new-operator")).thenReturn(Optional.empty());
         when(passwordHasher.encode(minimumPassword)).thenReturn(HASH);
-        when(repository.insertUser("new-operator", "新运营", HASH)).thenReturn(3L);
-        when(repository.reserveLoginName(3L, "new-operator")).thenReturn(true);
-        when(repository.findUser(3L)).thenReturn(Optional.of(new OpsUserEntity(3L, "new-operator", "新运营",
-                HASH, true, 1, Set.of(RoleCodeEnum.OPERATOR))));
+        when(repository.createAccount(ADMIN, "CREATE_USER", "new-operator", "新运营", HASH, Set.of(RoleCodeEnum.OPERATOR)))
+                .thenReturn(new OpsUserEntity(3L, "new-operator", "新运营", HASH, true, 1, Set.of(RoleCodeEnum.OPERATOR)));
 
         var creator = actor(ADMIN, "system:user:create", "system:user:assign-role");
         assertThat(service.createUser(creator, "new-operator", "新运营", minimumPassword, Set.of(RoleCodeEnum.OPERATOR)).roles())
                 .containsExactly(RoleCodeEnum.OPERATOR);
-        InOrder order = inOrder(repository);
-        order.verify(repository).insertUser("new-operator", "新运营", HASH);
-        order.verify(repository).replaceRoles(3L, Set.of(RoleCodeEnum.OPERATOR));
-        order.verify(repository).reserveLoginName(3L, "new-operator");
-        order.verify(repository).appendAudit(ADMIN, "CREATE_USER", "3", "SUCCESS");
+        verify(repository).createAccount(ADMIN, "CREATE_USER", "new-operator", "新运营", HASH, Set.of(RoleCodeEnum.OPERATOR));
     }
 
     @Test
@@ -211,7 +205,7 @@ class SystemManagementServiceTest {
         when(repository.countEnabledSuperAdmins()).thenReturn(1L);
         service.bootstrap("bootstrap", PASSWORD);
         verify(repository).withAdministrationLock(any());
-        verify(repository, never()).insertUser(anyString(), anyString(), anyString());
+        verify(repository, never()).createAccount(anyLong(), anyString(), anyString(), anyString(), anyString(), any());
     }
 
     @Test
@@ -222,7 +216,7 @@ class SystemManagementServiceTest {
         var resetter = actor(ADMIN, "system:user:reset-password");
         assertThat(assertThrows(OpsException.class, () -> service.resetPassword(resetter, DEVELOPER, "团".repeat(25)))
                 .getError()).isEqualTo(OpsErrorCodeEnum.INVALID_PARAMETER);
-        verify(repository, never()).updatePassword(any(), anyLong());
+        verify(repository, never()).changePassword(anyLong(), any(), anyLong());
     }
 
     @Test
@@ -230,7 +224,7 @@ class SystemManagementServiceTest {
         var resetter = actor(ADMIN, "system:user:reset-password");
         assertThat(assertThrows(OpsException.class, () -> service.resetPassword(resetter, DEVELOPER, "Ab123"))
                 .getError()).isEqualTo(OpsErrorCodeEnum.INVALID_PARAMETER);
-        verify(repository, never()).updatePassword(any(), anyLong());
+        verify(repository, never()).changePassword(anyLong(), any(), anyLong());
     }
 
     @Test

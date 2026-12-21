@@ -109,11 +109,7 @@ public class SystemManagementService implements ISystemManagementService {
             if (repository.findUserByUsername(name).isPresent()) {
                 throw new OpsException(OpsErrorCodeEnum.CONFLICT, "登录名已存在");
             }
-            long id = repository.insertUser(name, label, hash);
-            repository.replaceRoles(id, assignedRoles);
-            reserveLoginName(id, name);
-            repository.appendAudit(actor.id(), "CREATE_USER", Long.toString(id), SUCCESS);
-            return summary(requireUser(id));
+            return summary(repository.createAccount(actor.id(), "CREATE_USER", name, label, hash, assignedRoles));
         });
     }
 
@@ -130,8 +126,7 @@ public class SystemManagementService implements ISystemManagementService {
             if (!enabled) {
                 preserveLastAdministrator(target);
             }
-            repository.updateEnabled(updated, target.authVersion());
-            repository.appendAudit(actor.id(), enabled ? "ENABLE_USER" : "DISABLE_USER", Long.toString(userId), SUCCESS);
+            repository.changeEnabled(actor.id(), updated, target.authVersion());
             return null;
         });
     }
@@ -150,8 +145,7 @@ public class SystemManagementService implements ISystemManagementService {
             if (!assignedRoles.contains(RoleCodeEnum.SUPER_ADMIN)) {
                 preserveLastAdministrator(target);
             }
-            repository.replaceRoles(userId, assignedRoles);
-            repository.appendAudit(actor.id(), "ASSIGN_ROLES", Long.toString(userId), SUCCESS);
+            repository.changeRoles(actor.id(), userId, assignedRoles);
             return null;
         });
     }
@@ -165,8 +159,7 @@ public class SystemManagementService implements ISystemManagementService {
         repository.withAdministrationLock(() -> {
             requirePermission(actor, RESET_PASSWORD);
             OpsUserEntity target = requireUser(userId);
-            repository.updatePassword(target.withPasswordHash(hash), target.authVersion());
-            repository.appendAudit(actor.id(), "RESET_PASSWORD", Long.toString(userId), SUCCESS);
+            repository.changePassword(actor.id(), target.withPasswordHash(hash), target.authVersion());
             return null;
         });
     }
@@ -188,11 +181,8 @@ public class SystemManagementService implements ISystemManagementService {
             }
             String displayName = "超级管理员";
             Set<RoleCodeEnum> roles = Set.of(RoleCodeEnum.SUPER_ADMIN);
-            long id = repository.insertUser(name, displayName, passwordHasher.encode(password));
-            repository.replaceRoles(id, roles);
-            reserveLoginName(id, name);
-            repository.appendAudit(0L, "BOOTSTRAP_ADMIN", Long.toString(id), SUCCESS);
-            return Optional.of(new UserSummaryVO(id, name, displayName, true, roles));
+            return Optional.of(summary(repository.createAccount(0L, "BOOTSTRAP_ADMIN", name, displayName,
+                    passwordHasher.encode(password), roles)));
         });
     }
 
@@ -233,13 +223,6 @@ public class SystemManagementService implements ISystemManagementService {
     private void requirePermissions(SessionIdentityVO actor, String... codes) {
         for (String code : codes) {
             actor.requirePermission(code);
-        }
-    }
-
-    private void reserveLoginName(long userId, String username) {
-        // 统一登录名冲突时，运营账号和角色随本次管理事务回滚。
-        if (!repository.reserveLoginName(userId, username)) {
-            throw new OpsException(OpsErrorCodeEnum.CONFLICT, "登录名已存在");
         }
     }
 

@@ -13,6 +13,8 @@ import groupbuy.ops.infrastructure.dao.po.OpsPermissionPO;
 import groupbuy.ops.infrastructure.dao.po.OpsNewUserPO;
 import groupbuy.ops.infrastructure.dao.po.OpsUserPO;
 import groupbuy.ops.infrastructure.dao.po.OpsUserRolePO;
+import groupbuy.ops.types.OpsErrorCodeEnum;
+import groupbuy.ops.types.OpsException;
 import jakarta.annotation.Resource;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
@@ -73,20 +75,24 @@ public class SystemRepository implements ISystemRepository {
     }
 
     @Override
-    public long insertUser(String username, String displayName, String passwordHash) {
+    public OpsUserEntity createAccount(long actorId, String action, String username, String displayName,
+                                       String passwordHash, Set<RoleCodeEnum> roles) {
         requireTransaction();
         OpsNewUserPO row = new OpsNewUserPO(username, displayName, passwordHash);
         requireOne(dao.insertUser(row), "新增账号");
         if (row.getId() == null) {
             throw new IllegalStateException("未能获取新增账号主键");
         }
-        return row.getId();
+        long userId = row.getId();
+        replaceRoles(userId, roles);
+        if (!reserveLoginName(userId, username)) {
+            throw new OpsException(OpsErrorCodeEnum.CONFLICT, "登录名已存在");
+        }
+        appendAudit(actorId, action, Long.toString(userId), "SUCCESS");
+        return findUser(userId).orElseThrow(() -> new IllegalStateException("新增账号读取失败"));
     }
 
-    /** 登记运营账号的统一登录标识，唯一键冲突时由领域决策是否拒绝本次提交。 */
-    @Override
-    public boolean reserveLoginName(long userId, String username) {
-        requireTransaction();
+    private boolean reserveLoginName(long userId, String username) {
         try {
             return platformLoginDao.reserveUsername(AccountTypeEnum.OPERATOR.name(), userId, username) == 1;
         } catch (DuplicateKeyException collision) {
@@ -95,22 +101,29 @@ public class SystemRepository implements ISystemRepository {
     }
 
     @Override
-    public void updateEnabled(OpsUserEntity updated, long expectedAuthVersion) {
+    public void changeEnabled(long actorId, OpsUserEntity updated, long expectedAuthVersion) {
         requireTransaction();
         requireOne(dao.updateEnabled(updated.id(), updated.enabled(), updated.authVersion(), expectedAuthVersion),
                 "更新账号状态");
+        appendAudit(actorId, updated.enabled() ? "ENABLE_USER" : "DISABLE_USER", Long.toString(updated.id()), "SUCCESS");
     }
 
     @Override
-    public void updatePassword(OpsUserEntity updated, long expectedAuthVersion) {
+    public void changePassword(long actorId, OpsUserEntity updated, long expectedAuthVersion) {
         requireTransaction();
         requireOne(dao.updatePassword(updated.id(), updated.passwordHash(), updated.authVersion(), expectedAuthVersion),
                 "更新密码");
+        appendAudit(actorId, "RESET_PASSWORD", Long.toString(updated.id()), "SUCCESS");
     }
 
     @Override
-    public void replaceRoles(long userId, Set<RoleCodeEnum> roles) {
+    public void changeRoles(long actorId, long userId, Set<RoleCodeEnum> roles) {
         requireTransaction();
+        replaceRoles(userId, roles);
+        appendAudit(actorId, "ASSIGN_ROLES", Long.toString(userId), "SUCCESS");
+    }
+
+    private void replaceRoles(long userId, Set<RoleCodeEnum> roles) {
         dao.deleteRoles(userId);
         if (!roles.isEmpty()) {
             List<String> roleCodes = roles.stream().map(RoleCodeEnum::name).sorted().toList();

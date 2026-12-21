@@ -28,20 +28,18 @@ public interface ISystemRepository {
     /** 分页查询操作员，按 ID 升序。 */
     List<OpsUserEntity> listUsers(long afterId, int limit);
 
-    /** 创建启用的账号，返回数据库生成的 ID。 */
-    long insertUser(String username, String displayName, String passwordHash);
+    /** 在管理事务内一并写入账号、角色、统一登录名和审计。 */
+    OpsUserEntity createAccount(long actorId, String action, String username, String displayName,
+                                String passwordHash, Set<RoleCodeEnum> roles);
 
-    /** 在开放平台登记运营账号的登录名，登录名已被占用时返回 false。 */
-    boolean reserveLoginName(long userId, String username);
+    /** 更新账号状态和会话版本，同时写入审计。 */
+    void changeEnabled(long actorId, OpsUserEntity updated, long expectedAuthVersion);
 
-    /** 修改账号启用状态并使旧授权版本失效。 */
-    void updateEnabled(OpsUserEntity updated, long expectedAuthVersion);
+    /** 重置密码和会话版本，同时写入审计。 */
+    void changePassword(long actorId, OpsUserEntity updated, long expectedAuthVersion);
 
-    /** 重置密码并使旧授权版本失效。 */
-    void updatePassword(OpsUserEntity updated, long expectedAuthVersion);
-
-    /** 原子替换角色关系，保留当前会话版本。 */
-    void replaceRoles(long userId, Set<RoleCodeEnum> roles);
+    /** 替换角色关系并写入审计，保留当前会话版本。 */
+    void changeRoles(long actorId, long userId, Set<RoleCodeEnum> roles);
 
     /** 查询已配置的权限目录。 */
     List<PermissionGrantVO> permissionCatalog();

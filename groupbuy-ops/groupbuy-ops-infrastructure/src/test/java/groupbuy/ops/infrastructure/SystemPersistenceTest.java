@@ -87,16 +87,13 @@ class SystemPersistenceTest {
 
     @Test
     void changesVersionForPasswordAndStatusButNotForRoles() {
-        long userId = repository.withAdministrationLock(() -> {
-            long id = repository.insertUser("version-test", "会话测试", "old-hash");
-            repository.replaceRoles(id, Set.of(RoleCodeEnum.DEVELOPER));
-            return id;
-        });
+        long userId = repository.withAdministrationLock(() -> repository.createAccount(
+                0L, "CREATE_USER", "version-test", "会话测试", "old-hash", Set.of(RoleCodeEnum.DEVELOPER)).id());
         var original = repository.findUserByUsername("version-test").orElseThrow();
         assertEquals(userId, original.id());
 
         repository.withAdministrationLock(() -> {
-            repository.replaceRoles(userId, Set.of(RoleCodeEnum.OPERATOR));
+            repository.changeRoles(0L, userId, Set.of(RoleCodeEnum.OPERATOR));
             return null;
         });
         var roleChanged = repository.findUser(userId).orElseThrow();
@@ -105,18 +102,18 @@ class SystemPersistenceTest {
 
         var passwordChange = roleChanged.withPasswordHash("new-hash");
         transaction.executeWithoutResult(status ->
-                repository.updatePassword(passwordChange, roleChanged.authVersion()));
+                repository.changePassword(0L, passwordChange, roleChanged.authVersion()));
         var passwordChanged = repository.findUser(userId).orElseThrow();
         assertEquals("new-hash", passwordChanged.passwordHash());
         assertEquals(original.authVersion() + 1, passwordChanged.authVersion());
 
         // 旧快照不能覆盖另一次操作已经推进的会话版本。
         assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(status ->
-                repository.updateEnabled(roleChanged.withEnabled(false), roleChanged.authVersion())));
+                repository.changeEnabled(0L, roleChanged.withEnabled(false), roleChanged.authVersion())));
         assertEquals(passwordChanged, repository.findUser(userId).orElseThrow());
 
         transaction.executeWithoutResult(status ->
-                repository.updateEnabled(passwordChanged.withEnabled(false), passwordChanged.authVersion()));
+                repository.changeEnabled(0L, passwordChanged.withEnabled(false), passwordChanged.authVersion()));
         var disabled = repository.findUser(userId).orElseThrow();
         assertFalse(disabled.enabled());
         assertEquals(original.authVersion() + 2, disabled.authVersion());
@@ -137,12 +134,14 @@ class SystemPersistenceTest {
     }
 
     @Test
-    void insertingOperatorRowLeavesPlatformLoginRegistrationToDomainOperation() {
-        long userId = transaction.execute(status -> repository.insertUser("local-operator", "本地账号", "hash"));
+    void createsOperatorTogetherWithPlatformLoginAndAudit() {
+        var account = repository.withAdministrationLock(() -> repository.createAccount(
+                0L, "CREATE_USER", "local-operator", "本地账号", "hash", Set.of(RoleCodeEnum.OPERATOR)));
 
-        assertEquals("local-operator", repository.findUser(userId).orElseThrow().username());
-        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM platform_login_identity WHERE username = ?",
-                Integer.class, "local-operator"));
+        assertEquals("local-operator", repository.findUser(account.id()).orElseThrow().username());
+        assertEquals(account.id(), loginIdentities.findByUsername("local-operator").orElseThrow().accountId());
+        assertTrue(repository.listAudits(0L, 10).stream()
+                .anyMatch(audit -> "CREATE_USER".equals(audit.action()) && Long.toString(account.id()).equals(audit.target())));
     }
 
     @Test
