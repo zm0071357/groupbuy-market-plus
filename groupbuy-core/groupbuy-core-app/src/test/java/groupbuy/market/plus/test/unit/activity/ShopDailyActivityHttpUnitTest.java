@@ -17,11 +17,14 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -35,6 +38,8 @@ public class ShopDailyActivityHttpUnitTest {
     private static final String TOKEN = "test-only-shop-daily-admin-credential";
     private static final String DAILY_ID = "36d8b109-7ae1-4174-92f9-4cf20a1015d0";
     private static final String BASE = "/internal/ops/v1/shop-daily/" + DAILY_ID;
+    private static final String CAMPAIGN_BASE = "/internal/ops/v1/shop-campaign/" + DAILY_ID;
+    private static final String CAMPAIGN_KEY = "campaign:" + DAILY_ID;
     private static final ActivityOwnerVO OWNER = ActivityOwnerVO.merchant("mall-a", "shop-1");
     private AnnotationConfigWebApplicationContext context;
     private MockMvc mvc;
@@ -100,6 +105,10 @@ public class ShopDailyActivityHttpUnitTest {
                 .param("startTime", startTime).param("endTime", endTime))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"))
                 .andExpect(jsonPath("$.data.conflict").value(true));
+        mvc.perform(get("/internal/ops/v1/shop-campaign/conflict").header("Authorization", "Bearer " + TOKEN)
+                .param("mallId", "mall-a").param("merchantId", "shop-1").param("skuId", "sku-a")
+                .param("startTime", startTime).param("endTime", endTime))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.conflict").value(true));
     }
 
     @Test
@@ -107,6 +116,61 @@ public class ShopDailyActivityHttpUnitTest {
         mvc.perform(get("/internal/ops/v1/shop-daily/conflict").header("Authorization", "Bearer " + TOKEN)
                         .param("mallId", "mall-a").param("merchantId", "shop-1").param("skuId", "sku-a")
                         .param("startTime", "2026-12-21T11:00:00Z").param("endTime", "2026-12-21T10:00:00Z"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("0002"));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    public void protectsCampaignRoutesAndKeepsTheSameExternalIdSeparateFromDaily() throws Exception {
+        mvc.perform(get(CAMPAIGN_BASE).param("mallId", "mall-a").param("merchantId", "shop-1"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E0043"));
+        verifyNoInteractions(repository);
+
+        when(repository.findActivityId(DAILY_ID, OWNER)).thenReturn(101L);
+        when(repository.findActivityId(CAMPAIGN_KEY, OWNER)).thenReturn(201L);
+        mvc.perform(get(BASE).header("Authorization", "Bearer " + TOKEN)
+                .param("mallId", "mall-a").param("merchantId", "shop-1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.activityId").value("101"));
+        mvc.perform(get(CAMPAIGN_BASE).header("Authorization", "Bearer " + TOKEN)
+                .param("mallId", "mall-a").param("merchantId", "shop-1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.activityId").value("201"));
+    }
+
+    @Test
+    public void publishesApprovedPriceAndAcceptsTheExistingCampaignValidMinutesRange() throws Exception {
+        when(repository.publish(eq(CAMPAIGN_KEY), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
+                argThat(draft -> Integer.valueOf(43200).equals(draft.validMinutes())
+                        && new BigDecimal("79.00").equals(draft.tiers().get(0).memberPrice())
+                        && new BigDecimal("75.00").equals(draft.tiers().get(0).leaderPrice()))))
+                .thenReturn(9007199254740995L);
+        String approved = """
+                {"mallId":"mall-a","merchantId":"shop-1","skuId":"sku-a","goodsName":"礼盒","name":"国风礼盒",
+                 "playType":"ORDINARY","originalPrice":100,"startTime":"2026-12-20T00:00:00Z",
+                 "endTime":"2099-01-01T00:00:00Z","validMinutes":43200,"userLimit":1,
+                 "tiers":[{"targetCount":3,"memberPrice":"79.00","leaderPrice":"75.00"}]}
+                """;
+
+        mvc.perform(put(CAMPAIGN_BASE).header("Authorization", "Bearer " + TOKEN)
+                .contentType("application/json").content(approved))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.activityId").value("9007199254740995"));
+        mvc.perform(put(BASE).header("Authorization", "Bearer " + TOKEN)
+                .contentType("application/json").content(approved))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("0002"));
+    }
+
+    @Test
+    public void campaignEndKeepsTheUnpublishedBarrierInTheCampaignNamespace() throws Exception {
+        mvc.perform(post(CAMPAIGN_BASE + "/end").header("Authorization", "Bearer " + TOKEN)
+                .contentType("application/json").content("""
+                {"mallId":"mall-a","merchantId":"shop-1"}
+                """)).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("E0039"));
+        verify(repository).stopSales(CAMPAIGN_KEY, OWNER);
+    }
+
+    @Test
+    public void refusesReservedCampaignKeyThroughDailyEndpoint() throws Exception {
+        mvc.perform(get("/internal/ops/v1/shop-daily/" + CAMPAIGN_KEY)
+                .header("Authorization", "Bearer " + TOKEN).param("mallId", "mall-a").param("merchantId", "shop-1"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("0002"));
         verifyNoInteractions(repository);
     }

@@ -6,7 +6,7 @@ import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import java.math.BigDecimal;
 import java.time.Instant;
 
-/** 店铺日常拼团按归属查询和原子变更销售状态。 */
+/** 店铺固定价拼团按归属和发布键查询，原子变更销售状态。 */
 public interface ShopDailyActivityRepository {
     /** 生效同一次已保存的报价，重试返回原核心活动编号。 */
     long publish(String dailyId, ActivityOwnerVO owner, String goodsName, BigDecimal originalPrice, ActivityDraftVO draft);

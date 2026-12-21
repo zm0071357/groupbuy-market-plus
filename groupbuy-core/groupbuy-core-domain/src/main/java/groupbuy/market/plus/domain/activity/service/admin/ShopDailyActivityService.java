@@ -18,10 +18,14 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Pattern;
 
-/** 按店铺最后确认的商品和价格执行日常拼团。 */
+/** 按确认的商品和最终价格执行店铺日常拼团或大促。 */
 @Service
 public class ShopDailyActivityService {
     private static final Pattern DAILY_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
+    private static final String CAMPAIGN_KEY_PREFIX = "campaign:";
+    private static final int MAX_STORED_ID_LENGTH = 64;
+    private static final int DAILY_VALID_MINUTES = 1440;
+    private static final int CAMPAIGN_VALID_MINUTES = 43200;
     private static final BigDecimal MAX_ORIGINAL_PRICE = new BigDecimal("999999.99");
     private final ShopDailyActivityRepository repository;
 
@@ -32,9 +36,18 @@ public class ShopDailyActivityService {
     /** 将排期对应的活动编号、已保存原价及分档最终价格交给一次生效事务。 */
     public long publish(String dailyId, ActivityOwnerVO owner, ShopDailyOfferVO offer) {
         requireScopedId(dailyId, owner);
+        return publishFixedPrice(dailyId, owner, offer, DAILY_VALID_MINUTES);
+    }
+
+    /** 大促生效使用审核通过的价格快照，并保留大促允许的单团有效期。 */
+    public long publishCampaign(String publicationId, ActivityOwnerVO owner, ShopDailyOfferVO approved) {
+        return publishFixedPrice(campaignKey(publicationId, owner), owner, approved, CAMPAIGN_VALID_MINUTES);
+    }
+
+    private long publishFixedPrice(String key, ActivityOwnerVO owner, ShopDailyOfferVO offer, int maximumValidMinutes) {
         if (offer == null || !text(offer.skuId(), 32) || !text(offer.goodsName(), 128)
                 || !text(offer.name(), 100) || offer.startTime() == null || offer.endTime() == null
-                || !offer.startTime().isBefore(offer.endTime()) || !between(offer.validMinutes(), 1, 1440)
+                || !offer.startTime().isBefore(offer.endTime()) || !between(offer.validMinutes(), 1, maximumValidMinutes)
                 || !between(offer.userLimit(), 1, 100) || !GroupBuyPrice.isValidOffer(offer.originalPrice(), MAX_ORIGINAL_PRICE)) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
@@ -47,13 +60,22 @@ public class ShopDailyActivityService {
         BigDecimal originalPrice = offer.originalPrice().setScale(2);
         ActivityDraftVO draft = type == PlayType.SKIP_GROUP
                 ? skipGroupDraft(offer, originalPrice) : regularDraft(owner, offer, type, originalPrice);
-        return repository.publish(dailyId, owner, offer.goodsName(), originalPrice, draft);
+        return repository.publish(key, owner, offer.goodsName(), originalPrice, draft);
     }
 
     /** 对账查询返回过去已生效的核心活动编号。 */
     public long findActivityId(String dailyId, ActivityOwnerVO owner) {
         requireScopedId(dailyId, owner);
-        Long activityId = repository.findActivityId(dailyId, owner);
+        return lookupActivityId(dailyId, owner);
+    }
+
+    /** 对账时按大促发布命名空间查询核心活动编号。 */
+    public long findCampaignActivityId(String publicationId, ActivityOwnerVO owner) {
+        return lookupActivityId(campaignKey(publicationId, owner), owner);
+    }
+
+    private long lookupActivityId(String key, ActivityOwnerVO owner) {
+        Long activityId = repository.findActivityId(key, owner);
         if (activityId == null) {
             throw failure(ResponseCodeEnum.E0039);
         }
@@ -72,7 +94,16 @@ public class ShopDailyActivityService {
     /** 提前结束归属内的活动，重复结束无需再次截断组队。 */
     public void end(String dailyId, ActivityOwnerVO owner) {
         requireScopedId(dailyId, owner);
-        if (!repository.stopSales(dailyId, owner)) {
+        stop(dailyId, owner);
+    }
+
+    /** 停止本店大促商品的售卖，未生效记录也写入关闭标记。 */
+    public void endCampaign(String publicationId, ActivityOwnerVO owner) {
+        stop(campaignKey(publicationId, owner), owner);
+    }
+
+    private void stop(String key, ActivityOwnerVO owner) {
+        if (!repository.stopSales(key, owner)) {
             throw failure(ResponseCodeEnum.E0039);
         }
     }
@@ -130,6 +161,15 @@ public class ShopDailyActivityService {
         if (dailyId == null || !DAILY_ID.matcher(dailyId).matches() || owner == null || owner.isLegacy()) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
+    }
+
+    private String campaignKey(String publicationId, ActivityOwnerVO owner) {
+        requireScopedId(publicationId, owner);
+        if (publicationId.length() + CAMPAIGN_KEY_PREFIX.length() > MAX_STORED_ID_LENGTH) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        }
+        // 日常请求编号只允许字母、数字、点、下划线和连字符，因此无法命中大促内部编号。
+        return CAMPAIGN_KEY_PREFIX + publicationId;
     }
 
     private boolean between(Integer value, int min, int max) {

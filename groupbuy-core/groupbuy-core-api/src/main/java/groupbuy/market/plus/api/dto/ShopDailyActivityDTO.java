@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
-/** 店铺日常拼团的运营服务内网协议。 */
+/** 店铺日常拼团与大促固定最终价的运营服务内网协议。 */
 public final class ShopDailyActivityDTO {
     private ShopDailyActivityDTO() {}
 

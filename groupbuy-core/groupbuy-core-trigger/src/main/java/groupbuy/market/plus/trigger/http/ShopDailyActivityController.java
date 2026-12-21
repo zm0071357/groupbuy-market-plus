@@ -27,11 +27,13 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import java.time.Instant;
 
-/** 使用核心管理凭证在真实拼团交易上执行店铺日常活动。 */
+/** 使用核心管理凭证执行店铺日常活动和已批准固定价的大促活动。 */
 @Slf4j
 @RestController
-@RequestMapping("/internal/ops/v1/shop-daily")
+@RequestMapping("/internal/ops/v1")
 public class ShopDailyActivityController {
+    private static final String DAILY_ID_PATH = "/shop-daily/{dailyId}";
+    private static final String CAMPAIGN_ID_PATH = "/shop-campaign/{publicationId}";
     private final ShopDailyActivityService service;
 
     public ShopDailyActivityController(ShopDailyActivityService service) {
@@ -39,29 +41,52 @@ public class ShopDailyActivityController {
     }
 
     /** 生效活动并返回核心编号，重试使用同一份已保存的报价。 */
-    @PutMapping("/{dailyId}")
+    @PutMapping(DAILY_ID_PATH)
     public ResponseEntity<Response<ShopDailyActivityDTO.Published>> publish(@PathVariable("dailyId") String dailyId,
             @RequestBody ShopDailyActivityDTO.Publication publication) {
         long id = service.publish(dailyId, ActivityOwnerVO.merchant(publication.mallId(), publication.merchantId()),
-                new ShopDailyOfferVO(publication.skuId(), publication.goodsName(), publication.originalPrice(),
-                        publication.name(), publication.playType(), publication.startTime(), publication.endTime(),
-                        publication.validMinutes(), publication.userLimit(), publication.tiers() == null ? null
-                        : publication.tiers().stream().map(tier -> tier == null ? null
-                        : new ShopDailyOfferVO.Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList(),
-                        publication.skipGroupPrice()));
+                toOffer(publication));
         return success(new ShopDailyActivityDTO.Published(Long.toString(id)));
     }
 
+    /** 开场执行最终批准的活动报价和排期。 */
+    @PutMapping(CAMPAIGN_ID_PATH)
+    public ResponseEntity<Response<ShopDailyActivityDTO.Published>> publishCampaign(
+            @PathVariable("publicationId") String publicationId,
+            @RequestBody ShopDailyActivityDTO.Publication publication) {
+        long id = service.publishCampaign(publicationId, ActivityOwnerVO.merchant(publication.mallId(), publication.merchantId()),
+                toOffer(publication));
+        return success(new ShopDailyActivityDTO.Published(Long.toString(id)));
+    }
+
+    private static ShopDailyOfferVO toOffer(ShopDailyActivityDTO.Publication publication) {
+        var tiers = publication.tiers() == null ? null : publication.tiers().stream()
+                .map(tier -> tier == null ? null
+                        : new ShopDailyOfferVO.Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList();
+        return new ShopDailyOfferVO(publication.skuId(), publication.goodsName(), publication.originalPrice(),
+                publication.name(), publication.playType(), publication.startTime(), publication.endTime(),
+                publication.validMinutes(), publication.userLimit(), tiers, publication.skipGroupPrice());
+    }
+
     /** 查询已确认的核心编号，允许运营服务对账超时的写入。 */
-    @GetMapping("/{dailyId}")
+    @GetMapping(DAILY_ID_PATH)
     public ResponseEntity<Response<ShopDailyActivityDTO.Published>> status(@PathVariable("dailyId") String dailyId,
             @RequestParam("mallId") String mallId, @RequestParam("merchantId") String merchantId) {
         long id = service.findActivityId(dailyId, ActivityOwnerVO.merchant(mallId, merchantId));
         return success(new ShopDailyActivityDTO.Published(Long.toString(id)));
     }
 
+    /** 读取大促发布结果，重试时沿用原发布编号。 */
+    @GetMapping(CAMPAIGN_ID_PATH)
+    public ResponseEntity<Response<ShopDailyActivityDTO.Published>> campaignStatus(
+            @PathVariable("publicationId") String publicationId,
+            @RequestParam("mallId") String mallId, @RequestParam("merchantId") String merchantId) {
+        long id = service.findCampaignActivityId(publicationId, ActivityOwnerVO.merchant(mallId, merchantId));
+        return success(new ShopDailyActivityDTO.Published(Long.toString(id)));
+    }
+
     /** 只读检查核心已经登记的同店同 SKU 排期。 */
-    @GetMapping("/conflict")
+    @GetMapping({"/shop-daily/conflict", "/shop-campaign/conflict"})
     public ResponseEntity<Response<ShopDailyActivityDTO.Conflict>> conflict(@RequestParam("mallId") String mallId,
             @RequestParam("merchantId") String merchantId, @RequestParam("skuId") String skuId,
             @RequestParam("startTime") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant startTime,
@@ -71,10 +96,18 @@ public class ShopDailyActivityController {
     }
 
     /** 停止新开团和参团，保留已有订单支付补报。 */
-    @PostMapping("/{dailyId}/end")
+    @PostMapping(DAILY_ID_PATH + "/end")
     public ResponseEntity<Response<Void>> end(@PathVariable("dailyId") String dailyId,
                                               @RequestBody ShopDailyActivityDTO.Owner owner) {
         service.end(dailyId, ActivityOwnerVO.merchant(owner.mallId(), owner.merchantId()));
+        return success(null);
+    }
+
+    /** 下架指定店铺大促商品，已有订单走核心补报及关单。 */
+    @PostMapping(CAMPAIGN_ID_PATH + "/end")
+    public ResponseEntity<Response<Void>> endCampaign(@PathVariable("publicationId") String publicationId,
+                                                       @RequestBody ShopDailyActivityDTO.Owner owner) {
+        service.endCampaign(publicationId, ActivityOwnerVO.merchant(owner.mallId(), owner.merchantId()));
         return success(null);
     }
 
@@ -102,7 +135,7 @@ public class ShopDailyActivityController {
     /** 未知异常可能发生在提交或回包时，由运营服务对账后重试。 */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Response<Void>> unavailable(Exception failure) {
-        log.error("执行店铺日常活动失败", failure);
+        log.error("执行店铺固定价活动失败", failure);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).cacheControl(CacheControl.noStore())
                 .body(Response.<Void>builder().code(ResponseCodeEnum.UN_ERROR.getCode())
                         .info("店铺日常活动服务暂时不可用").build());
