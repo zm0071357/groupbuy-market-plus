@@ -127,7 +127,7 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
                     throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
                 }
                 return Optional.of(new CoreMallProfileResponseDTO(mallId, data.path("enabled").asBoolean(),
-                        callback.textValue()));
+                        callback.textValue(), data.path("name").textValue()));
             }
         } catch (IOException failure) {
             throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);

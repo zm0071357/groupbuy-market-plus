@@ -919,3 +919,24 @@ ALTER TABLE ops_developer_mall
         COMMENT '当前凭证签发尝试标识';
 ALTER TABLE ops_developer_mall
     ADD COLUMN credential_issuance_expires_at DATETIME(3) NULL COMMENT '凭证签发预留失效时间';
+
+-- groupbuy-ops/db/migration/2026-12-21-1-shop-sso-association.sql
+-- 单店首次接入。旧逻辑的账号及申请表独立保留，本表按新入口成功进入的事实建立关联。
+CREATE TABLE ops_shop_sso_association (
+    merchant_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '团一团核心店铺编号',
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '团一团商城编号',
+    external_shop_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL COMMENT '商城侧店铺编号，区分大小写',
+    first_access_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '首次成功进入时间',
+    PRIMARY KEY (merchant_id),
+    CONSTRAINT uk_ops_shop_sso_mall_shop UNIQUE (mall_id, external_shop_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='商铺单点登录首次接入关系';
+
+-- groupbuy-ops/db/migration/2026-12-21-2-shop-authorization-configuration.sql
+-- 核验地址由商城开发者维护，网络目标由部署配置限制，凭证只保存密文。
+CREATE TABLE ops_shop_authorization_configuration (
+    mall_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '团一团商城编号',
+    verification_url VARCHAR(1024) NOT NULL COMMENT '登记的商城授权核验 HTTPS 地址',
+    credential_ciphertext VARBINARY(640) NOT NULL COMMENT '绑定商城及核验地址的服务凭证密文',
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后变更时间',
+    PRIMARY KEY (mall_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

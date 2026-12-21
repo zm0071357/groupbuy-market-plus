@@ -7,6 +7,7 @@ import groupbuy.ops.api.mall.OpsMallApplicationApi;
 import groupbuy.ops.api.mall.OpsMallManagementApi;
 import groupbuy.ops.api.shop.MallShopApplicationApi;
 import groupbuy.ops.api.shop.OpsShopApplicationApi;
+import groupbuy.ops.api.shop.ShopSsoApi;
 import groupbuy.ops.api.system.OpsAuthApi;
 import groupbuy.ops.trigger.http.security.MerchantServiceInterceptor;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
@@ -40,6 +41,6 @@ public class OpsWebConfiguration implements WebMvcConfigurer {
         registry.addInterceptor(merchantServiceInterceptor)
                 .addPathPatterns(MerchantMallApplicationApi.BASE, MerchantMallApplicationApi.BASE + "/**");
         registry.addInterceptor(shopIntakeServiceInterceptor)
-                .addPathPatterns(MallShopApplicationApi.BASE, MallShopApplicationApi.BASE + "/**");
+                .addPathPatterns(MallShopApplicationApi.BASE, MallShopApplicationApi.BASE + "/**", ShopSsoApi.INTERNAL_LAUNCH);
     }
 }

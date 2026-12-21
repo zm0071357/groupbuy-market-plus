@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.ShopSsoAssociationDao">
+    <select id="findMerchantId" resultType="string">
+        select merchant_id
+        from ops_shop_sso_association
+        where mall_id = #{mallId} and external_shop_id = #{externalShopId}
+    </select>
+
+    <insert id="insertIfAbsent">
+        insert into ops_shop_sso_association (mall_id, external_shop_id, merchant_id)
+        values (#{mallId}, #{externalShopId}, #{merchantId})
+        on duplicate key update merchant_id = merchant_id
+    </insert>
+
+    <select id="findMerchantIdForUpdate" resultType="string">
+        <!-- 读到并发创建后的既有归属，不用事务先前的快照。 -->
+        select merchant_id
+        from ops_shop_sso_association
+        where mall_id = #{mallId} and external_shop_id = #{externalShopId}
+        for update
+    </select>
+</mapper>

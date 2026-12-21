@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.ShopAuthorizationConfigurationDao">
+    <resultMap id="stored" type="groupbuy.ops.infrastructure.dao.ShopAuthorizationConfigurationDao$Stored">
+        <constructor>
+            <arg column="verification_url" javaType="java.lang.String"/>
+            <arg column="credential_ciphertext" javaType="_byte[]"/>
+        </constructor>
+    </resultMap>
+    <select id="findUrl" resultType="java.lang.String">
+        SELECT verification_url FROM ops_shop_authorization_configuration WHERE mall_id = #{mallId}
+    </select>
+    <select id="find" resultMap="stored">
+        SELECT verification_url, credential_ciphertext FROM ops_shop_authorization_configuration WHERE mall_id = #{mallId}
+    </select>
+    <insert id="save">
+        INSERT INTO ops_shop_authorization_configuration (mall_id, verification_url, credential_ciphertext)
+        VALUES (#{mallId}, #{url}, #{credential})
+        ON DUPLICATE KEY UPDATE verification_url = #{url}, credential_ciphertext = #{credential}
+    </insert>
+</mapper>
