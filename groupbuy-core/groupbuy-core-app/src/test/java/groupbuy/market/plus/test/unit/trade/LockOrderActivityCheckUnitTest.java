@@ -3,6 +3,7 @@ package groupbuy.market.plus.test.unit.trade;
 import groupbuy.market.plus.api.dto.LockOrderRequestDTO;
 import groupbuy.market.plus.api.dto.LockOrderResponseDTO;
 import groupbuy.market.plus.api.response.Response;
+import groupbuy.market.plus.cases.trade.TradeCaseService;
 import groupbuy.market.plus.domain.activity.model.entity.MarketProductEntity;
 import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
@@ -23,6 +24,7 @@ import org.junit.runner.RunWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -45,12 +47,15 @@ public class LockOrderActivityCheckUnitTest {
     private IndexGroupBuyMarketService indexGroupBuyMarketService;
 
     @InjectMocks
-    private TradeController tradeController;
+    private TradeCaseService tradeCaseService;
+
+    private final TradeController tradeController = new TradeController();
 
     private LockOrderRequestDTO request;
 
     @Before
-    public void setUp() throws Exception {
+    public void setUp() {
+        ReflectionTestUtils.setField(tradeController, "tradeCaseService", tradeCaseService);
         request = new LockOrderRequestDTO();
         request.setUserId("user01");
         request.setActivityId(ACTIVITY_ID);

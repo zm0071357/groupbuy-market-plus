@@ -2,7 +2,7 @@ package groupbuy.market.plus.trigger.listener;
 
 import com.alibaba.fastjson.JSON;
 import groupbuy.market.plus.domain.trade.adapter.event.OrderRefundSuccessMessage;
-import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
+import groupbuy.market.plus.domain.trade.service.refund.RefundOrderService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.ExchangeTypes;
 import org.springframework.amqp.rabbit.annotation.Argument;
@@ -22,7 +22,7 @@ import javax.annotation.Resource;
 public class OrderRefundSuccessListener {
 
     @Resource
-    private TradeRepository tradeRepository;
+    private RefundOrderService refundOrderService;
 
     @RabbitListener(
             bindings = @QueueBinding(
@@ -40,9 +40,7 @@ public class OrderRefundSuccessListener {
             log.info("拼团营销服务 - 监听订单退款完成队列 - 接收到消息：{}，进行处理", message);
             // 反序列化
             OrderRefundSuccessMessage orderRefundSuccessMessage = JSON.parseObject(message, OrderRefundSuccessMessage.class);
-            // 更新订单的退款外部单号和退款完成时间
-            boolean updated = tradeRepository.updateRefundNoAndRefundTime(orderRefundSuccessMessage.getUserId(), orderRefundSuccessMessage.getPayOrderId(),
-                    orderRefundSuccessMessage.getRefundOrderId(), orderRefundSuccessMessage.getRefundTime());
+            boolean updated = refundOrderService.recordRefundCompletion(orderRefundSuccessMessage);
             // 退款消息来自外部支付平台，可能不属于拼团订单 - 匹配不到订单时正常消费，不抛异常，避免无效重试
             if (!updated) {
                 log.warn("拼团营销服务 - 监听订单退款完成队列 - 未匹配到拼团订单，忽略消息：{}", message);

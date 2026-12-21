@@ -2,6 +2,7 @@ package groupbuy.market.plus.domain.trade.service.refund;
 
 import com.alibaba.fastjson.JSON;
 import groupbuy.market.plus.domain.trade.adapter.event.OrderRefundMessage;
+import groupbuy.market.plus.domain.trade.adapter.event.OrderRefundSuccessMessage;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.model.entity.PreRefundEntity;
 import groupbuy.market.plus.domain.trade.model.entity.RefundNotifyEntity;
@@ -57,6 +58,12 @@ public class RefundOrderServiceImpl implements RefundOrderService {
         RefundService refundService = refundServiceMap.get(refundTypeEnum.getStrategy());
         // 恢复拼团组队库存
         refundService.recoverTeamLockStock(orderRefundMessage);
+    }
+
+    @Override
+    public boolean recordRefundCompletion(OrderRefundSuccessMessage message) {
+        return tradeRepository.updateRefundNoAndRefundTime(message.getUserId(), message.getPayOrderId(),
+                message.getRefundOrderId(), message.getRefundTime());
     }
 
     @Override

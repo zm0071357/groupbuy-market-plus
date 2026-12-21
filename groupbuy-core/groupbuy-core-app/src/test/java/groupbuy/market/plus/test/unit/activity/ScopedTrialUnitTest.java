@@ -1,5 +1,7 @@
 package groupbuy.market.plus.test.unit.activity;
 
+import groupbuy.market.plus.cases.activity.IndexCaseService;
+import groupbuy.market.plus.domain.activity.model.entity.IndexTeamEntity;
 import groupbuy.market.plus.domain.activity.model.entity.MarketProductEntity;
 import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
@@ -39,7 +41,9 @@ public class ScopedTrialUnitTest {
                 .originalPrice(new BigDecimal("10.00")).payPrice(new BigDecimal("9.00")).build());
         when(service.getStatistics(12L, "gbinternal", owner)).thenReturn(StatisticsVO.builder().build());
         IndexController controller = new IndexController();
-        ReflectionTestUtils.setField(controller, "indexGroupBuyMarketService", service);
+        IndexCaseService indexCaseService = new IndexCaseService();
+        ReflectionTestUtils.setField(indexCaseService, "indexGroupBuyMarketService", service);
+        ReflectionTestUtils.setField(controller, "indexCaseService", indexCaseService);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
         mvc.perform(post("/index/calc")
                         .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
@@ -58,5 +62,38 @@ public class ScopedTrialUnitTest {
         verify(service).getTeamList(12L, "buyer", "gbinternal", ActivityOwnerVO.OPEN_SOURCE,
                 ActivityOwnerVO.OPEN_CHANNEL, 1, 2, owner);
         verify(service).getStatistics(12L, "gbinternal", owner);
+    }
+
+    @Test
+    public void trialKeepsTeamProgressButHidesPricesWhenBuyerIsIneligible() throws Exception {
+        ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "merchant-a");
+        IndexGroupBuyMarketService service = mock(IndexGroupBuyMarketService.class);
+        when(service.indexMarketTrial(any())).thenReturn(TrialBalanceEntity.builder()
+                .goodsId("gbinternal").activityVO(ActivityVO.builder().activityId(12L).build())
+                .isEnable(false).originalPrice(new BigDecimal("10.00")).build());
+        IndexTeamEntity team = IndexTeamEntity.builder().teamId("team-a").tierId(1L)
+                .memberPrice(new BigDecimal("9.00")).targetCount(3).completeCount(1).build();
+        when(service.getTeamList(12L, "buyer", "gbinternal", ActivityOwnerVO.OPEN_SOURCE,
+                ActivityOwnerVO.OPEN_CHANNEL, 1, 2, owner)).thenReturn(List.of(team));
+        when(service.getStatistics(12L, "gbinternal", owner)).thenReturn(StatisticsVO.builder().build());
+        IndexCaseService indexCaseService = new IndexCaseService();
+        ReflectionTestUtils.setField(indexCaseService, "indexGroupBuyMarketService", service);
+        IndexController controller = new IndexController();
+        ReflectionTestUtils.setField(controller, "indexCaseService", indexCaseService);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        mvc.perform(post("/index/calc")
+                        .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                        .contentType("application/json").content("""
+                                {"merchantId":"merchant-a","goodsId":"external","userId":"buyer"}
+                                """))
+                .andExpect(jsonPath("$.code").value("0000"))
+                .andExpect(jsonPath("$.data.tiers").isEmpty())
+                .andExpect(jsonPath("$.data.teamList[0].teamId").value("team-a"))
+                .andExpect(jsonPath("$.data.teamList[0].completeCount").value(1))
+                .andExpect(jsonPath("$.data.teamList[0].tierId").doesNotExist())
+                .andExpect(jsonPath("$.data.teamList[0].memberPrice").doesNotExist());
+        assertEquals(Long.valueOf(1L), team.getTierId());
+        assertEquals(new BigDecimal("9.00"), team.getMemberPrice());
     }
 }

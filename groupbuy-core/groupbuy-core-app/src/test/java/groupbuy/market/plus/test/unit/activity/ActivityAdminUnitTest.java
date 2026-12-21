@@ -37,7 +37,8 @@ public class ActivityAdminUnitTest {
             {"name":"首发团","goodsId":"9890001","source":"s01","channel":"c01",
              "startTime":"2026-11-18T00:00:00Z","endTime":"2099-01-01T00:00:00Z",
              "validMinutes":30,"userLimit":1,
-             "tiers":[{"tierId":2,"targetCount":5,"memberPrice":69},{"tierId":1,"targetCount":3,"memberPrice":79}]}
+             "tiers":[{"tierId":2,"targetCount":5,"memberPrice":0.01},
+                      {"tierId":1,"targetCount":3,"memberPrice":79,"leaderPrice":1}]}
             """;
     private final ActivityAdminRepository repository = mock(ActivityAdminRepository.class);
     private final ActivityAdminService service = new ActivityAdminService();
@@ -58,7 +59,9 @@ public class ActivityAdminUnitTest {
                         .contentType("application/json").content(DRAFT_JSON))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"))
                 .andExpect(jsonPath("$.data.tiers[0].tierId").value(1))
-                .andExpect(jsonPath("$.data.tiers[0].leaderPrice").value(75.05));
+                .andExpect(jsonPath("$.data.tiers[0].leaderPrice").value(75.05))
+                .andExpect(jsonPath("$.data.tiers[1].tierId").value(2))
+                .andExpect(jsonPath("$.data.tiers[1].leaderPrice").value(0.01));
         verify(repository, never()).create(any(), any());
     }
 
@@ -107,7 +110,8 @@ public class ActivityAdminUnitTest {
         String explicitlyDisabled = legacyOldBringsNew.replace("\"validMinutes\":30", "\"oldBringsNewEnabled\":false,\"validMinutes\":30");
         mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
                         .contentType("application/json").content(explicitlyDisabled))
-                .andExpect(jsonPath("$.data.oldBringsNewEnabled").value(false));
+                .andExpect(jsonPath("$.data.oldBringsNewEnabled").value(false))
+                .andExpect(jsonPath("$.data.eligibilityShopId").doesNotExist());
         String withSkip = oldBringsNew.replace("\"validMinutes\":30", "\"skipGroupEnabled\":true,\"skipGroupPrice\":75,\"validMinutes\":30");
         mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
                         .contentType("application/json").content(withSkip))

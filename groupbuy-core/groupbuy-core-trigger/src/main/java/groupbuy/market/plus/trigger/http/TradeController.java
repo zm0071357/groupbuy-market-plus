@@ -4,22 +4,20 @@ import com.alibaba.fastjson.JSON;
 import groupbuy.market.plus.api.TradeService;
 import groupbuy.market.plus.api.dto.*;
 import groupbuy.market.plus.api.response.Response;
-import groupbuy.market.plus.domain.activity.model.entity.MarketProductEntity;
-import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
-import groupbuy.market.plus.domain.activity.service.IndexGroupBuyMarketService;
+import groupbuy.market.plus.cases.ITradeCaseService;
+import groupbuy.market.plus.cases.ITradeCaseService.LockOrderCommand;
+import groupbuy.market.plus.cases.ITradeCaseService.LockReplayLookupException;
+import groupbuy.market.plus.cases.ITradeCaseService.MallOrderStatus;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
-import groupbuy.market.plus.domain.trade.service.MallTradeQueryService;
-import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
-import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
 import groupbuy.market.plus.domain.trade.model.entity.*;
+import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
 import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
 import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
+import groupbuy.market.plus.domain.trade.service.MallTradeQueryService;
 import groupbuy.market.plus.domain.trade.service.invite.InviteService;
-import groupbuy.market.plus.domain.trade.service.lock.LockOrderService;
 import groupbuy.market.plus.domain.trade.service.refund.RefundOrderService;
 import groupbuy.market.plus.domain.trade.service.settle.SettleOrderService;
-import groupbuy.market.plus.types.common.WebhookAddress;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +26,6 @@ import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
 import java.math.BigDecimal;
-import java.util.Objects;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -40,7 +37,7 @@ public class TradeController implements TradeService {
     private static final BigDecimal MAX_REPORTED_PAYMENT = new BigDecimal("999999999999.99");
 
     @Resource
-    private LockOrderService lockOrderService;
+    private ITradeCaseService tradeCaseService;
 
     @Resource
     private SettleOrderService settleOrderService;
@@ -52,13 +49,7 @@ public class TradeController implements TradeService {
     private InviteService inviteService;
 
     @Resource
-    private IndexGroupBuyMarketService indexGroupBuyMarketService;
-
-    @Resource
     private MallTradeQueryService mallTradeQueryService;
-
-    @Resource
-    private MallTradeNotificationService mallTradeNotificationService;
 
     /** 商城为本商家商品锁单或查询相同订单的原锁单结果。 */
     @PostMapping("/lock_order")
@@ -76,131 +67,26 @@ public class TradeController implements TradeService {
     private Response<LockOrderResponseDTO> lockOrder(ActivityOwnerVO owner, LockOrderRequestDTO lockOrderRequestDTO) {
         try {
             validateLockRequest(owner, lockOrderRequestDTO);
-            String userId = lockOrderRequestDTO.getUserId();
-            String outTradeNo = lockOrderRequestDTO.getOutTradeNo();
-            String source = owner == null ? lockOrderRequestDTO.getSource() : ActivityOwnerVO.OPEN_SOURCE;
-            String channel = owner == null ? lockOrderRequestDTO.getChannel() : ActivityOwnerVO.OPEN_CHANNEL;
-            MallTradeQueryService.LockIntent intent = owner == null ? null : lockIntent(lockOrderRequestDTO);
-            LockOrderEntity lockOrderEntity = owner == null
-                    ? lockOrderService.getNoPayLockOrderByOutTradeNo(userId, outTradeNo)
-                    : mallTradeQueryService.findLockReplay(owner, outTradeNo, intent);
-            if (lockOrderEntity != null) {
-                return lockResponse(lockOrderEntity);
-            }
-
-            boolean openingMallTeam = owner != null && StringUtils.isBlank(lockOrderRequestDTO.getTeamId())
-                    && StringUtils.isBlank(lockOrderRequestDTO.getInviteId());
-            if (openingMallTeam && !WebhookAddress.isValid(lockOrderRequestDTO.getTeamResultCallbackUrl())) {
-                throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
-            }
-
-            // 拼团目标量是否完成
-            if (!Boolean.TRUE.equals(lockOrderRequestDTO.getSkipGroup()) && !StringUtils.isBlank(lockOrderRequestDTO.getTeamId())) {
-                log.info("查询当前组队拼团进度，组队ID：{}", lockOrderRequestDTO.getTeamId());
-                TeamProgressVO teamProgressVO = owner == null
-                        ? lockOrderService.getTeamProgress(lockOrderRequestDTO.getTeamId())
-                        : mallTradeQueryService.teamProgress(owner, lockOrderRequestDTO.getTeamId());
-                if (teamProgressVO == null) {
-                    return Response.<LockOrderResponseDTO>builder()
-                            .code(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode())
-                            .info(ResponseCodeEnum.ILLEGAL_PARAMETER.getInfo())
-                            .build();
-                }
-                if (Boolean.TRUE.equals(teamProgressVO.getSkipGroup())) {
-                    throw new AppException(ResponseCodeEnum.E0046.getCode(), ResponseCodeEnum.E0046.getInfo());
-                }
-                if (teamProgressVO.getLockCount() >= teamProgressVO.getTargetCount()) {
-                    return Response.<LockOrderResponseDTO>builder()
-                            .code(ResponseCodeEnum.E0012.getCode())
-                            .info(ResponseCodeEnum.E0012.getInfo())
-                            .build();
-                }
-            }
-
-            // 活动试算
-            TrialBalanceEntity trialBalanceEntity = indexGroupBuyMarketService.indexMarketTrial(MarketProductEntity.builder()
-                            .owner(owner)
-                            .userId(lockOrderRequestDTO.getUserId())
-                            .goodsId(lockOrderRequestDTO.getGoodsId())
-                            .activityId(lockOrderRequestDTO.getActivityId())
-                            .source(source)
-                            .channel(channel)
-                            .build());
-
-            // 校验请求活动与商品匹配的活动一致 - 试算按商品、来源、渠道匹配活动，防止传入其他活动ID绕过本活动的参与限制
-            Long trialActivityId = trialBalanceEntity.getActivityVO() == null ? null : trialBalanceEntity.getActivityVO().getActivityId();
-            if (!lockOrderRequestDTO.getActivityId().equals(trialActivityId)) {
-                log.info("锁单活动与商品不匹配，用户ID：{}，请求活动ID：{}，商品匹配活动ID：{}", lockOrderRequestDTO.getUserId(), lockOrderRequestDTO.getActivityId(), trialActivityId);
-                return Response.<LockOrderResponseDTO>builder()
-                        .code(ResponseCodeEnum.E0027.getCode())
-                        .info(ResponseCodeEnum.E0027.getInfo())
-                        .build();
-            }
-
-            if (!Boolean.TRUE.equals(trialBalanceEntity.getIsEnable())) {
-                throw new AppException(ResponseCodeEnum.E0033.getCode(), ResponseCodeEnum.E0033.getInfo());
-            }
-
-            var selectedActivity = trialBalanceEntity.getActivityVO();
-            if (openingMallTeam && selectedActivity.getCampaignOriginalPrice() != null
-                    && selectedActivity.getTiers().size() > 1 && lockOrderRequestDTO.getTierId() == null) {
-                throw failure(ResponseCodeEnum.E0035);
-            }
-            boolean skipOnly = selectedActivity.isCampaignSkipOnly();
-            if (owner != null && Boolean.TRUE.equals(lockOrderRequestDTO.getSkipGroup()) != skipOnly) {
-                throw failure(ResponseCodeEnum.E0044);
-            }
-
-            // 锁单
-            lockOrderEntity = lockOrderService.lockOrder(
-                    UserEntity.builder()
-                            .userId(lockOrderRequestDTO.getUserId())
-                            .inviteId(lockOrderRequestDTO.getInviteId())
-                            .build(),
-                    GroupBuyTeamEntity.builder()
-                            .owner(owner)
-                            .teamId(lockOrderRequestDTO.getTeamId())
-                            .tierId(owner == null ? lockOrderRequestDTO.getTierId() : scopedTier(lockOrderRequestDTO))
-                            .skipGroup(lockOrderRequestDTO.getSkipGroup())
-                            .eligibilityShopId(trialBalanceEntity.getActivityVO().getEligibilityShopId())
-                            .openingEnabled(trialBalanceEntity.getActivityVO().getOpeningEnabled())
-                            .activityId(lockOrderRequestDTO.getActivityId())
-                            .goodsId(owner == null ? lockOrderRequestDTO.getGoodsId() : trialBalanceEntity.getGoodsId())
-                            .startTime(trialBalanceEntity.getActivityVO().getStartTime())
-                            .endTime(trialBalanceEntity.getActivityVO().getEndTime())
-                            .validTime(trialBalanceEntity.getActivityVO().getValidTime())
-                            .targetCount(trialBalanceEntity.getActivityVO().getTarget())
-                            .notifyConfigVO(lockNotifyConfig(owner, lockOrderRequestDTO.getNotifyConfig(),
-                                    openingMallTeam ? lockOrderRequestDTO.getTeamResultCallbackUrl() : null))
-                            .build(),
-                    OrderDetailEntity.builder()
-                            .owner(owner)
-                            .externalGoodsId(owner == null ? null : intent.goodsId())
-                            .requestedTeamId(owner == null ? null : intent.teamId())
-                            .requestedInviteId(owner == null ? null : intent.inviteId())
-                            .requestedTierId(owner == null ? null : intent.tierId())
-                            .outTradeNo(lockOrderRequestDTO.getOutTradeNo())
-                            .source(source)
-                            .channel(channel)
-                            .goodsId(trialBalanceEntity.getGoodsId())
-                            .tiers(trialBalanceEntity.getActivityVO().getTiers())
-                            .skipGroupPrice(trialBalanceEntity.getActivityVO().getSkipGroupPrice())
-                            .goodsName(trialBalanceEntity.getGoodsName())
-                            .originalPrice(trialBalanceEntity.getOriginalPrice())
-                            .deductionPrice(trialBalanceEntity.getDeductionPrice())
-                            .payPrice(trialBalanceEntity.getPayPrice())
-                            .build()
-            );
-            return lockResponse(lockOrderEntity);
+            LockOrderCommand command = LockOrderCommand.builder()
+                    .owner(owner)
+                    .userId(lockOrderRequestDTO.getUserId())
+                    .outTradeNo(lockOrderRequestDTO.getOutTradeNo())
+                    .goodsId(lockOrderRequestDTO.getGoodsId())
+                    .activityId(lockOrderRequestDTO.getActivityId())
+                    .teamId(lockOrderRequestDTO.getTeamId())
+                    .inviteId(lockOrderRequestDTO.getInviteId())
+                    .tierId(lockOrderRequestDTO.getTierId())
+                    .skipGroup(lockOrderRequestDTO.getSkipGroup())
+                    .source(lockOrderRequestDTO.getSource())
+                    .channel(lockOrderRequestDTO.getChannel())
+                    .teamResultCallbackUrl(lockOrderRequestDTO.getTeamResultCallbackUrl())
+                    .notifyConfig(toNotifyConfig(lockOrderRequestDTO.getNotifyConfig()))
+                    .build();
+            return lockResponse(tradeCaseService.lockOrder(command));
+        } catch (LockReplayLookupException e) {
+            // 重查失败沿用原入口的异常处理，保留商城按 HTTP 5xx 重试的行为。
+            throw e.originalFailure();
         } catch (AppException e) {
-            if (owner != null && (ResponseCodeEnum.INDEX_EXCEPTION.getCode().equals(e.getCode())
-                    || ResponseCodeEnum.E0056.getCode().equals(e.getCode()))) {
-                LockOrderEntity replay = mallTradeQueryService.findLockReplay(owner, lockOrderRequestDTO.getOutTradeNo(),
-                        lockIntent(lockOrderRequestDTO));
-                if (replay != null) {
-                    return lockResponse(replay);
-                }
-            }
             log.info("锁单拒绝，商城订单号：{}，业务码：{}", lockOrderRequestDTO.getOutTradeNo(), e.getCode());
             return Response.<LockOrderResponseDTO>builder()
                     .code(e.getCode())
@@ -307,18 +193,16 @@ public class TradeController implements TradeService {
                         .info(ResponseCodeEnum.ILLEGAL_PARAMETER.getInfo())
                         .build();
             }
-            LockOrderEntity order = owner == null ? null : mallTradeQueryService.order(owner, refundOrderRequestDTO.getOutTradeNo());
-            if (order != null && !Objects.equals(refundOrderRequestDTO.getUserId(), order.getUserId())) {
-                throw failure(ResponseCodeEnum.E0013);
-            }
-            RefundResEntity refundResEntity = refundOrderService.refundOrder(PreRefundEntity.builder()
-                            .owner(owner)
-                            .orderId(order == null ? null : order.getOrderId())
-                            .userId(refundOrderRequestDTO.getUserId())
-                            .outTradeNo(refundOrderRequestDTO.getOutTradeNo())
-                            .source(order == null ? refundOrderRequestDTO.getSource() : order.getSource())
-                            .channel(order == null ? refundOrderRequestDTO.getChannel() : order.getChannel())
-                            .build());
+            PreRefundEntity refundRequest = PreRefundEntity.builder()
+                    .owner(owner)
+                    .userId(refundOrderRequestDTO.getUserId())
+                    .outTradeNo(refundOrderRequestDTO.getOutTradeNo())
+                    .source(refundOrderRequestDTO.getSource())
+                    .channel(refundOrderRequestDTO.getChannel())
+                    .build();
+            RefundResEntity refundResEntity = owner == null
+                    ? refundOrderService.refundOrder(refundRequest)
+                    : tradeCaseService.refundMallOrder(refundRequest);
             return Response.<RefundOrderResponseDTO>builder()
                     .code(ResponseCodeEnum.SUCCESS.getCode())
                     .data(RefundOrderResponseDTO.builder()
@@ -465,9 +349,10 @@ public class TradeController implements TradeService {
         if (!validMallOrderNo(outTradeNo)) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
-        LockOrderEntity order = mallTradeQueryService.order(owner, outTradeNo);
-        TeamProgressVO team = mallTradeQueryService.teamProgress(owner, order.getTeamId());
-        MallRefundResultVO refund = mallTradeNotificationService.getRefundResult(owner, outTradeNo);
+        MallOrderStatus status = tradeCaseService.queryMallOrder(owner, outTradeNo);
+        LockOrderEntity order = status.order();
+        TeamProgressVO team = status.team();
+        MallRefundResultVO refund = status.refund();
         MallOrderStatusResponseDTO data = new MallOrderStatusResponseDTO(
                 order.getOutTradeNo(), order.getOrderId(), order.getTeamId(), order.getActivityId(),
                 order.getOrderStatusEnum().getCode(), team == null ? null : team.getStatus(),
@@ -530,29 +415,9 @@ public class TradeController implements TradeService {
                 && amount.stripTrailingZeros().scale() <= 2;
     }
 
-    private Long scopedTier(LockOrderRequestDTO request) {
-        if (Boolean.TRUE.equals(request.getSkipGroup())) {
+    private NotifyConfigVO toNotifyConfig(LockOrderRequestDTO.NotifyConfig config) {
+        if (config == null) {
             return null;
-        }
-        if (request.getTierId() != null) {
-            return request.getTierId();
-        }
-        if (StringUtils.isBlank(request.getTeamId()) && StringUtils.isBlank(request.getInviteId())) {
-            return 1L;
-        }
-        return null;
-    }
-
-    private MallTradeQueryService.LockIntent lockIntent(LockOrderRequestDTO request) {
-        return new MallTradeQueryService.LockIntent(request.getUserId(), request.getGoodsId(), request.getActivityId(),
-                StringUtils.defaultIfBlank(request.getTeamId(), null), StringUtils.defaultIfBlank(request.getInviteId(), null),
-                Boolean.TRUE.equals(request.getSkipGroup()) ? 0L : scopedTier(request));
-    }
-
-    private NotifyConfigVO lockNotifyConfig(ActivityOwnerVO owner, LockOrderRequestDTO.NotifyConfig config,
-                                                  String teamResultCallbackUrl) {
-        if (owner != null) {
-            return NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.HTTP).notifyUrl(teamResultCallbackUrl).build();
         }
         return NotifyConfigVO.builder()
                 .notifyTypeEnum(NotifyTypeEnum.getByNotifyCode(config.getNotifyType()))

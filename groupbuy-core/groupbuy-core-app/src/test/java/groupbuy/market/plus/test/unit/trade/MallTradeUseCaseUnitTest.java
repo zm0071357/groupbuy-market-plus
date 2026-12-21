@@ -1,6 +1,10 @@
 package groupbuy.market.plus.test.unit.trade;
 
+import groupbuy.market.plus.api.dto.LockOrderRequestDTO;
+import groupbuy.market.plus.cases.trade.TradeCaseService;
+import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
 import groupbuy.market.plus.domain.activity.service.IndexGroupBuyMarketService;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.model.aggregate.LockOrderAggregate;
@@ -12,14 +16,20 @@ import groupbuy.market.plus.domain.trade.model.entity.OrderPaySuccessEntity;
 import groupbuy.market.plus.domain.trade.model.entity.UserEntity;
 import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
 import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
+import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
+import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamStatusEnum;
 import groupbuy.market.plus.domain.trade.service.MallTradeQueryService;
+import groupbuy.market.plus.domain.trade.service.lock.LockOrderService;
+import groupbuy.market.plus.domain.trade.service.refund.RefundOrderService;
 import groupbuy.market.plus.domain.trade.service.settle.SettleOrderServiceImpl;
 import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImpl;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
 import groupbuy.market.plus.infrastructure.dao.MallAccessDao;
+import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
+import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import groupbuy.market.plus.trigger.http.MallAccessAuthConfig;
 import groupbuy.market.plus.trigger.http.TradeController;
@@ -32,6 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Date;
 
 import static org.junit.Assert.*;
@@ -46,12 +57,16 @@ public class MallTradeUseCaseUnitTest {
 
     private final TradeRepository repository = mock(TradeRepository.class);
     private final MallTradeQueryService queryService = new MallTradeQueryService();
+    private final TradeCaseService tradeCaseService = new TradeCaseService();
+    private final TradeController controller = new TradeController();
     private final SettleOrderServiceImpl settleService = new SettleOrderServiceImpl();
 
     @Before
     public void setUp() {
         ReflectionTestUtils.setField(queryService, "repository", repository);
         ReflectionTestUtils.setField(settleService, "tradeRepository", repository);
+        ReflectionTestUtils.setField(tradeCaseService, "mallTradeQueryService", queryService);
+        ReflectionTestUtils.setField(controller, "tradeCaseService", tradeCaseService);
     }
 
     @Test
@@ -74,8 +89,6 @@ public class MallTradeUseCaseUnitTest {
     @Test
     public void existingLockRouteUsesOnlyAuthenticatedMallId() throws Exception {
         when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(locked("order-a", OWNER));
-        TradeController controller = new TradeController();
-        ReflectionTestUtils.setField(controller, "mallTradeQueryService", queryService);
         MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/lock_order")
                         .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
                         .contentType("application/json").content("""
@@ -89,10 +102,98 @@ public class MallTradeUseCaseUnitTest {
     }
 
     @Test
+    public void concurrentMallLockReplaysTheOriginalOrderAfterDuplicateWrite() throws Exception {
+        LockOrderEntity order = locked("order-a", OWNER);
+        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(null, order);
+        IndexGroupBuyMarketService trialService = mock(IndexGroupBuyMarketService.class);
+        LockOrderService lockService = mock(LockOrderService.class);
+        simulateDuplicateLock(trialService, lockService);
+
+        var response = controller.lockMallOrder("mall-a", mallLockRequest());
+
+        assertEquals("0000", response.getCode());
+        assertEquals("order-a", response.getData().getOrderId());
+        verify(trialService).indexMarketTrial(argThat(product -> OWNER.equals(product.getOwner())
+                && ActivityOwnerVO.OPEN_SOURCE.equals(product.getSource())
+                && ActivityOwnerVO.OPEN_CHANNEL.equals(product.getChannel())));
+        verify(lockService).lockOrder(any(), argThat(team -> Long.valueOf(1L).equals(team.getTierId())
+                && "internal-goods".equals(team.getGoodsId())), any());
+        verify(repository, times(2)).findMallOrder(OWNER, "same-out-no");
+    }
+
+    @Test
+    public void replayLookupFailureKeepsTheOriginalHttpErrorBoundary() throws Exception {
+        IllegalStateException unavailable = new IllegalStateException("数据库不可用");
+        when(repository.findMallOrder(OWNER, "same-out-no"))
+                .thenReturn(null).thenThrow(unavailable);
+        simulateDuplicateLock(mock(IndexGroupBuyMarketService.class), mock(LockOrderService.class));
+
+        assertSame(unavailable, assertThrows(IllegalStateException.class,
+                () -> controller.lockMallOrder("mall-a", mallLockRequest())));
+    }
+
+    private void simulateDuplicateLock(IndexGroupBuyMarketService trialService, LockOrderService lockService)
+            throws Exception {
+        when(trialService.indexMarketTrial(any())).thenReturn(TrialBalanceEntity.builder()
+                .activityVO(ActivityVO.builder().activityId(10L).build()).goodsId("internal-goods")
+                .isEnable(true).build());
+        when(lockService.lockOrder(any(), any(), any())).thenThrow(new AppException(ResponseCodeEnum.INDEX_EXCEPTION.getCode()));
+        ReflectionTestUtils.setField(tradeCaseService, "indexGroupBuyMarketService", trialService);
+        ReflectionTestUtils.setField(tradeCaseService, "lockOrderService", lockService);
+    }
+
+    private LockOrderRequestDTO mallLockRequest() {
+        LockOrderRequestDTO request = new LockOrderRequestDTO();
+        request.setMerchantId("merchant-a");
+        request.setUserId("user");
+        request.setGoodsId("goods");
+        request.setActivityId(10L);
+        request.setOutTradeNo("same-out-no");
+        request.setTeamResultCallbackUrl("https://mall.example.com/webhooks/groupbuy");
+        return request;
+    }
+
+    @Test
+    public void mallRefundDoesNotReachTheDomainServiceForAnotherUserOrder() throws Exception {
+        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(locked("order-a", OWNER));
+        RefundOrderService refundOrderService = mock(RefundOrderService.class);
+        ReflectionTestUtils.setField(tradeCaseService, "refundOrderService", refundOrderService);
+
+        MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/refund_order")
+                        .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                        .contentType("application/json").content("""
+                                {"merchantId":"merchant-a","userId":"another-user","outTradeNo":"same-out-no"}
+                                """))
+                .andExpect(jsonPath("$.code").value("E0013"));
+        verifyNoInteractions(refundOrderService);
+    }
+
+    @Test
+    public void mallOrderDetailsIncludeTeamAndRefundFromTheSameMerchant() {
+        LockOrderEntity order = locked("order-a", OWNER);
+        order.setOrderStatusEnum(OrderStatusEnum.REFUND);
+        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(order);
+        when(repository.getTeamProgress(OWNER, "team")).thenReturn(TeamProgressVO.builder()
+                .status(TeamStatusEnum.COMPLETE_REFUND.getStatus()).build());
+        MallTradeNotificationService notifications = mock(MallTradeNotificationService.class);
+        Instant refundedAt = Instant.ofEpochMilli(3000);
+        when(notifications.getRefundResult(OWNER, "same-out-no"))
+                .thenReturn(new MallRefundResultVO("SUCCEEDED", "refund-1", refundedAt));
+        ReflectionTestUtils.setField(tradeCaseService, "mallTradeNotificationService", notifications);
+
+        var response = controller.order("mall-a", "merchant-a", "same-out-no");
+
+        assertEquals("0000", response.getCode());
+        assertEquals("order-a", response.getData().orderId());
+        assertEquals(TeamStatusEnum.COMPLETE_REFUND.getStatus(), response.getData().teamStatus());
+        assertEquals("refund-1", response.getData().outRefundNo());
+        assertEquals(refundedAt, response.getData().refundCompletedAt());
+        verify(notifications).getRefundResult(OWNER, "same-out-no");
+    }
+
+    @Test
     public void sameMallShopIdIsUsedDirectlyAndScopedByAuthenticatedMall() throws Exception {
         String shopId = "店/铺,😀";
-        TradeController controller = new TradeController();
-        ReflectionTestUtils.setField(controller, "mallTradeQueryService", queryService);
         var mvc = MockMvcBuilders.standaloneSetup(controller).build();
 
         for (String mallId : java.util.List.of("mall-a", "mall-b")) {
@@ -112,8 +213,6 @@ public class MallTradeUseCaseUnitTest {
 
     @Test
     public void newOpeningRequiresTeamResultCallbackBeforeTrial() throws Exception {
-        TradeController controller = new TradeController();
-        ReflectionTestUtils.setField(controller, "mallTradeQueryService", queryService);
         MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/lock_order")
                         .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
                         .contentType("application/json").content("""
@@ -125,10 +224,8 @@ public class MallTradeUseCaseUnitTest {
 
     @Test
     public void disabledLockReplayConflictUsesBusinessResponse() throws Exception {
-        TradeController controller = new TradeController();
         IndexGroupBuyMarketService trial = mock(IndexGroupBuyMarketService.class);
-        ReflectionTestUtils.setField(controller, "mallTradeQueryService", queryService);
-        ReflectionTestUtils.setField(controller, "indexGroupBuyMarketService", trial);
+        ReflectionTestUtils.setField(tradeCaseService, "indexGroupBuyMarketService", trial);
         when(repository.mallOrderExists("mall-a", "new-out-no")).thenReturn(false, true);
         when(trial.indexMarketTrial(any())).thenThrow(new AppException("E0056", "商城已停用"));
         MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/lock_order")

@@ -1,8 +1,8 @@
 package groupbuy.market.plus.test.unit.refund;
 
+import groupbuy.market.plus.cases.trade.TeamTimeoutCaseService;
 import groupbuy.market.plus.domain.trade.service.invite.InviteService;
 import groupbuy.market.plus.domain.trade.service.refund.RefundOrderService;
-import groupbuy.market.plus.trigger.job.TeamTimeOutRefundJob;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.session.Configuration;
 import org.junit.Assert;
@@ -12,14 +12,10 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
-import org.redisson.api.RLock;
-import org.redisson.api.RedissonClient;
 
 import java.io.InputStream;
 import java.util.Collections;
-import java.util.concurrent.TimeUnit;
 
-import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
@@ -34,31 +30,36 @@ public class TeamTimeoutFailUnitTest {
     @Mock
     private InviteService inviteService;
 
-    @Mock
-    private RedissonClient redissonClient;
-
-    @Mock
-    private RLock lock;
-
     @InjectMocks
-    private TeamTimeOutRefundJob job;
+    private TeamTimeoutCaseService teamTimeoutCaseService;
 
     /**
      * 执行顺序：超时退单 → 邀请码失效 → 标记组队失败
      */
     @Test
-    public void test_job_order() throws Exception {
-        when(redissonClient.getLock(anyString())).thenReturn(lock);
-        when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
+    public void test_case_order() throws Exception {
         when(refundOrderService.teamTimeoutRefund()).thenReturn(Collections.emptyMap());
         when(refundOrderService.teamTimeoutFail()).thenReturn(1);
 
-        job.exec();
+        teamTimeoutCaseService.processTimeoutTeams();
 
         InOrder inOrder = inOrder(refundOrderService, inviteService);
         inOrder.verify(refundOrderService).teamTimeoutRefund();
         inOrder.verify(inviteService).inviteExpire();
         inOrder.verify(refundOrderService).teamTimeoutFail();
+    }
+
+    @Test
+    public void test_inviteExpireFailure_keepsTeamFromBeingMarkedFailed() throws Exception {
+        IllegalStateException inviteFailure = new IllegalStateException("处理邀请码失败");
+        doThrow(inviteFailure).when(inviteService).inviteExpire();
+
+        IllegalStateException actualFailure = Assert.assertThrows(IllegalStateException.class,
+                teamTimeoutCaseService::processTimeoutTeams);
+
+        Assert.assertSame(inviteFailure, actualFailure);
+        verify(refundOrderService).teamTimeoutRefund();
+        verify(refundOrderService, never()).teamTimeoutFail();
     }
 
     /**

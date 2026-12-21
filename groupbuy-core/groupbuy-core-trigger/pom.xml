@@ -35,6 +35,10 @@
         <!-- 系统模块 -->
         <dependency>
             <groupId>top.xiaoming-programming</groupId>
+            <artifactId>groupbuy-core-case</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>top.xiaoming-programming</groupId>
             <artifactId>groupbuy-core-api</artifactId>
         </dependency>
         <dependency>

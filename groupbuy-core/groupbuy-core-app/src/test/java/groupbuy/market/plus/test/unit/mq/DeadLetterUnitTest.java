@@ -2,6 +2,7 @@ package groupbuy.market.plus.test.unit.mq;
 
 import groupbuy.market.plus.config.RabbitMQDeadLetterConfig;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
+import groupbuy.market.plus.domain.trade.service.refund.RefundOrderServiceImpl;
 import groupbuy.market.plus.trigger.listener.OrderRefundListener;
 import groupbuy.market.plus.trigger.listener.OrderRefundSuccessListener;
 import org.junit.Assert;
@@ -25,12 +26,16 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * MQ 消费重试与死信单元测试
  */
 public class DeadLetterUnitTest {
+
+    private static final String REFUND_SUCCESS_MESSAGE = "{\"userId\":\"user01\",\"payOrderId\":\"OUT0001\","
+            + "\"refundOrderId\":\"R0001\",\"refundTime\":\"2026-10-28 10:00:00\"}";
 
     @Test
     public void test_listener_retryAndNoRequeue() throws Exception {
@@ -70,12 +75,33 @@ public class DeadLetterUnitTest {
     @Test
     public void test_refundSuccess_unmatchedOrder_noException() throws Exception {
         TradeRepository tradeRepository = mock(TradeRepository.class);
-        when(tradeRepository.updateRefundNoAndRefundTime(anyString(), anyString(), anyString(), any(Date.class))).thenReturn(false);
-        OrderRefundSuccessListener listener = new OrderRefundSuccessListener();
-        ReflectionTestUtils.setField(listener, "tradeRepository", tradeRepository);
+        OrderRefundSuccessListener listener = refundSuccessListener(tradeRepository);
 
         // 非拼团订单的退款消息：正常消费，不抛异常
-        listener.listener("{\"userId\":\"user01\",\"payOrderId\":\"OUT0001\",\"refundOrderId\":\"R0001\",\"refundTime\":\"2026-10-28 10:00:00\"}");
+        listener.listener(REFUND_SUCCESS_MESSAGE);
+
+        verify(tradeRepository).updateRefundNoAndRefundTime(eq("user01"), eq("OUT0001"), eq("R0001"), any(Date.class));
+    }
+
+    @Test
+    public void test_refundSuccess_repositoryFailure_retriesMessage() {
+        TradeRepository tradeRepository = mock(TradeRepository.class);
+        IllegalStateException repositoryFailure = new IllegalStateException("退款结果写入失败");
+        when(tradeRepository.updateRefundNoAndRefundTime(anyString(), anyString(), anyString(), any(Date.class)))
+                .thenThrow(repositoryFailure);
+
+        IllegalStateException actualFailure = Assert.assertThrows(IllegalStateException.class,
+                () -> refundSuccessListener(tradeRepository).listener(REFUND_SUCCESS_MESSAGE));
+
+        Assert.assertSame(repositoryFailure, actualFailure);
+    }
+
+    private OrderRefundSuccessListener refundSuccessListener(TradeRepository tradeRepository) {
+        RefundOrderServiceImpl refundOrderService = new RefundOrderServiceImpl();
+        ReflectionTestUtils.setField(refundOrderService, "tradeRepository", tradeRepository);
+        OrderRefundSuccessListener listener = new OrderRefundSuccessListener();
+        ReflectionTestUtils.setField(listener, "refundOrderService", refundOrderService);
+        return listener;
     }
 
     private void assertDeadLetter(StandardEnvironment environment, Class<?> listenerClass, String expectedRoutingKey) throws Exception {

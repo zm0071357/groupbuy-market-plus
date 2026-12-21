@@ -8,4 +8,39 @@ import java.util.List;
 public record ActivityDraftVO(String name, String goodsId, String source, String channel,
                               Instant startTime, Instant endTime, Integer validMinutes, Integer userLimit,
                               List<GroupBuyTierVO> tiers, Boolean skipGroupEnabled, BigDecimal skipGroupPrice, String eligibilityShopId) {
+
+    private static final int DEFAULT_VALID_MINUTES = 30;
+    private static final int DEFAULT_USER_LIMIT = 1;
+    private static final String PLATFORM_ELIGIBILITY_MARKER = "__platform_old_brings_new__";
+
+    /** 构建商城普通团草稿，未指定有效期和每人参与上限时使用默认配置。 */
+    public static ActivityDraftVO merchantGroup(String name, String goodsId, Instant startTime, Instant endTime,
+                                                Integer validMinutes, Integer userLimit, Integer targetCount,
+                                                BigDecimal memberPrice) {
+        return new ActivityDraftVO(name, goodsId, ActivityOwnerVO.OPEN_SOURCE, ActivityOwnerVO.OPEN_CHANNEL,
+                startTime, endTime, validMinutes == null ? DEFAULT_VALID_MINUTES : validMinutes,
+                userLimit == null ? DEFAULT_USER_LIMIT : userLimit,
+                List.of(new GroupBuyTierVO(1L, targetCount, memberPrice)), false, null, null);
+    }
+
+    /** 显式开关优先，启用时沿用旧店铺标识或记录平台级资格标记。 */
+    public static String resolveOldBringsNewEligibility(Boolean enabled, String legacyShopId) {
+        if (Boolean.FALSE.equals(enabled)) {
+            return null;
+        }
+        if (Boolean.TRUE.equals(enabled) && legacyShopId == null) {
+            return PLATFORM_ELIGIBILITY_MARKER;
+        }
+        return legacyShopId;
+    }
+
+    /** 草稿已启用店铺级或平台级老带新活动。 */
+    public boolean oldBringsNewEnabled() {
+        return eligibilityShopId != null;
+    }
+
+    /** 返回历史配置保存的店铺标识，平台级活动没有店铺标识。 */
+    public String legacyEligibilityShopId() {
+        return PLATFORM_ELIGIBILITY_MARKER.equals(eligibilityShopId) ? null : eligibilityShopId;
+    }
 }

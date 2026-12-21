@@ -40,12 +40,13 @@
 
 ## 工程结构
 
-项目按 DDD 分层拆为 6 个 Maven 模块：
+项目按 DDD 分层拆为 7 个 Maven 模块。
 
 ```
 groupbuy-core
 ├── groupbuy-core-api             对外接口定义、请求 / 响应 DTO
 ├── groupbuy-core-app             启动类、配置类、MyBatis 映射文件、测试
+├── groupbuy-core-case            商品页、锁单、订单查询、退单和超时处理的用例编排
 ├── groupbuy-core-domain          领域层：activity（试算）/ tag（人群标签）/ trade（交易）
 ├── groupbuy-core-infrastructure  仓储实现、DAO、Redis / MQ / HTTP 适配、动态配置
 ├── groupbuy-core-trigger         入口层：HTTP 接口、定时任务、MQ 监听
@@ -53,6 +54,8 @@ groupbuy-core
 ```
 
 ### 流程编排
+
+Trigger 负责 HTTP 参数校验和 DTO 转换、消息解析及定时触发。有多个业务步骤的入口调用 Case，由 Case 按用例组织领域能力。结算、邀请码、DCC 等已由单个领域服务完成的入口可以直接调用 Domain。价格、资格和状态流转由 Domain 决定，多表写入的事务由仓储实现管理。
 
 `types` 模块提供两套通用框架，业务流程在其上组装：
 

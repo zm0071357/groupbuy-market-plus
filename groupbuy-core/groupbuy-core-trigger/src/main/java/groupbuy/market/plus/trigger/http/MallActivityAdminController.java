@@ -5,7 +5,6 @@ import groupbuy.market.plus.api.response.Response;
 import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
-import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.service.admin.ActivityAdminService;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
@@ -28,9 +27,6 @@ import java.util.List;
 @RestController
 @RequestMapping({"/open/v1/group-buy/shop", "/open/v1/group-buy/merchants/{merchantId}"})
 public class MallActivityAdminController {
-
-    private static final int DEFAULT_VALID_MINUTES = 30;
-    private static final int DEFAULT_USER_LIMIT = 1;
 
     @Resource
     private ActivityAdminService service;
@@ -83,7 +79,7 @@ public class MallActivityAdminController {
                                                          @RequestParam(value = "merchantId", required = false) String merchantId,
                                                          @RequestBody MallActivityAdminDTO.Draft draft) {
         ActivityDraftVO validated = service.preview(owner(mallId, pathMerchantId, merchantId), toDomain(draft));
-        return success(new MallActivityAdminDTO.Preview(toDto(validated), GroupBuyPrice.leaderPrice(validated.tiers().get(0).memberPrice())));
+        return success(new MallActivityAdminDTO.Preview(toDto(validated), validated.tiers().get(0).payableByLeader()));
     }
 
     /** 为指定商家创建活动草稿。 */
@@ -136,11 +132,8 @@ public class MallActivityAdminController {
     }
 
     private ActivityDraftVO toDomain(MallActivityAdminDTO.Draft draft) {
-        int validMinutes = draft.validMinutes() == null ? DEFAULT_VALID_MINUTES : draft.validMinutes();
-        int userLimit = draft.userLimit() == null ? DEFAULT_USER_LIMIT : draft.userLimit();
-        return new ActivityDraftVO(draft.name(), draft.goodsId(), ActivityOwnerVO.OPEN_SOURCE, ActivityOwnerVO.OPEN_CHANNEL,
-                draft.startTime(), draft.endTime(), validMinutes, userLimit,
-                List.of(new GroupBuyTierVO(1L, draft.targetCount(), draft.memberPrice())), false, null, null);
+        return ActivityDraftVO.merchantGroup(draft.name(), draft.goodsId(), draft.startTime(), draft.endTime(),
+                draft.validMinutes(), draft.userLimit(), draft.targetCount(), draft.memberPrice());
     }
 
     private MallActivityAdminDTO.Activity toDto(ManagedActivityEntity activity) {

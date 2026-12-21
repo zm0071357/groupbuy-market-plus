@@ -128,11 +128,16 @@ public class IndexResponseDTO {
          * @return
          */
         public static String getValidTimeCountdown(Date startTime, Date endTime) {
+            return getValidTimeCountdown(startTime, endTime, System.currentTimeMillis());
+        }
+
+        /** 以组队查询完成的时间点计算并格式化剩余时间。 */
+        public static String getValidTimeCountdown(Date startTime, Date endTime, long snapshotTimeMillis) {
             if (startTime == null || endTime == null) {
                 return "无效的时间";
             }
             // 剩余时间（毫秒）= 结束时间 - 当前时间
-            long sec = endTime.getTime() - System.currentTimeMillis();
+            long sec = endTime.getTime() - snapshotTimeMillis;
             if (sec <= 0) {
                 return "已结束";
             }

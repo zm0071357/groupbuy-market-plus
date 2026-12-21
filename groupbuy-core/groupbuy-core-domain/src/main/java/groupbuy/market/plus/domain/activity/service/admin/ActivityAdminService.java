@@ -83,7 +83,7 @@ public class ActivityAdminService {
 
     private ActivityDraftVO normalizeDraft(ActivityDraftVO draft, BigDecimal originalPrice) {
         boolean skipGroupEnabled = Boolean.TRUE.equals(draft.skipGroupEnabled());
-        if (skipGroupEnabled && draft.eligibilityShopId() != null) {
+        if (skipGroupEnabled && draft.oldBringsNewEnabled()) {
             throw failure(ResponseCodeEnum.E0050);
         }
         if (skipGroupEnabled && !GroupBuyPrice.isValidOffer(draft.skipGroupPrice(), originalPrice)

@@ -7,7 +7,7 @@ import groupbuy.market.plus.api.response.Response;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.model.entity.*;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
-import groupbuy.market.plus.domain.trade.service.lock.LockOrderService;
+import groupbuy.market.plus.cases.ITradeCaseService;
 import groupbuy.market.plus.domain.trade.service.refund.RefundOrderService;
 import groupbuy.market.plus.domain.trade.service.settle.factory.SettleOrderLinkFactory;
 import groupbuy.market.plus.domain.trade.service.settle.filter.OrderStatusFilter;
@@ -45,8 +45,8 @@ public class SettleScAndApiParamUnitTest {
     @Test
     public void test_lockOrder_notifyParamInvalid() {
         TradeController controller = new TradeController();
-        LockOrderService lockOrderService = mock(LockOrderService.class);
-        ReflectionTestUtils.setField(controller, "lockOrderService", lockOrderService);
+        ITradeCaseService tradeCaseService = mock(ITradeCaseService.class);
+        ReflectionTestUtils.setField(controller, "tradeCaseService", tradeCaseService);
 
         // 回调类型非法
         LockOrderRequestDTO request = buildLockRequest();
@@ -60,7 +60,7 @@ public class SettleScAndApiParamUnitTest {
         request.getNotifyConfig().setNotifyUrl(" ");
         Response<LockOrderResponseDTO> response = controller.lockOrder(request);
         Assert.assertEquals(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(), response.getCode());
-        verifyNoInteractions(lockOrderService);
+        verifyNoInteractions(tradeCaseService);
     }
 
     @Test

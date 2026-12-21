@@ -6,6 +6,7 @@ import groupbuy.market.plus.api.dto.IndexResponseDTO;
 import groupbuy.market.plus.api.dto.LockOrderRequestDTO;
 import groupbuy.market.plus.api.dto.LockOrderResponseDTO;
 import groupbuy.market.plus.api.response.Response;
+import groupbuy.market.plus.cases.trade.TradeCaseService;
 import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
@@ -33,6 +34,7 @@ import groupbuy.market.plus.infrastructure.dao.NotifyTaskDao;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeam;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder;
 import groupbuy.market.plus.infrastructure.dao.po.NotifyTask;
+import groupbuy.market.plus.cases.activity.IndexCaseService;
 import groupbuy.market.plus.trigger.http.IndexController;
 import groupbuy.market.plus.trigger.http.TradeController;
 import org.junit.Before;
@@ -138,15 +140,25 @@ public class TieredGroupBuyUnitTest {
         ReflectionTestUtils.setField(lockService, "redissonClient", redis);
         ReflectionTestUtils.setField(lockService, "lockOrderLink", new LockOrderLinkFactory()
                 .lockOrderLink(activity, invite, team, user, new CustomerEligibilityFilter(), stock));
-        ReflectionTestUtils.setField(tradeController, "lockOrderService", lockService);
-        ReflectionTestUtils.setField(tradeController, "indexGroupBuyMarketService", trialService);
+        TradeCaseService tradeCaseService = new TradeCaseService();
+        ReflectionTestUtils.setField(tradeCaseService, "lockOrderService", lockService);
+        ReflectionTestUtils.setField(tradeCaseService, "indexGroupBuyMarketService", trialService);
+        ReflectionTestUtils.setField(tradeController, "tradeCaseService", tradeCaseService);
         setTrial(TIERS, "100");
+    }
+
+    private IndexController indexController(CustomerEligibilityService eligibility) {
+        IndexCaseService indexCaseService = new IndexCaseService();
+        ReflectionTestUtils.setField(indexCaseService, "indexGroupBuyMarketService", trialService);
+        ReflectionTestUtils.setField(indexCaseService, "customerEligibilityService", eligibility);
+        IndexController controller = new IndexController();
+        ReflectionTestUtils.setField(controller, "indexCaseService", indexCaseService);
+        return controller;
     }
 
     @Test
     public void displaysBothTiersAndSettlesAtTheirOwnTargetCounts() throws Exception {
-        IndexController index = new IndexController();
-        ReflectionTestUtils.setField(index, "indexGroupBuyMarketService", trialService);
+        IndexController index = indexController(null);
         when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID, ActivityOwnerVO.LEGACY)).thenReturn(StatisticsVO.builder().build());
         IndexRequestDTO request = new ObjectMapper().readValue("""
                 {"userId":"buyer","goodsId":"%s","source":"%s","channel":"%s"}
@@ -186,8 +198,7 @@ public class TieredGroupBuyUnitTest {
 
     @Test
     public void shopDailyTrialAndLockUseTheSavedLeaderPrices() throws Exception {
-        IndexController index = new IndexController();
-        ReflectionTestUtils.setField(index, "indexGroupBuyMarketService", trialService);
+        IndexController index = indexController(null);
         when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID, ActivityOwnerVO.LEGACY)).thenReturn(StatisticsVO.builder().build());
         setTrial(List.of(new GroupBuyTierVO(3L, 3, new BigDecimal("79.00"), new BigDecimal("77.00")),
                 new GroupBuyTierVO(5L, 5, new BigDecimal("69.00"), new BigDecimal("69.00"))), "100");
@@ -206,15 +217,13 @@ public class TieredGroupBuyUnitTest {
 
     @Test
     public void productTrialShowsNewAndReturningEligibilityFromPlatformProfile() throws Exception {
-        IndexController index = new IndexController();
         CustomerEligibilityService eligibility = new CustomerEligibilityService();
         CustomerProfilePort profiles = mock(CustomerProfilePort.class);
         Instant now = Instant.parse("2026-12-03T10:00:00Z");
         Instant createdAt = Instant.parse("2026-12-01T10:00:00Z");
         ReflectionTestUtils.setField(eligibility, "customerProfilePort", profiles);
         ReflectionTestUtils.setField(eligibility, "clock", Clock.fixed(now, ZoneOffset.UTC));
-        ReflectionTestUtils.setField(index, "customerEligibilityService", eligibility);
-        ReflectionTestUtils.setField(index, "indexGroupBuyMarketService", trialService);
+        IndexController index = indexController(eligibility);
         when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID, ActivityOwnerVO.LEGACY)).thenReturn(StatisticsVO.builder().build());
         setTrial(TIERS, "100").setEligibilityShopId("legacy-shop");
         when(profiles.findByUserId("buyer")).thenReturn(
