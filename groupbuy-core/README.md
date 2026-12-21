@@ -282,6 +282,16 @@ WHERE table_schema = DATABASE()
 
 运营服务在受控网络使用 `GROUPBUY_ADMIN_TOKEN` 读取 `/internal/ops/v1/shop-workspace/malls/{mallId}/merchants/{merchantId}/activities` 及其活动、组队详情。所有查询按商城和店铺隔离，分页从 1 开始，默认每页 20 条，最多 100 条。组队订单只返回商城单号和拼团侧状态。升级需执行工作区活动查询索引迁移。回滚旧版本应用时可以保留该索引。
 
+### 商铺日常拼团生效
+
+运营服务持核心管理凭证调用 `/internal/ops/v1/shop-daily/{dailyId}`。日常活动编号支持商城工作区生成的 UUID。`PUT` 提交 `mallId`、`merchantId`、已经商城复核的 `skuId`、商品名、活动名称、玩法、排期和最终价格。相同店铺和日常活动编号使用同一报价重试时，返回原核心活动编号。团一团按商家最后确认的原价快照和最终团员价、团长价执行，阶梯各档共用一个 SKU。历史活动沿用原团长价规则。
+
+`GET` 携带 `mallId` 和 `merchantId`，返回已生效过的核心活动编号，未生效返回 HTTP 404 和 `E0039`。提前结束使用 `POST /internal/ops/v1/shop-daily/{dailyId}/end`，请求体只传商城和店铺编号，关闭新增开团和参团，已有订单沿用支付补报规则。已结束的活动可重复结束，未生效过的活动返回 HTTP 404 并阻止晚到的生效请求。
+
+创建排期或修改售卖时段前，可查询 `GET /internal/ops/v1/shop-daily/conflict`。参数为 `mallId`、`merchantId`、`skuId`、`startTime` 和 `endTime`，时间为 ISO 8601 时间点。响应 `data.conflict` 表示核心已有的同店同 SKU 可售活动是否和该时段相交，活动开场仍由事务校验。
+
+部署前执行[商铺日常拼团核心生效迁移](db/migration/2026-12-21-2-shop-daily-publication.sql)。回滚前先停止新的日常活动生效并按业务需要结束现有日常活动，保留已生效记录、订单及报价快照。重新启用后仍可按原编号对账。
+
 ### 商城大促商品发布
 
 以下接口供运营服务持核心运营凭证调用。`submissionId` 是商城大促的商品报名编号。预览和发布共用 `mallId`、`merchantId`、`goodsId`、`name`、`startTime`、`endTime`、`validMinutes`。时间带时区，单团有效期以分钟计。

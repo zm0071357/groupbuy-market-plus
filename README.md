@@ -44,9 +44,15 @@ npm --prefix groupbuy-ops-web run dev
 2. 店员在商城后台点击「拼团管理」。商城服务端通过 `POST /open/v1/group-buy/shop-sso/launches` 取得一次性跳转地址，再在新标签页打开。首次成功进入时，团一团关联商城店铺编号并分配 `merchantId`。
 3. 每个标签页使用单店会话。团一团在读取业务数据前实时核验商城授权。店员可从本店活动查到组队结果和商城单号。店铺暂停拼团资格后，已关联店铺可供仍获授权的员工重新进入并只读查看。
 
-跳转凭证有效期为 60 秒，店铺会话空闲 30 分钟后过期。首批开放业务查询，活动创建和发布在 SKU 选品接通后开放。接口参数、响应与失败处理见 [商铺单点登录与授权核验协议](docs/shop-sso-authorization-protocol.md)。
+跳转凭证有效期为 60 秒，店铺会话空闲 30 分钟后过期。工作区提供活动查询、日常拼团选品配置、排期发布和提前结束。接口参数、响应与失败处理见 [商铺单点登录与授权核验协议](docs/shop-sso-authorization-protocol.md)。
 
 新库使用 [初始化脚本](db/init.sql)，已有库执行[店铺关联迁移](groupbuy-ops/db/migration/2026-12-21-1-shop-sso-association.sql)、[授权核验配置迁移](groupbuy-ops/db/migration/2026-12-21-2-shop-authorization-configuration.sql)及[核心活动查询索引迁移](groupbuy-core/db/migration/2026-12-21-1-shop-workspace-query.sql)。部署参数见 [开放平台后端说明](groupbuy-ops/README.md#商铺单店工作区)。
+
+## 店铺自建日常拼团
+
+商家在本店工作区新建活动，选一个商城 SKU，按玩法保存最终团员价和可选团长价。商城商品服务负责 SKU 搜索、复核及店铺资格；团一团使用保存的价格排期生效。店铺暂停资格期间未开场的活动不能生效，错过原定开场后需重新排期。
+
+接入见[商城 SKU 服务协议](docs/mall-sku-service-contract.md)和[日常拼团规则](docs/shop-daily-groupbuy-design.md)。已有库执行核心[日常拼团生效迁移](groupbuy-core/db/migration/2026-12-21-2-shop-daily-publication.sql)、OPS [SKU 服务配置迁移](groupbuy-ops/db/migration/2026-12-21-3-mall-sku-service.sql)和[日常排期迁移](groupbuy-ops/db/migration/2026-12-21-4-shop-daily-activities.sql)。完成迁移和商城联调后开启 `GROUPBUY_SHOP_DAILY_SCHEDULER_ENABLED=true`，OPS 即开始扫描已到开场时间和待确认结束的活动。配置 `GROUPBUY_SHOP_SKU_ALLOWED_URLS` 和 `GROUPBUY_SHOP_SKU_ENCRYPTION_KEY` 后，由有权限的商城开发者在「我的商城」登记地址与服务凭证。
 
 ## 历史商铺申请接口
 

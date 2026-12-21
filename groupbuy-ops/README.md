@@ -148,3 +148,15 @@ HTTP 回归使用 H2 的 MySQL 兼容模式和独立内存会话适配，覆盖�
 开发者在「我的商城」填写授权核验地址，首次配置或变更地址时专门设置核验凭证。路由由同源代理将 `/workspace/api/**` 转发至 OPS，`/workspace/shop` 使用前端应用入口，内部转发和查询接口保留在受控网络。
 
 已有数据库按编号执行本目录两份 `2026-12-21` 增量及核心活动索引迁移。回退时关闭商城侧跳转入口，撤回新接口路由，回滚应用版本并保留新增表和关联数据。联调顺序与错误语义见 [商铺接入协议](../docs/shop-sso-authorization-protocol.md)。
+
+## 店铺自建日常拼团
+
+商家工作区使用现有单店会话查询和修改日常拼团。有接入配置权限的开发者在「我的商城」登记搜索与复核接口，服务端使用部署侧允许的 HTTPS 地址调用商城。
+
+| 配置 | 作用 |
+| --- | --- |
+| `GROUPBUY_SHOP_SKU_ALLOWED_URLS` | 部署侧批准的完整商城 SKU 搜索与复核 URL，逗号分隔。 |
+| `GROUPBUY_SHOP_SKU_ENCRYPTION_KEY` | 用于加密商城商品服务凭证的 Base64 密钥，解码后 32 字节。 |
+| `GROUPBUY_SHOP_DAILY_SCHEDULER_ENABLED` | 默认关闭。迁移、商城配置和联调完成后启用日常拼团开场及结束重试。 |
+
+应用 [SKU 服务配置迁移](db/migration/2026-12-21-3-mall-sku-service.sql)、[日常活动排期迁移](db/migration/2026-12-21-4-shop-daily-activities.sql)及[核心日常活动生效迁移](../groupbuy-core/db/migration/2026-12-21-2-shop-daily-publication.sql)。回退应用前关闭新的日常活动写入口和排期任务，保留已生效活动、订单、核心生效记录和店铺排期。商城对接字段及错误处理见 [商城 SKU 服务协议](../docs/mall-sku-service-contract.md)。
