@@ -27,6 +27,18 @@ export interface ShopAuthorizationInput {
   credential?: string
 }
 
+export interface SkuServiceConfig {
+  searchUrl: string | null
+  verifyUrl: string | null
+  credentialConfigured: boolean
+}
+
+export interface SkuServiceInput {
+  searchUrl: string
+  verifyUrl: string
+  credential?: string
+}
+
 export interface MallMember {
   accountId: string
   displayName: string
@@ -79,6 +91,10 @@ export const developerMallsApi = {
     requestMerchant<ShopAuthorizationConfig>(mallPath(mallId) + '/shop-authorization', { signal }),
   saveShopAuthorization: (mallId: string, body: ShopAuthorizationInput, signal?: AbortSignal) =>
     requestMerchant<ShopAuthorizationConfig>(mallPath(mallId) + '/shop-authorization', { method: 'PUT', body, signal }),
+  getSkuService: (mallId: string, signal?: AbortSignal) =>
+    requestMerchant<SkuServiceConfig>(mallPath(mallId) + '/sku-service', { signal }),
+  saveSkuService: (mallId: string, body: SkuServiceInput, signal?: AbortSignal) =>
+    requestMerchant<SkuServiceConfig>(mallPath(mallId) + '/sku-service', { method: 'PUT', body, signal }),
   members: (mallId: string, after: string, signal?: AbortSignal) => merchantPage<MallMember>(`${mallPath(mallId)}/members`, after, signal),
   setPermissions(mallId: string, accountId: string, permissions: MallPermission[]) {
     return requestMerchant<void>(`${mallPath(mallId)}/members/${part(accountId)}`, { method: 'PUT', body: { permissions } })

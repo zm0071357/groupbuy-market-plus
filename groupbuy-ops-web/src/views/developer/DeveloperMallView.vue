@@ -7,6 +7,7 @@ import { developerMallsApi, type DeveloperMall } from '../../api/developer-malls
 import Button from '../../components/ui/Button.vue'
 import MallCredentialPanel from '../../components/developer-malls/MallCredentialPanel.vue'
 import MallShopAuthorizationPanel from '../../components/developer-malls/MallShopAuthorizationPanel.vue'
+import MallSkuServicePanel from '../../components/developer-malls/MallSkuServicePanel.vue'
 import MallTeamPanel from '../../components/developer-malls/MallTeamPanel.vue'
 import { permissionText } from '../../components/developer-malls/display'
 import { developerMallError } from '../../components/developer-malls/useCursorPage'
@@ -80,6 +81,7 @@ onUnmounted(() => request?.abort())
     <template v-else-if="mall">
       <MallCredentialPanel v-if="mall.owner || mall.permissions.includes('CREDENTIAL')" :mall-id="mall.mallId" />
       <MallShopAuthorizationPanel v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="mall.mallId" :mall-id="mall.mallId" />
+      <MallSkuServicePanel v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="'sku-' + mall.mallId" :mall-id="mall.mallId" />
       <MallTeamPanel v-if="mall.owner" :mall-id="mall.mallId" />
       <RouterLink v-else :to="{ name: 'developer-collaboration' }" class="developer-back">
         查看邀请与交接
