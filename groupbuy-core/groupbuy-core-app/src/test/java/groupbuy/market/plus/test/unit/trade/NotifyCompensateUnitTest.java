@@ -59,7 +59,7 @@ public class NotifyCompensateUnitTest {
         taskService.execTeamSuccessNotifyJob();
 
         // 缺少任务ID时不回调、不更新状态
-        verify(tradePort, never()).groupBuyNotify(any());
+        verify(tradePort, never()).groupBuyNotify(any(), any());
         verify(tradeRepository, never()).updateNotifyTaskSuccess(anyString());
         verify(tradeRepository, never()).updateNotifyTaskRetry(any());
         verify(tradeRepository, never()).updateNotifyTaskFail(any());

@@ -1,5 +1,6 @@
 package groupbuy.market.plus.test.unit.trade;
 
+import groupbuy.market.plus.test.unit.mapper.MapperTestSupport;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.mapping.ResultMap;
 import org.apache.ibatis.mapping.ResultMapping;
@@ -16,7 +17,17 @@ import java.util.Map;
  */
 public class NotifyTaskMapperUnitTest {
 
+    private static final String DAO = "groupbuy.market.plus.infrastructure.dao.NotifyTaskDao.";
     private static final String MAPPER = "mybatis/mapper/notify_task_mapper.xml";
+
+    @Test
+    public void pendingCountIsReadByTaskIdAndExcludesTerminalStates() throws Exception {
+        Configuration configuration = MapperTestSupport.parse(MAPPER);
+        String sql = MapperTestSupport.sql(configuration, DAO + "getPendingNotifyCount", "task-1");
+
+        Assert.assertTrue(sql.startsWith("select notify_count from notify_task"));
+        Assert.assertTrue(sql.contains("where task_id = ? and notify_status in (0, 2)"));
+    }
 
     @Test
     public void test_resultMap_columnToProperty() throws Exception {

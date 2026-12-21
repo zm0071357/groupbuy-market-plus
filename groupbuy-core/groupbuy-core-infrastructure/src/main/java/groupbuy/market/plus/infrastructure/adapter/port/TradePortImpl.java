@@ -14,15 +14,11 @@ import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 
 @Slf4j
 @Service
 public class TradePortImpl implements TradePort {
-
-    /**
-     * 回调任务状态 - 回调成功（notify_task.notify_status）
-     */
-    private static final Integer NOTIFY_STATUS_SUCCESS = 1;
 
     @Resource
     private RedissonClient redissonClient;
@@ -37,48 +33,59 @@ public class TradePortImpl implements TradePort {
     private EventPublisher eventPublisher;
 
     @Override
-    public String groupBuyNotify(NotifyTaskEntity notifyTaskEntity) throws Exception {
-        // 分布式锁 - 防止重复回调
+    public void groupBuyNotify(NotifyTaskEntity notifyTaskEntity, BiConsumer<String, Integer> recordResult) {
+        String taskId = notifyTaskEntity.getTaskId();
         RLock lock = redissonClient.getLock(notifyTaskEntity.lockKey());
         try {
-            // 抢到锁 - 执行
-            if (lock.tryLock(3, 0, TimeUnit.SECONDS)) {
-                try {
-                    // 二次校验 - 任务可能已被其他线程回调成功（如结算后的异步回调与定时补偿同时拿到该任务），避免重复回调
-                    Integer notifyStatus = notifyTaskDao.getNotifyStatusByTaskId(notifyTaskEntity.getTaskId());
-                    if (NOTIFY_STATUS_SUCCESS.equals(notifyStatus)) {
-                        log.info("回调任务已执行成功，跳过本次回调，任务ID：{}", notifyTaskEntity.getTaskId());
-                        return NofifyStatusEnum.NULL.getStatus();
-                    }
-                    // 根据不同回调类型进行回调
-                    if (notifyTaskEntity.getNotifyTypeEnum().equals(NotifyTypeEnum.HTTP)) {
-                        log.info("开始执行回调任务，回调类型：HTTP，组队ID：{}", notifyTaskEntity.getTeamId());
-                        return notifyTaskServiceImpl.notify(notifyTaskEntity.getNotifyUrl(), notifyTaskEntity.getParameterJson());
-                    } else {
-                        log.info("开始执行回调任务，回调类型：MQ，组队ID：{}", notifyTaskEntity.getTeamId());
-                        boolean delivered = eventPublisher.publish(notifyTaskEntity.getTaskId(),
-                                notifyTaskEntity.getNotifyMQ(), notifyTaskEntity.getParameterJson());
-                        return delivered ? NofifyStatusEnum.SUCCESS.getStatus() : NofifyStatusEnum.FAIL.getStatus();
-                    }
-                } finally {
-                    // 释放锁
-                    log.info("回调任务执行结束，释放锁，组队ID：{}", notifyTaskEntity.getTeamId());
-                    lock.unlock();
-                }
+            if (!lock.tryLock(3, 0, TimeUnit.SECONDS)) {
+                return;
             }
-            // 未抢到锁 - 不执行返回空结果
-            return NofifyStatusEnum.NULL.getStatus();
         } catch (InterruptedException e) {
-            // 等待锁或投递确认时被中断，恢复中断标记。
-            log.error("回调任务被中断，任务ID：{}", notifyTaskEntity.getTaskId(), e);
+            // 未持锁时跳过本轮，由后续补偿处理。
             Thread.currentThread().interrupt();
-            return NofifyStatusEnum.FAIL.getStatus();
-        } catch (Exception e) {
-            // 回调本身异常（如HTTP请求失败）不能设置中断标记，否则同批后续任务获取锁时会直接抛出中断异常
-            log.error("回调任务执行异常，任务ID：{}", notifyTaskEntity.getTaskId(), e);
-            return NofifyStatusEnum.FAIL.getStatus();
+            log.warn("等待回调任务锁时被中断，任务ID：{}", taskId, e);
+            return;
+        } catch (RuntimeException e) {
+            log.error("获取回调任务锁失败，任务ID：{}", taskId, e);
+            return;
+        }
+
+        try {
+            Integer notifyCount;
+            try {
+                notifyCount = notifyTaskDao.getPendingNotifyCount(taskId);
+            } catch (RuntimeException e) {
+                log.error("读取回调任务失败，任务ID：{}", taskId, e);
+                return;
+            }
+            if (notifyCount == null) {
+                log.info("回调任务已结束或不存在，任务ID：{}", taskId);
+                return;
+            }
+            String status = sendNotify(notifyTaskEntity);
+            // 写回异常继续向上抛出，避免把发送成功后的落库失败当作发送失败。
+            recordResult.accept(status, notifyCount);
+        } finally {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
         }
     }
 
-}
+    private String sendNotify(NotifyTaskEntity task) {
+        try {
+            if (NotifyTypeEnum.HTTP.equals(task.getNotifyTypeEnum())) {
+                return notifyTaskServiceImpl.notify(task.getNotifyUrl(), task.getParameterJson());
+            }
+            boolean delivered = eventPublisher.publish(task.getTaskId(), task.getNotifyMQ(), task.getParameterJson());
+            return delivered ? NofifyStatusEnum.SUCCESS.getStatus() : NofifyStatusEnum.FAIL.getStatus();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.warn("回调投递被中断，任务ID：{}", task.getTaskId(), e);
+        } catch (Exception e) {
+            log.error("回调任务执行异常，任务ID：{}", task.getTaskId(), e);
+        }
+        return NofifyStatusEnum.FAIL.getStatus();
+    }
 
+}

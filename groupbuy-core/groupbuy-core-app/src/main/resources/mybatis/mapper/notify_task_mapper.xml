@@ -52,10 +52,10 @@
         where task_id = #{taskId} and notify_status in (0, 2)
     </update>
 
-    <select id="getNotifyStatusByTaskId" parameterType="java.lang.String" resultType="java.lang.Integer">
-        select notify_status
+    <select id="getPendingNotifyCount" parameterType="java.lang.String" resultType="java.lang.Integer">
+        select notify_count
         from notify_task
-        where task_id = #{taskId}
+        where task_id = #{taskId} and notify_status in (0, 2)
     </select>
 
     <select id="getUnNotifyOrderRefundTaskList" resultMap="dataMap">

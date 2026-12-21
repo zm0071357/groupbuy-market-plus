@@ -42,11 +42,11 @@ public interface NotifyTaskDao {
     int updateNotifyTaskFail(String taskId);
 
     /**
-     * 查询回调任务状态
+     * 查询待执行或待重试任务的尝试次数
      * @param taskId 回调任务ID
-     * @return 回调状态，任务不存在时返回null
+     * @return 已执行次数，任务不存在或已终止时返回 null
      */
-    Integer getNotifyStatusByTaskId(String taskId);
+    Integer getPendingNotifyCount(String taskId);
 
     /**
      * 获取未完成的退单回调通知任务集合

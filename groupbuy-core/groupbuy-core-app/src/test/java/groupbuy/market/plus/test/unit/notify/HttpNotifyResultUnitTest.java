@@ -4,7 +4,6 @@ import com.sun.net.httpserver.HttpServer;
 import groupbuy.market.plus.domain.trade.adapter.port.TradePort;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.model.entity.NotifyTaskEntity;
-import groupbuy.market.plus.domain.trade.model.valobj.NofifyStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
 import groupbuy.market.plus.domain.trade.service.task.TaskServiceImpl;
 import groupbuy.market.plus.infrastructure.gateway.NotifyTaskServiceImpl;
@@ -17,6 +16,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.function.BiConsumer;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
@@ -68,14 +68,18 @@ public class HttpNotifyResultUnitTest {
         NotifyTaskEntity task = NotifyTaskEntity.builder().taskId("TEAM12345678_1").teamId("TEAM12345678")
                 .notifyTypeEnum(NotifyTypeEnum.HTTP).notifyCount(0).build();
         // 端口层返回约定之外的结果时，按失败累加重试次数，而不是什么都不做
-        when(tradePort.groupBuyNotify(task)).thenReturn("UNKNOWN");
+        doAnswer(invocation -> {
+            BiConsumer<String, Integer> recordResult = invocation.getArgument(1);
+            recordResult.accept("UNKNOWN", 0);
+            return null;
+        }).when(tradePort).groupBuyNotify(eq(task), any());
 
         taskService.execNotifyJob(task);
 
         verify(tradeRepository).updateNotifyTaskRetry("TEAM12345678_1");
         // 空执行（未抢到锁 / 已回调成功）不更新状态
         reset(tradeRepository);
-        when(tradePort.groupBuyNotify(task)).thenReturn(NofifyStatusEnum.NULL.getStatus());
+        reset(tradePort);
         taskService.execNotifyJob(task);
         verify(tradeRepository, never()).updateNotifyTaskRetry(anyString());
     }

@@ -53,14 +53,15 @@ public class TaskServiceImpl implements TaskService {
      * @return
      */
     private Map<String, Integer> start(List<NotifyTaskEntity> notifyTaskEntityList) throws Exception {
-        int successCount = 0;   // 回调任务成功数量
-        int failCount = 0;      // 回调任务失败数量
-        int retryCount = 0;     // 回调任务重试数量
-        // 执行回调任务
         if (notifyTaskEntityList == null) {
             log.info("暂无需要执行的回调任务");
             return null;
         }
+        Map<String, Integer> resultMap = new HashMap<>();
+        resultMap.put("size", notifyTaskEntityList.size());
+        resultMap.put("successCount", 0);
+        resultMap.put("failCount", 0);
+        resultMap.put("retryCount", 0);
         for (NotifyTaskEntity notifyTaskEntity : notifyTaskEntityList) {
             // 回调状态按任务ID更新、按任务ID加锁，缺少任务ID时无法正确更新状态，跳过避免无限重复回调
             if (StringUtils.isBlank(notifyTaskEntity.getTaskId())) {
@@ -68,41 +69,30 @@ public class TaskServiceImpl implements TaskService {
                 continue;
             }
             log.info("开始执行回调任务，组队ID：{}，任务ID：{}", notifyTaskEntity.getTeamId(), notifyTaskEntity.getTaskId());
-            // 执行
-            String status = tradePort.groupBuyNotify(notifyTaskEntity);
-            // 执行成功
-            if (NofifyStatusEnum.SUCCESS.getStatus().equals(status)) {
-                // 更新数据库状态
-                int updateCount = tradeRepository.updateNotifyTaskSuccess(notifyTaskEntity.getTaskId());
-                if (updateCount == 1) {
-                    successCount ++;
-                    log.info("回调任务执行成功，组队ID：{}，任务ID：{}", notifyTaskEntity.getTeamId(), notifyTaskEntity.getTaskId());
-                }
-            } else if (!NofifyStatusEnum.NULL.getStatus().equals(status)) {
-                // 执行失败 - 除成功、空执行（未抢到锁或已回调成功）外的任何结果均按失败处理，累加回调次数直至标记失败
-                // 回调次数小于5次 - 更新为重试
-                if (notifyTaskEntity.getNotifyCount() < 5) {
-                    int updateCount = tradeRepository.updateNotifyTaskRetry(notifyTaskEntity.getTaskId());
-                    if (updateCount == 1) {
-                        retryCount ++;
-                        log.info("回调任务执行失败，可重试，组队ID：{}，任务ID：{}", notifyTaskEntity.getTeamId(), notifyTaskEntity.getTaskId());
-                    }
-                } else {
-                    // 失败次数大于5次 - 更新为失败
-                    int updateCount = tradeRepository.updateNotifyTaskFail(notifyTaskEntity.getTaskId());
-                    if (updateCount == 1) {
-                        failCount ++;
-                        log.info("回调任务执行失败，不可重试，组队ID：{}，任务ID：{}", notifyTaskEntity.getTeamId(), notifyTaskEntity.getTaskId());
-                    }
-                }
-            }
+            tradePort.groupBuyNotify(notifyTaskEntity, (status, notifyCount) ->
+                    recordNotifyResult(notifyTaskEntity.getTaskId(), status, notifyCount, resultMap));
         }
-        Map<String, Integer> resultMap = new HashMap<>();
-        resultMap.put("size", notifyTaskEntityList.size());
-        resultMap.put("successCount", successCount);
-        resultMap.put("failCount", failCount);
-        resultMap.put("retryCount", retryCount);
         return resultMap;
+    }
+
+    private void recordNotifyResult(String taskId, String status, int notifyCount, Map<String, Integer> resultMap) {
+        if (NofifyStatusEnum.NULL.getStatus().equals(status)) {
+            return;
+        }
+        if (NofifyStatusEnum.SUCCESS.getStatus().equals(status)) {
+            if (tradeRepository.updateNotifyTaskSuccess(taskId) == 1) {
+                resultMap.merge("successCount", 1, Integer::sum);
+                log.info("回调任务执行成功，任务ID：{}", taskId);
+            }
+        } else if (notifyCount < 5) {
+            if (tradeRepository.updateNotifyTaskRetry(taskId) == 1) {
+                resultMap.merge("retryCount", 1, Integer::sum);
+                log.info("回调任务执行失败，可重试，任务ID：{}", taskId);
+            }
+        } else if (tradeRepository.updateNotifyTaskFail(taskId) == 1) {
+            resultMap.merge("failCount", 1, Integer::sum);
+            log.info("回调任务执行失败，不可重试，任务ID：{}", taskId);
+        }
     }
 
 }
