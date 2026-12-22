@@ -1,6 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.cases.mall.DeveloperMallCredentialCaseService;
+import groupbuy.ops.cases.mall.developer.DeveloperMallCredentialCaseService;
 import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallCredentialIssuanceRepository;
 import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepository;
 import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;

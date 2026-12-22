@@ -2,8 +2,8 @@ package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.dto.ShopCampaignEnrollmentDTO.*;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.campaign.ShopCampaignEnrollmentCase;
-import groupbuy.ops.cases.shopsso.ShopSsoCaseService;
+import groupbuy.ops.cases.activity.campaign.ShopCampaignEnrollmentCase;
+import groupbuy.ops.cases.shop.access.ShopSsoCaseService;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.trigger.http.exception.ShopSsoEndpoint;
 import groupbuy.ops.trigger.http.security.ShopWorkspaceTokens;

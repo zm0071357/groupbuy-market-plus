@@ -2,7 +2,7 @@ package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.dto.ShopCampaignEnrollmentDTO.*;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.campaign.ShopCampaignEnrollmentCase;
+import groupbuy.ops.cases.activity.campaign.ShopCampaignEnrollmentCase;
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;

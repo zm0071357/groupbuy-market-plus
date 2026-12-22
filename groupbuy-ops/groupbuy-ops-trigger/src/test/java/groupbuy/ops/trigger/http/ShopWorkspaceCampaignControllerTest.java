@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.cases.campaign.ShopCampaignEnrollmentCase;
-import groupbuy.ops.cases.shopsso.ShopSsoCaseService;
+import groupbuy.ops.cases.activity.campaign.ShopCampaignEnrollmentCase;
+import groupbuy.ops.cases.shop.access.ShopSsoCaseService;
 import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.Page;
 import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.Enrollment;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;

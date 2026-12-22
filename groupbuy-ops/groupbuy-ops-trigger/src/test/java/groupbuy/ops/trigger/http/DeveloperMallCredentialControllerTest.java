@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.cases.IMerchantAuthCaseService;
-import groupbuy.ops.cases.mall.DeveloperMallCredentialCaseService;
+import groupbuy.ops.cases.mall.developer.DeveloperMallCredentialCaseService;
 import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;

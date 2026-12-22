@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.job;
 
-import groupbuy.ops.cases.campaign.ShopCampaignEnrollmentLifecycle;
+import groupbuy.ops.cases.activity.campaign.ShopCampaignEnrollmentLifecycle;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;

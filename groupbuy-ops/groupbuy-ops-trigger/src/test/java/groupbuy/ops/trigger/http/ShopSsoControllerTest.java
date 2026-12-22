@@ -1,8 +1,8 @@
 package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.shop.ShopSsoApi;
-import groupbuy.ops.cases.malloperations.MallOperationsSsoCaseService;
-import groupbuy.ops.cases.shopsso.ShopSsoCaseService;
+import groupbuy.ops.cases.mall.operations.MallOperationsSsoCaseService;
+import groupbuy.ops.cases.shop.access.ShopSsoCaseService;
 import groupbuy.ops.domain.mall.operations.model.valobj.MallOperationsSession;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopAuthorization;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopSsoGrant;

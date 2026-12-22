@@ -2,8 +2,8 @@ package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.shop.ShopDailyActivityApi;
-import groupbuy.ops.cases.shopdaily.ShopDailyCaseService;
-import groupbuy.ops.cases.shopsso.ShopSsoCaseService;
+import groupbuy.ops.cases.activity.daily.ShopDailyCaseService;
+import groupbuy.ops.cases.shop.access.ShopSsoCaseService;
 import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
 import groupbuy.ops.domain.activity.daily.service.ShopDailyRules;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;

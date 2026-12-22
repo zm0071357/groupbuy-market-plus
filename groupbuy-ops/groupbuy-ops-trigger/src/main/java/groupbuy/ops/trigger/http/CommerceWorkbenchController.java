@@ -2,8 +2,8 @@ package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.workbench.OperationsWorkbenchDTO.*;
-import groupbuy.ops.cases.malloperations.MallOperationsSsoCaseService;
-import groupbuy.ops.cases.shopsso.ShopSsoCaseService;
+import groupbuy.ops.cases.mall.operations.MallOperationsSsoCaseService;
+import groupbuy.ops.cases.shop.access.ShopSsoCaseService;
 import groupbuy.ops.cases.workbench.CommerceWorkbenchCase;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.domain.workbench.WorkbenchFilter;

@@ -2,8 +2,8 @@ package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.dto.MallCampaignDTO.*;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.campaign.MallCampaignCaseService;
-import groupbuy.ops.cases.campaign.ShopCampaignEnrollmentCase;
+import groupbuy.ops.cases.activity.campaign.MallCampaignCaseService;
+import groupbuy.ops.cases.activity.campaign.ShopCampaignEnrollmentCase;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;

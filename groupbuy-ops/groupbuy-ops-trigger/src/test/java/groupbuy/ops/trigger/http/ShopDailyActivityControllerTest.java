@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.cases.shopdaily.ShopDailyCaseService;
-import groupbuy.ops.cases.shopsso.ShopSsoCaseService;
+import groupbuy.ops.cases.activity.daily.ShopDailyCaseService;
+import groupbuy.ops.cases.shop.access.ShopSsoCaseService;
 import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;

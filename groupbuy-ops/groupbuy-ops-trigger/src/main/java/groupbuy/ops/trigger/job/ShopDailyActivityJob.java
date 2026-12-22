@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.job;
 
-import groupbuy.ops.cases.shopdaily.ShopDailyCaseService;
+import groupbuy.ops.cases.activity.daily.ShopDailyCaseService;
 import groupbuy.ops.domain.activity.daily.adapter.repository.ShopDailyRepository;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import lombok.extern.slf4j.Slf4j;
