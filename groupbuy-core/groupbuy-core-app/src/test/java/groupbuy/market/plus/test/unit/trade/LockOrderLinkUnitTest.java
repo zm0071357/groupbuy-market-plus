@@ -4,8 +4,10 @@ import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort.CustomerProfile;
+import groupbuy.market.plus.domain.trade.adapter.port.CustomerRulePort;
 import groupbuy.market.plus.domain.trade.model.entity.*;
 import groupbuy.market.plus.domain.trade.model.valobj.ActivityStatusEnum;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.domain.trade.model.valobj.InviteStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamStatusEnum;
 import groupbuy.market.plus.domain.trade.service.lock.CustomerEligibilityService;
@@ -54,6 +56,9 @@ public class LockOrderLinkUnitTest {
     @Mock
     private CustomerProfilePort customerProfiles;
 
+    @Mock
+    private CustomerRulePort customerRules;
+
     private BusinessLinkedList<CheckLockEntity, LockOrderLinkFactory.DynamicContext, CheckLockResEntity> lockOrderLink;
 
     @Before
@@ -68,6 +73,7 @@ public class LockOrderLinkUnitTest {
         }
         CustomerEligibilityService eligibility = new CustomerEligibilityService();
         ReflectionTestUtils.setField(eligibility, "customerProfilePort", customerProfiles);
+        ReflectionTestUtils.setField(eligibility, "customerRulePort", customerRules);
         ReflectionTestUtils.setField(eligibility, "clock", Clock.fixed(NOW, ZoneOffset.UTC));
         CustomerEligibilityFilter customerFilter = new CustomerEligibilityFilter();
         ReflectionTestUtils.setField(customerFilter, "customerEligibilityService", eligibility);
@@ -250,6 +256,46 @@ public class LockOrderLinkUnitTest {
 
         verify(customerProfiles, never()).findByUserId(USER_ID);
         verify(tradeRepository, times(1)).occupyTeamStock(anyInt(), anyInt(), anyString(), anyString());
+    }
+
+    @Test
+    public void newGroupKeepsExactlyTheRuleReadBeforeItsProfileLookup() throws Exception {
+        ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "shop");
+        ActivityEntity activity = tradeRepository.getActivityById(ACTIVITY_ID);
+        when(tradeRepository.getActivityById(owner, ACTIVITY_ID)).thenReturn(activity);
+        var currentRule = new java.util.concurrent.atomic.AtomicReference<>(new CustomerRuleVO(7, 3));
+        when(customerRules.findByMallId("mall-a")).thenAnswer(request -> Optional.of(currentRule.get()));
+        when(customerProfiles.findByMallIdAndUserId("mall-a", USER_ID)).thenAnswer(request -> {
+            currentRule.set(new CustomerRuleVO(14, 3));
+            return Optional.of(new CustomerProfile(NOW.minus(10, ChronoUnit.DAYS), 3));
+        });
+        CheckLockEntity opening = buildCheckLock(null, null);
+        opening.setOwner(owner);
+        opening.setEligibilityShopId("shop");
+
+        CheckLockResEntity result = lockOrderLink.apply(opening, new LockOrderLinkFactory.DynamicContext());
+        Assert.assertEquals(new CustomerRuleVO(7, 3), result.getOpeningCustomerRule());
+        assertReject(opening, ResponseCodeEnum.E0047);
+        verify(customerRules, times(2)).findByMallId("mall-a");
+    }
+
+    @Test
+    public void existingRuleDecidesTeamIdAndInviteJoinsUsingLiveProfile() throws Exception {
+        GroupBuyTeamEntity team = buildTeam(ACTIVITY_ID, TeamStatusEnum.PROGRESS, 600_000);
+        team.setEligibilityShopId("historical-shop");
+        team.setCustomerRule(new CustomerRuleVO(14, 0));
+        when(tradeRepository.getTeamById(TEAM_ID)).thenReturn(team);
+        when(customerProfiles.findByUserId(USER_ID)).thenReturn(
+                Optional.of(new CustomerProfile(NOW.minus(10, ChronoUnit.DAYS), 0)),
+                Optional.of(new CustomerProfile(NOW.minus(10, ChronoUnit.DAYS), 0)),
+                Optional.of(new CustomerProfile(NOW.minus(10, ChronoUnit.DAYS), 1)));
+
+        Assert.assertFalse(lockOrderLink.apply(joiningRequest(TEAM_ID, null),
+                new LockOrderLinkFactory.DynamicContext()).getIsHeader());
+        Assert.assertFalse(lockOrderLink.apply(joiningRequest(null, INVITE_ID),
+                new LockOrderLinkFactory.DynamicContext()).getIsHeader());
+        assertReject(joiningRequest(null, INVITE_ID), ResponseCodeEnum.E0048);
+        verifyNoInteractions(customerRules);
     }
 
     private void configureOldBringsNewTeam() {

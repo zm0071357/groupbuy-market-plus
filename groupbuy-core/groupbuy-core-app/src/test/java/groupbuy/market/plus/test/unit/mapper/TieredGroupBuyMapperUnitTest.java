@@ -1,5 +1,6 @@
 package groupbuy.market.plus.test.unit.mapper;
 
+import groupbuy.market.plus.infrastructure.dao.CustomerRuleDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
 import groupbuy.market.plus.infrastructure.dao.SCSkuActivityDao;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeam;
@@ -7,10 +8,39 @@ import groupbuy.market.plus.infrastructure.dao.po.SCSkuActivity;
 import org.apache.ibatis.session.Configuration;
 import org.junit.Test;
 
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /** 验证持久化映射读写档位，并继续按组队目标人数更新锁单量和成团状态。 */
 public class TieredGroupBuyMapperUnitTest {
+
+    @Test
+    public void mapsScopedRuleAndPersistsBothTeamSnapshotFields() throws Exception {
+        var configuration = MapperTestSupport.parse("mybatis/mapper/customer_rule_mapper.xml",
+                "mybatis/mapper/group_buy_team_mapper.xml");
+        var rule = configuration.getMappedStatement(CustomerRuleDao.class.getName() + ".find")
+                .getBoundSql(Map.of("mallId", "mall-a"));
+        assertTrue(rule.getSql().contains("ops_mall_customer_rule"));
+        assertEquals(List.of("mallId"), rule.getParameterMappings().stream().map(mapping -> mapping.getProperty()).toList());
+
+        String prefix = GroupBuyTeamDao.class.getName() + ".";
+        var owner = Map.of("mallId", "mall-a", "merchantId", "shop-a");
+        var list = Map.of("owner", owner, "teamIdList", List.of("team-a"), "limitCount", 1);
+        for (String query : List.of("getScopedTeam", "getTeamById", "getUserTeam", "getRandomTeam")) {
+            assertTrue(MapperTestSupport.sql(configuration, prefix + query, list)
+                    .contains("customer_new_days, customer_max_completed_orders"));
+        }
+        var snapshotParameters = configuration.getMappedStatement(prefix + "insert")
+                .getBoundSql(GroupBuyTeam.builder().customerNewDays(14).customerMaxCompletedOrders(0).build())
+                .getParameterMappings().stream()
+                .map(mapping -> mapping.getProperty())
+                .filter(name -> name.startsWith("customer"))
+                .toList();
+        assertEquals(List.of("customerNewDays", "customerMaxCompletedOrders"), snapshotParameters);
+    }
 
     @Test
     public void persistsTierAndUsesTeamTargetForStockAndSettlement() throws Exception {

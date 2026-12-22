@@ -40,6 +40,11 @@ public class GroupBuyTeam {
     /** 老带新资格所属店铺，空表示不限新老客。 */
     private String eligibilityShopId;
 
+    /** 开团时的新客注册天数门槛，普通团和升级前的记录为空。 */
+    private Integer customerNewDays;
+    /** 开团时的新客已完成订单数上限，普通团和升级前的记录为空。 */
+    private Integer customerMaxCompletedOrders;
+
     /**
      * 商品ID
      */

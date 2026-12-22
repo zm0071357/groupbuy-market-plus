@@ -3,6 +3,7 @@ package groupbuy.market.plus.domain.trade.model.entity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamStatusEnum;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -35,6 +36,9 @@ public class GroupBuyTeamEntity {
 
     /** 老带新资格所属店铺，空表示不限新老客。 */
     private String eligibilityShopId;
+
+    /** 已开团的老带新门槛，普通团不保存。 */
+    private CustomerRuleVO customerRule;
 
     /** 运营活动的开团开关，历史活动为空。 */
     private Boolean openingEnabled;

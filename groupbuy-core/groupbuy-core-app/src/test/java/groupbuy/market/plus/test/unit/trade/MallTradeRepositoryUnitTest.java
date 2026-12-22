@@ -1,11 +1,18 @@
 package groupbuy.market.plus.test.unit.trade;
 
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.trade.model.aggregate.LockOrderAggregate;
 import groupbuy.market.plus.domain.trade.model.aggregate.RefundOrderAggregate;
 import groupbuy.market.plus.domain.trade.model.aggregate.SettleOrderAggregate;
+import groupbuy.market.plus.domain.trade.model.entity.CheckLockResEntity;
+import groupbuy.market.plus.domain.trade.model.entity.GroupBuyTeamEntity;
 import groupbuy.market.plus.domain.trade.model.entity.LockOrderEntity;
+import groupbuy.market.plus.domain.trade.model.entity.OrderDetailEntity;
+import groupbuy.market.plus.domain.trade.model.entity.UserEntity;
 import groupbuy.market.plus.domain.trade.model.entity.OrderPaySuccessEntity;
 import groupbuy.market.plus.domain.trade.model.entity.RefundOrderEntity;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
 import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
@@ -13,10 +20,12 @@ import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationServi
 import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImpl;
 import groupbuy.market.plus.infrastructure.adapter.repository.SkipGroupLedger;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
+import groupbuy.market.plus.infrastructure.dao.MallAccessDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
 import groupbuy.market.plus.infrastructure.dao.NotifyTaskDao;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeam;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import org.junit.Before;
 import org.junit.Test;
@@ -70,6 +79,38 @@ public class MallTradeRepositoryUnitTest {
         ReflectionTestUtils.setField(repository, "skipGroupLedger", skipGroupLedger);
         when(teams.getScopedTeamForUpdate(any())).thenReturn(GroupBuyTeam.builder()
                 .teamId(TEAM).activityId(1L).status(0).endTime(DEADLINE).notifyUrl(CALLBACK_URL).build());
+    }
+
+    @Test
+    public void openingPersistsExactlyTheRuleThatPassedQualification() {
+        MallAccessDao malls = mock(MallAccessDao.class);
+        ReflectionTestUtils.setField(repository, "mallAccessDao", malls);
+        when(malls.lockEnabledMall(OWNER.getMallId())).thenReturn(1);
+        var checked = new CustomerRuleVO(14, 0);
+        repository.lockOrder(LockOrderAggregate.builder()
+                .userEntity(UserEntity.builder().userId("returning-customer").build())
+                .groupBuyTeamEntity(GroupBuyTeamEntity.builder().owner(OWNER).activityId(1L)
+                        .goodsId("item").targetCount(2).validTime(15).eligibilityShopId("seller-a")
+                        .notifyConfigVO(NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.HTTP)
+                                .notifyUrl(CALLBACK_URL).build()).build())
+                .orderDetailEntity(OrderDetailEntity.builder().originalPrice(LOCKED_AMOUNT).payPrice(LOCKED_AMOUNT)
+                        .goodsId("item").outTradeNo(OUT_TRADE_NO).build())
+                .checkLockResEntity(CheckLockResEntity.builder().isHeader(true).openingCustomerRule(checked).build())
+                .build());
+
+        verify(teams).insert(argThat(team -> Integer.valueOf(14).equals(team.getCustomerNewDays())
+                && Integer.valueOf(0).equals(team.getCustomerMaxCompletedOrders()) && OWNER.getMallId().equals(team.getMallId())));
+    }
+
+    @Test
+    public void readsTeamSnapshotAndUsesHistoricalDefaultsWithoutConfigurationLookup() {
+        var historical = GroupBuyTeam.builder().eligibilityShopId("seller-a").status(0).notifyType("HTTP").build();
+        var scoped = GroupBuyTeam.builder().eligibilityShopId("seller-a").customerNewDays(14)
+                .customerMaxCompletedOrders(0).status(0).notifyType("HTTP").build();
+        when(teams.getScopedTeam(any())).thenReturn(historical, scoped);
+
+        assertEquals(CustomerRuleVO.DEFAULT, repository.getTeamById(OWNER, TEAM).getCustomerRule());
+        assertEquals(new CustomerRuleVO(14, 0), repository.getTeamById(OWNER, TEAM).getCustomerRule());
     }
 
     @Test

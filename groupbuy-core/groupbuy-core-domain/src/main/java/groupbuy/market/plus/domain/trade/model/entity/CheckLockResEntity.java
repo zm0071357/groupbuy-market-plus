@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.trade.model.entity;
 
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,6 +22,9 @@ public class CheckLockResEntity {
 
     /** 参团时已校验的组队，开团时为空。 */
     private GroupBuyTeamEntity joinedTeam;
+
+    /** 本次开团校验与组队落库共用的门槛快照。 */
+    private CustomerRuleVO openingCustomerRule;
 
     /**
      * 恢复Key - 用于锁单失败恢复可用位置

@@ -105,6 +105,8 @@ public class IndexController implements IndexService {
                         .teamId(team.getTeamId())
                         .tierId(team.getTierId())
                         .memberPrice(team.getMemberPrice())
+                        .canJoin(team.getCanJoin())
+                        .joinRejectCode(team.getJoinRejection() == null ? null : team.getJoinRejection().getCode())
                         .targetCount(team.getTargetCount())
                         .completeCount(team.getCompleteCount())
                         .lockCount(team.getLockCount())

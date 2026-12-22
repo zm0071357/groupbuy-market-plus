@@ -202,6 +202,7 @@ public class TradeRepositoryImpl implements TradeRepository {
             }
             log.info("用户ID：{}为团长，新建一个团", userEntity.getUserId());
             teamId = GroupBuyConstants.TEAM.concat(RandomStringUtils.randomNumeric(8));
+            CustomerRuleVO customerRule = checkLockResEntity.getOpeningCustomerRule();
             // 拼团组队写入数据库
             groupBuyTeamDao.insert(GroupBuyTeam.builder()
                     .mallId(scoped ? owner.getMallId() : null)
@@ -212,6 +213,8 @@ public class TradeRepositoryImpl implements TradeRepository {
                     .tierId(groupBuyTeamEntity.getTierId())
                     .skipGroup(groupBuyTeamEntity.getSkipGroup())
                     .eligibilityShopId(groupBuyTeamEntity.getEligibilityShopId())
+                    .customerNewDays(customerRule == null ? null : customerRule.newCustomerDays())
+                    .customerMaxCompletedOrders(customerRule == null ? null : customerRule.maxCompletedOrders())
                     .source(orderDetailEntity.getSource())
                     .channel(orderDetailEntity.getChannel())
                     .originalPrice(orderDetailEntity.getOriginalPrice())
@@ -424,6 +427,8 @@ public class TradeRepositoryImpl implements TradeRepository {
                 .goodsId(groupBuyTeam.getGoodsId())
                 .tierId(groupBuyTeam.getTierId())
                 .eligibilityShopId(groupBuyTeam.getEligibilityShopId())
+                .customerRule(groupBuyTeam.getEligibilityShopId() == null ? null
+                        : CustomerRuleVO.fromSnapshot(groupBuyTeam.getCustomerNewDays(), groupBuyTeam.getCustomerMaxCompletedOrders()))
                 .skipGroup(groupBuyTeam.getSkipGroup())
                 .source(groupBuyTeam.getSource())
                 .channel(groupBuyTeam.getChannel())

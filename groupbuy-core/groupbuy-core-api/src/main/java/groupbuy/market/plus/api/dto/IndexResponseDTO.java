@@ -34,7 +34,7 @@ public class IndexResponseDTO {
     /** 可用的免拼配置及当前用户进度，未开放时为空。 */
     private SkipGroup skipGroup;
 
-    /** 老带新活动的用户资格，仅在活动配置了老带新时返回。 */
+    /** 当前活动按商城现行老带新门槛得到的用户资格，未开启老带新时为空。 */
     private CustomerEligibility customerEligibility;
 
     /**
@@ -120,6 +120,12 @@ public class IndexResponseDTO {
          * 倒计时
          */
         private String validTimeCountdown;
+
+        /** 老带新团按开团时门槛计算的参团资格，普通团为空。 */
+        private Boolean canJoin;
+
+        /** 拒绝参团的资格码，通过或普通团时为空。 */
+        private String joinRejectCode;
 
         /**
          * 获取倒计时方法

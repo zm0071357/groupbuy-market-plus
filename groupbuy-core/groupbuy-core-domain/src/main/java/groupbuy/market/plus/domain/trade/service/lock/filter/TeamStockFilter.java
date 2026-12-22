@@ -33,6 +33,7 @@ public class TeamStockFilter implements LogicHandler<CheckLockEntity, LockOrderL
             log.info("锁单责任链 - 拼团组队可用位置过滤节点，用户为团长，无需抢占可用位置：{}", checkLockEntity.getUserId());
             return CheckLockResEntity.builder()
                     .isHeader(true)
+                    .openingCustomerRule(dynamicContext.getOpeningCustomerRule())
                     .build();
         }
         // 参团组队 - 仅凭邀请码参团时已由邀请码过滤节点补全
