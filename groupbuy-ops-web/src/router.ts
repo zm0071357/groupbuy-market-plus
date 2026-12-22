@@ -55,6 +55,7 @@ export function createOpsRouter(pinia: Pinia) {
           { path: '', name: 'portal-home', component: () => import('./views/portal/PortalHome.vue') },
           { path: 'product', name: 'portal-product', component: () => import('./views/portal/PortalProduct.vue'), meta: { title: '产品介绍' } },
           { path: 'docs', name: 'portal-docs', component: () => import('./views/portal/PortalDocs.vue'), meta: { title: 'API 文档' } },
+          { path: 'faq', name: 'portal-faq', component: () => import('./views/portal/PortalFaq.vue'), meta: { title: '常见问题' } },
           { path: 'login', name: 'login', component: LoginView, meta: { title: '登录', portalAuth: true } },
           { path: 'register', name: 'register', component: LoginView, meta: { title: '商城开发者注册', portalAuth: true } },
         ],

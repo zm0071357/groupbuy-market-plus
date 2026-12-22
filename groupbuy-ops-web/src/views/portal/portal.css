@@ -152,6 +152,7 @@
 }
 @media (max-width: 420px) {
   .portal-wrap { width: calc(100% - 28px); }
+  .portal-nav { flex-wrap: wrap; column-gap: 16px; row-gap: 0; }
   .portal-brand { gap: 5px; font-size: 16px; }
   .portal-brand small, .portal-theme svg { display: none; }
   .portal-header-actions { gap: 9px; }
