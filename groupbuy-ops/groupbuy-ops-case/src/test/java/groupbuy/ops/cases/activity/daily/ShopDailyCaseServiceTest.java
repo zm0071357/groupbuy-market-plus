@@ -8,6 +8,9 @@ import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopAuthorization;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopSsoGrant;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
+import groupbuy.ops.domain.mall.management.adapter.repository.MallGameplayRepository;
+import groupbuy.ops.domain.mall.management.model.valobj.MallGameplay;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -17,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity.Status.*;
@@ -31,7 +35,29 @@ class ShopDailyCaseServiceTest {
     private final ShopSkuPort sku = mock(ShopSkuPort.class);
     private final ShopDailyCorePort core = mock(ShopDailyCorePort.class);
     private final CampaignSkuReservationPort reservations = mock(CampaignSkuReservationPort.class);
-    private final ShopDailyCaseService service = new ShopDailyCaseService(repo, sku, core, reservations, Clock.fixed(now, ZoneOffset.UTC));
+    private final MallGameplayRepository gameplay = mock(MallGameplayRepository.class);
+    private final ShopDailyCaseService service = new ShopDailyCaseService(repo, sku, core, reservations, gameplay,
+            Clock.fixed(now, ZoneOffset.UTC));
+
+    @BeforeEach
+    void enablePlayTypes() {
+        when(gameplay.withCurrent(eq("mall"), any()))
+                .thenAnswer(call -> call.<Function<MallGameplay, ?>>getArgument(1).apply(MallGameplay.ALL));
+    }
+
+    @Test
+    void revokedPlayCannotCreateDraftEvenWhenMallCatalogAllowsIt() {
+        when(gameplay.withCurrent(eq("mall"), any())).thenAnswer(call ->
+                call.<Function<MallGameplay, ?>>getArgument(1).apply(MallGameplay.parse(List.of("LADDER"))));
+        when(sku.verify(eq("mall"), eq("merchant"), anyList())).thenReturn(verified(now));
+        var manager = new ShopWorkspaceSession(new ShopSsoGrant("mall", "id", "login", "merchant",
+                new ShopAuthorization("ALLOWED", "MANAGE", "a", "ACTIVE", "b", "shop")), "mall", "shop");
+        var failure = assertThrows(groupbuy.ops.domain.shop.access.exception.ShopSsoException.class,
+                () -> service.create(manager, row(DRAFT, now.plusSeconds(120)).spec()));
+
+        assertTrue(failure.getMessage().contains("平台未开放"));
+        verify(repo, never()).insert(any());
+    }
 
     @Test
     void lateRestoreMustNotPublish() {

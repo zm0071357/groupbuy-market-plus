@@ -337,6 +337,8 @@ WHERE table_schema = DATABASE()
 
 `E0036` 表示价格或团规则不合法，`E0040` 表示归属内没有对应商品，`E0042` 表示该商品已有时段冲突，`E0041` 表示无法按当前状态发布或更新，`E0043` 表示商城未启用或管理凭证校验未通过。使用已有库时，先核对[发布记录迁移](db/migration/2026-12-07-1-campaign-products.sql)，再执行[支付补报窗口迁移](db/migration/2026-12-14-3-payment-report-window.sql)和[商城大促发布迁移](db/migration/2026-12-14-4-campaign-publication.sql)。
 
+商城通过开放接口创建、更新或发布普通拼团前，核心会检查当前商城的玩法权限。平台关闭普通拼团时返回 `E0057`。已发布的活动保留原执行规则。已有数据库需在核心升级前应用 [OPS 商城玩法授权迁移](../groupbuy-ops/db/migration/2026-12-22-1-platform-gameplay.sql)。
+
 ### 商品页试算 `/index/calc`
 
 商城交易请求统一在服务端发送 `Authorization: Bearer <商城凭证>`。商城校验商家和用户身份，将本商城的店铺编号作为 `merchantId` 传入。编号支持 1 至 128 个 Unicode 字符，首尾不含空白，值内不含控制字符。商城须保证编号稳定且不会复用。中台由凭证识别商城，使用登记商品的来源和渠道。

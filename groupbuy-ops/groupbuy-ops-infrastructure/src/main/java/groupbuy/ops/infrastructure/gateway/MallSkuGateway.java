@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.net.Proxy;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 
 /** 调用商城单店 SKU 搜索和批量复核接口。 */
 @Slf4j
@@ -46,6 +47,14 @@ public class MallSkuGateway implements ShopSkuPort {
             throw invalidRequest();
         }
         return responses.verify(post(mallId, true, new VerifyRequest(mallId, externalShopId, skuIds)), skuIds);
+    }
+
+    @Override
+    public Optional<Verification> verifyIfConfigured(String mallId, String externalShopId, List<String> skuIds) {
+        if (configurations.findView(mallId).isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(verify(mallId, externalShopId, skuIds));
     }
 
     private byte[] post(String mallId, boolean verify, Object request) {

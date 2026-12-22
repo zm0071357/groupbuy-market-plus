@@ -5,6 +5,8 @@ import groupbuy.ops.domain.activity.campaign.service.CampaignRules;
 import groupbuy.ops.domain.activity.campaign.adapter.repository.ICampaignRepository;
 import groupbuy.ops.domain.activity.campaign.adapter.repository.ShopCampaignEnrollmentRepository;
 import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopMallStatusPort;
+import groupbuy.ops.domain.mall.management.adapter.repository.MallGameplayRepository;
+import groupbuy.ops.domain.mall.management.model.valobj.MallGameplay;
 import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopDailyCorePort;
 import groupbuy.ops.domain.activity.daily.adapter.repository.ShopDailyRepository;
@@ -37,18 +39,20 @@ public class ShopCampaignEnrollmentCase {
     private final ShopSkuPort catalog;
     private final IShopMallStatusPort mallStatus;
     private final ShopCampaignEnrollmentLifecycle lifecycle;
+    private final MallGameplayRepository gameplay;
     private final Clock clock;
 
     @Autowired
     public ShopCampaignEnrollmentCase(ICampaignRepository campaigns, ShopCampaignEnrollmentRepository repository,
                                       ShopDailyRepository daily, ShopDailyCorePort dailyCore, ShopSkuPort catalog,
-                                      IShopMallStatusPort mallStatus, ShopCampaignEnrollmentLifecycle lifecycle) {
-        this(campaigns, repository, daily, dailyCore, catalog, mallStatus, lifecycle, Clock.systemUTC());
+                                      IShopMallStatusPort mallStatus, ShopCampaignEnrollmentLifecycle lifecycle, MallGameplayRepository gameplay) {
+        this(campaigns, repository, daily, dailyCore, catalog, mallStatus, lifecycle, gameplay, Clock.systemUTC());
     }
 
     ShopCampaignEnrollmentCase(ICampaignRepository campaigns, ShopCampaignEnrollmentRepository repository,
                                ShopDailyRepository daily, ShopDailyCorePort dailyCore, ShopSkuPort catalog,
-                               IShopMallStatusPort mallStatus, ShopCampaignEnrollmentLifecycle lifecycle, Clock clock) {
+                               IShopMallStatusPort mallStatus, ShopCampaignEnrollmentLifecycle lifecycle,
+                               MallGameplayRepository gameplay, Clock clock) {
         this.campaigns = campaigns;
         this.repository = repository;
         this.daily = daily;
@@ -56,6 +60,7 @@ public class ShopCampaignEnrollmentCase {
         this.catalog = catalog;
         this.mallStatus = mallStatus;
         this.lifecycle = lifecycle;
+        this.gameplay = gameplay;
         this.clock = clock;
     }
 
@@ -110,29 +115,32 @@ public class ShopCampaignEnrollmentCase {
         var sku = sku(verification, input.skuId());
         PriceSnapshot proposal = snapshot(initial, input, sku.name(), sku.originalPrice(), verification.allowedPlayTypes(),
                 verification.minimumDiscountRatio(), verification.maximumDiscountAmount(), clock.instant());
-        return daily.withShopLock(shop.mallId(), shop.merchantId(), () -> {
-            Campaign locked = visible(shop.mallId(), campaignId, true);
-            Instant now = clock.instant();
-            requireEnrollment(locked, now);
-            var previous = repository.findSku(shop.mallId(), shop.merchantId(), campaignId, input.skuId());
-            if (previous.isEmpty()) {
-                if (expectedVersion != null) {
-                    throw conflict("报价版本已变化，请刷新");
+        return gameplay.withCurrent(shop.mallId(), policy -> {
+            requireGameplay(policy, proposal.offer().playType());
+            return daily.withShopLock(shop.mallId(), shop.merchantId(), () -> {
+                Campaign locked = visible(shop.mallId(), campaignId, true);
+                Instant now = clock.instant();
+                requireEnrollment(locked, now);
+                var previous = repository.findSku(shop.mallId(), shop.merchantId(), campaignId, input.skuId());
+                if (previous.isEmpty()) {
+                    if (expectedVersion != null) {
+                        throw conflict("报价版本已变化，请刷新");
+                    }
+                    repository.insert(new Enrollment(0, campaignId, shop.mallId(), shop.merchantId(),
+                            shop.grant().externalShopId(), shop.shopName(), input.skuId(), sku.name(),
+                            locked.draft().startAt(), locked.draft().endAt(), 1, Status.PENDING, ReviewStatus.PENDING,
+                            null, proposal, null, null, null, null, locked.draft().startAt(), now, locked.draft().name()));
+                    return repository.findSku(shop.mallId(), shop.merchantId(), campaignId, input.skuId())
+                            .orElseThrow(ShopCampaignEnrollmentCase::missing);
                 }
-                repository.insert(new Enrollment(0, campaignId, shop.mallId(), shop.merchantId(),
-                        shop.grant().externalShopId(), shop.shopName(), input.skuId(), sku.name(),
-                        locked.draft().startAt(), locked.draft().endAt(), 1, Status.PENDING, ReviewStatus.PENDING,
-                        null, proposal, null, null, null, null, locked.draft().startAt(), now, locked.draft().name()));
-                return repository.findSku(shop.mallId(), shop.merchantId(), campaignId, input.skuId())
-                        .orElseThrow(ShopCampaignEnrollmentCase::missing);
-            }
-            var row = previous.get();
-            requireVersion(row, expectedVersion);
-            if (row.status() != Status.PENDING && row.status() != Status.APPROVED && row.status() != Status.REJECTED
-                    && row.status() != Status.WITHDRAWN) {
-                throw conflict("该 SKU 当前不可提交");
-            }
-            return replace(row, row.propose(proposal, now));
+                var row = previous.get();
+                requireVersion(row, expectedVersion);
+                if (row.status() != Status.PENDING && row.status() != Status.APPROVED && row.status() != Status.REJECTED
+                        && row.status() != Status.WITHDRAWN) {
+                    throw conflict("该 SKU 当前不可提交");
+                }
+                return replace(row, row.propose(proposal, now));
+            });
         });
     }
 
@@ -188,18 +196,19 @@ public class ShopCampaignEnrollmentCase {
             throw scheduleConflict();
         }
         String note = approved ? null : rejection(reason);
-        return daily.withShopLock(mallId, previous.merchantId(), () -> {
+        return gameplay.withCurrent(mallId, policy -> daily.withShopLock(mallId, previous.merchantId(), () -> {
             Campaign locked = visible(mallId, campaignId, true);
             var row = find(mallId, previous.merchantId(), campaignId, id);
             requireReview(row, locked, version);
             if (!approved) {
                 return replace(row, row.reject(note));
             }
+            requireGameplay(policy, row.pending().offer().playType());
             if (daily.overlaps(asDaily(locked, row)) || repository.hasOtherReservation(row)) {
                 throw scheduleConflict();
             }
             return replace(row, row.approve(UUID.randomUUID().toString(), clock.instant()));
-        });
+        }));
     }
 
     /** 商城原有大促发布权限包含下架该大促的指定商品。 */
@@ -238,6 +247,12 @@ public class ShopCampaignEnrollmentCase {
     private Access requireAccess(MerchantIdentityVO actor, String mallId) {
         return campaigns.access(actor.accountId()).stream().filter(item -> mallId.equals(item.mallId())).findFirst()
                 .orElseThrow(ShopSsoException::accessDenied);
+    }
+
+    private static void requireGameplay(MallGameplay policy, String playType) {
+        if (!policy.allows(playType)) {
+            throw invalid("团一团平台未开放此拼团玩法");
+        }
     }
 
     private static ShopSkuPort.Sku sku(ShopSkuPort.Verification verification, String skuId) {

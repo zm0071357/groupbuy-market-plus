@@ -37,6 +37,8 @@ import java.util.UUID;
 @Repository
 public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, ShopDailyActivityRepository {
 
+    private static final int ORDINARY_GAMEPLAY_MASK = 1;
+
     @Resource
     private ActivityAdminDao adminDao;
     @Resource
@@ -73,7 +75,14 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
     }
 
     @Override
+    @Transactional
     public long create(ActivityOwnerVO owner, ActivityDraftVO draft) {
+        requireOrdinaryGameplay(lockMallGameplayPolicy(owner));
+        return createDraft(owner, draft);
+    }
+
+    // 托管活动按已批准方案生效，直接调用商城活动接口时由公开写入方法检查当前授权。
+    private long createDraft(ActivityOwnerVO owner, ActivityDraftVO draft) {
         ManagedActivity row = new ManagedActivity();
         row.setDraftJson(encode(draft));
         if (adminDao.create(owner, row) != 1 || row.getId() == null) {
@@ -83,7 +92,9 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
     }
 
     @Override
+    @Transactional
     public boolean update(ActivityOwnerVO owner, long id, ActivityDraftVO draft) {
+        requireOrdinaryGameplay(lockMallGameplayPolicy(owner));
         ManagedActivity row = new ManagedActivity();
         row.setId(id);
         row.setDraftJson(encode(draft));
@@ -93,15 +104,34 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
     @Override
     @Transactional
     public long publish(ActivityOwnerVO owner, long id, ActivityDraftVO expectedDraft) {
+        Integer gameplayMask = lockMallGameplayPolicy(owner);
         ManagedActivity row = adminDao.find(owner, id, true);
         if (row == null) {
             throw failure(ResponseCodeEnum.E0039);
         }
-        ManagedActivityEntity current = toEntity(row);
-        if (current.state() == ManagedActivityEntity.State.PUBLISHED) {
-            return current.activityId();
+        if (ManagedActivityEntity.State.PUBLISHED.name().equals(row.getState())) {
+            return row.getActivityId();
         }
-        return publishDraft(owner, row, current, expectedDraft);
+        requireOrdinaryGameplay(gameplayMask);
+        return publishDraft(owner, row, toEntity(row), expectedDraft);
+    }
+
+    private Integer lockMallGameplayPolicy(ActivityOwnerVO owner) {
+        if (owner.isLegacy()) {
+            return null;
+        }
+        adminDao.ensureGameplayPolicy(owner.getMallId());
+        Integer gameplayMask = adminDao.lockGameplayMask(owner.getMallId());
+        if (gameplayMask == null) {
+            throw new IllegalStateException("未能锁定商城玩法授权");
+        }
+        return gameplayMask;
+    }
+
+    private void requireOrdinaryGameplay(Integer gameplayMask) {
+        if (gameplayMask != null && (gameplayMask & ORDINARY_GAMEPLAY_MASK) == 0) {
+            throw failure(ResponseCodeEnum.E0057);
+        }
     }
 
     @Override
@@ -141,7 +171,7 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
         if (!Boolean.TRUE.equals(adminDao.campaignMallEnabled(owner.getMallId(), true))) {
             throw failure(ResponseCodeEnum.E0043);
         }
-        long id = create(owner, draft);
+        long id = createDraft(owner, draft);
         ManagedActivity row = adminDao.find(owner, id, true);
         long activityId = publishDraft(owner, row, toEntity(row), draft);
         if (adminDao.recordCampaignPublication(submissionId, owner, activityId) != 1) {
@@ -183,7 +213,7 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
             throw new AppException(ResponseCodeEnum.E0040.getCode(), "商品已下架");
         }
         ActivityDraftVO priced = campaignPricing.price(owner, draft, offer, sku.getOriginalPrice());
-        long id = create(owner, priced);
+        long id = createDraft(owner, priced);
         ManagedActivity row = adminDao.find(owner, id, true);
         long activityId = publishDraft(owner, row, toEntity(row), priced, sku, sku.getOriginalPrice());
         if (adminDao.recordCampaignOfferPublication(submissionId, owner, activityId, request) != 1) {
@@ -218,7 +248,7 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
         }
         // 商品行锁与所有管理发布共用，已保存的原价只固定在本场活动上。
         Sku sku = lockDailySku(owner, draft, goodsName, originalPrice);
-        long id = create(owner, draft);
+        long id = createDraft(owner, draft);
         ManagedActivity row = adminDao.find(owner, id, true);
         long activityId = publishDraft(owner, row, toEntity(row), draft, sku, originalPrice);
         if (shopDailyDao.record(owner, dailyId, activityId, request) != 1) {

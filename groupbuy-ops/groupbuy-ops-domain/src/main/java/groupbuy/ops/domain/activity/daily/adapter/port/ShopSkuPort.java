@@ -5,6 +5,7 @@ import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /** 按单店查询商城商品事实，供商家选品和排期开场复核复用。 */
 public interface ShopSkuPort {
@@ -13,6 +14,9 @@ public interface ShopSkuPort {
 
     /** 批量复核 SKU 和店铺资格。失败只影响当前调用，逐条的待重试结果保留在列表中。 */
     Verification verify(String mallId, String externalShopId, List<String> skuIds);
+
+    /** 旧版报名沿用原商品来源，商城配置了 SKU 服务时还须读取店铺玩法限制。 */
+    Optional<Verification> verifyIfConfigured(String mallId, String externalShopId, List<String> skuIds);
 
     /** 商品服务不可用时的统一重试结果。 */
     static ShopSsoException unavailable() {

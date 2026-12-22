@@ -54,6 +54,12 @@ public interface ActivityAdminDao {
     /** 校验商城已启用，发布事务读取时同时锁定商城状态。 */
     Boolean campaignMallEnabled(@Param("mallId") String mallId, @Param("lock") boolean lock);
 
+    /** 为尚未配置的商城补一条默认策略，与 OPS 玩法调整使用同一行锁。 */
+    void ensureGameplayPolicy(@Param("mallId") String mallId);
+
+    /** 在活动写入事务中读取当前商城玩法。 */
+    Integer lockGameplayMask(@Param("mallId") String mallId);
+
     /** 检查同归属商品已有可售活动的时段冲突。 */
     boolean hasCampaignConflict(@Param("owner") ActivityOwnerVO owner, @Param("goodsId") String goodsId,
                                 @Param("source") String source, @Param("channel") String channel,

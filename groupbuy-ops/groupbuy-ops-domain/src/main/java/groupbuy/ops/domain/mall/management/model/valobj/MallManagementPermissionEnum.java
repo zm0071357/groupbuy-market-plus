@@ -10,6 +10,7 @@ public enum MallManagementPermissionEnum {
     MENU("config:mall", false),
     LIST("config:mall:list", false),
     RENAME("config:mall:update", false),
+    GAMEPLAY("config:mall:gameplay", false),
     REGISTER("config:mall:register", true),
     ENABLE("config:mall:enable", true),
     ROTATE("config:mall:rotate-credential", true);
@@ -30,13 +31,16 @@ public enum MallManagementPermissionEnum {
     /** 校验当前操作者的有效权限和必要角色。 */
     public void require(SessionIdentityVO actor) {
         actor.requirePermission(code);
-        if (superAdminOnly && !actor.roles().contains(RoleCodeEnum.SUPER_ADMIN)) {
+        if (!shouldPublish(actor)) {
             throw new OpsException(OpsErrorCodeEnum.FORBIDDEN);
         }
     }
 
     /** 过滤会话响应里可用于展示的权限。 */
     public boolean shouldPublish(SessionIdentityVO actor) {
-        return !superAdminOnly || actor.roles().contains(RoleCodeEnum.SUPER_ADMIN);
+        if (actor.roles().contains(RoleCodeEnum.SUPER_ADMIN)) {
+            return true;
+        }
+        return this == GAMEPLAY ? actor.roles().contains(RoleCodeEnum.OPERATOR) : !superAdminOnly;
     }
 }

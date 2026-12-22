@@ -6,6 +6,10 @@ import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
 import groupbuy.ops.domain.activity.campaign.service.CampaignRules;
 import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort;
 import groupbuy.ops.domain.activity.campaign.adapter.repository.ICampaignRepository;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
+import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
+import groupbuy.ops.domain.mall.management.adapter.repository.MallGameplayRepository;
+import groupbuy.ops.domain.mall.management.model.valobj.MallGameplay;
 import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopMallStatusPort;
 import groupbuy.ops.domain.shop.onboarding.model.valobj.AuthorizedShopVO;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
@@ -28,15 +32,20 @@ public class MallCampaignCaseService {
     private final IShopMembershipCaseService shops;
     private final IShopMallStatusPort mallStatus;
     private final TransactionTemplate transaction;
+    private final MallGameplayRepository gameplay;
+    private final ShopSkuPort catalog;
 
     public MallCampaignCaseService(ICampaignRepository repository, ICampaignCorePort core,
                                    IShopMembershipCaseService shops, IShopMallStatusPort mallStatus,
-                                   PlatformTransactionManager transactionManager) {
+                                   PlatformTransactionManager transactionManager, MallGameplayRepository gameplay,
+                                   ShopSkuPort catalog) {
         this.repository = repository;
         this.core = core;
         this.shops = shops;
         this.mallStatus = mallStatus;
         this.transaction = new TransactionTemplate(transactionManager);
+        this.gameplay = gameplay;
+        this.catalog = catalog;
     }
 
     public List<Access> access(MerchantIdentityVO actor) {
@@ -76,20 +85,26 @@ public class MallCampaignCaseService {
         publishAccess(actor, mallId);
         requireEnabledMall(mallId);
         Draft draft = CampaignRules.draft(input);
-        long id = repository.insertCampaign(mallId, draft);
-        return new Campaign(id, mallId, draft, CampaignStatus.DRAFT);
+        return gameplay.withCurrent(mallId, policy -> {
+            requireGameplay(policy, draft.rules().plays());
+            long id = repository.insertCampaign(mallId, draft);
+            return new Campaign(id, mallId, draft, CampaignStatus.DRAFT);
+        });
     }
 
     public Campaign edit(MerchantIdentityVO actor, String mallId, long id, Draft input) {
         publishAccess(actor, mallId);
         requireEnabledMall(mallId);
-        return transaction.execute(ignored -> {
+        return gameplay.withCurrent(mallId, policy -> {
             Campaign current = campaign(mallId, id, true);
             Campaign next = switch (current.status()) {
                 case DRAFT -> new Campaign(id, mallId, CampaignRules.draft(input), current.status());
                 case PUBLISHED -> new Campaign(id, mallId, displayOnly(current.draft(), input), current.status());
                 case ENDED -> throw conflict("活动已结束");
             };
+            if (current.status() == CampaignStatus.DRAFT) {
+                requireGameplay(policy, next.draft().rules().plays());
+            }
             repository.updateCampaign(next);
             return next;
         });
@@ -98,7 +113,7 @@ public class MallCampaignCaseService {
     public Campaign publish(MerchantIdentityVO actor, String mallId, long id) {
         publishAccess(actor, mallId);
         requireEnabledMall(mallId);
-        return transaction.execute(ignored -> {
+        return gameplay.withCurrent(mallId, policy -> {
             repository.lockMall(mallId);
             Campaign current = campaign(mallId, id, true);
             if (current.status() == CampaignStatus.PUBLISHED) {
@@ -107,6 +122,7 @@ public class MallCampaignCaseService {
             if (current.status() != CampaignStatus.DRAFT || !Instant.now().isBefore(current.draft().enrollEnd())) {
                 throw conflict("报名已截止，无法发布活动");
             }
+            requireGameplay(policy, current.draft().rules().plays());
             if (repository.overlaps(current)) {
                 throw conflict("同一商城的大促正式活动时间不能重叠");
             }
@@ -152,7 +168,9 @@ public class MallCampaignCaseService {
             throw error(MerchantErrorCodeEnum.FORBIDDEN);
         }
         requireEnabledMall(mallId);
-        return transaction.execute(ignored -> {
+        Submission candidate = approved ? submission(mallId, id, submissionId, false) : null;
+        boolean checkedStoreRules = approved && requireStoreGameplay(mallId, candidate.merchantId(), candidate.offer());
+        return gameplay.withCurrent(mallId, policy -> {
             Campaign activity = campaign(mallId, id, true);
             if (activity.status() != CampaignStatus.PUBLISHED || !Instant.now().isBefore(activity.draft().startAt())) {
                 throw conflict("活动已开始或结束，无法审核");
@@ -160,6 +178,13 @@ public class MallCampaignCaseService {
             Submission row = submission(mallId, id, submissionId, true);
             if (row.status() != SubmissionStatus.PENDING) {
                 throw conflict("该报名当前不可审核");
+            }
+            if (approved) {
+                if (checkedStoreRules && (!Objects.equals(candidate.merchantId(), row.merchantId())
+                        || !Objects.equals(candidate.offer(), row.offer()))) {
+                    throw conflict("报价已变化，请刷新后重新审核");
+                }
+                requireGameplay(policy, List.of(row.offer().play()));
             }
             String note = approved ? null : CampaignRules.text(reason, 500, true, "驳回原因");
             update(row, approved ? SubmissionStatus.APPROVED : SubmissionStatus.REJECTED, note, null, false, null);
@@ -191,8 +216,10 @@ public class MallCampaignCaseService {
         Campaign initial = campaign(shop.mallId(), id, false);
         requireEnrollment(initial);
         Offer offer = CampaignRules.offer(input, initial.draft().rules());
+        requireStoreGameplay(shop.mallId(), shop.externalShopId(), offer);
         core.preview(initial, shop.externalShopId(), offer);
-        return transaction.execute(ignored -> {
+        return gameplay.withCurrent(shop.mallId(), policy -> {
+            requireGameplay(policy, List.of(offer.play()));
             Campaign activity = campaign(shop.mallId(), id, true);
             requireEnrollment(activity);
             Submission existing = repository.findProduct(shop.mallId(), id, shopId, offer.goodsId());
@@ -400,6 +427,32 @@ public class MallCampaignCaseService {
                         boolean needsOffline, Instant retryAfter) {
         if (!repository.transition(row, status, reason, activityId, needsOffline, retryAfter)) {
             throw conflict("报名状态已变化，请刷新");
+        }
+    }
+
+    private boolean requireStoreGameplay(String mallId, String merchantId, Offer offer) {
+        try {
+            var verification = catalog.verifyIfConfigured(mallId, merchantId, List.of(offer.goodsId()));
+            if (verification.isEmpty()) {
+                return false;
+            }
+            var allowed = verification.get().allowedPlayTypes();
+            String playType = offer.play() == Play.TIERED ? "LADDER" : offer.play().name();
+            if (allowed != null && !allowed.contains(playType)) {
+                throw conflict("商城未向该店铺开放此拼团玩法");
+            }
+            return true;
+        } catch (ShopSsoException failure) {
+            if (failure.status() >= 500) {
+                throw new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE, "商城商品服务暂不可用，请稍后重试");
+            }
+            throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "商品编号无法使用商城商品服务复核");
+        }
+    }
+
+    private static void requireGameplay(MallGameplay policy, List<Play> plays) {
+        if (plays.stream().anyMatch(play -> !policy.allows(play.name()))) {
+            throw conflict("团一团平台未开放所选拼团玩法");
         }
     }
 
