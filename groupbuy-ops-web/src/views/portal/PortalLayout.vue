@@ -73,6 +73,7 @@ watch(theme, value => {
           <RouterLink :to="{ name: 'portal-home' }">首页</RouterLink>
           <RouterLink :to="{ name: 'portal-product' }">产品介绍</RouterLink>
           <RouterLink :to="{ name: 'portal-docs' }">API 文档</RouterLink>
+          <RouterLink :to="{ name: 'portal-faq' }">常见问题</RouterLink>
         </nav>
         <div class="portal-header-actions">
           <label class="portal-theme">
