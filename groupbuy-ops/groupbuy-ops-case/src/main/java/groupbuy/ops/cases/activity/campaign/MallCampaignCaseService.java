@@ -4,6 +4,7 @@ import groupbuy.ops.cases.IShopMembershipCaseService;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
 import groupbuy.ops.domain.activity.campaign.service.CampaignRules;
+import groupbuy.ops.domain.activity.campaign.adapter.port.CampaignSkuEnforcementPort;
 import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort;
 import groupbuy.ops.domain.activity.campaign.adapter.repository.ICampaignRepository;
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
@@ -33,18 +34,20 @@ public class MallCampaignCaseService {
     private final IShopMallStatusPort mallStatus;
     private final TransactionTemplate transaction;
     private final MallGameplayRepository gameplay;
+    private final CampaignSkuEnforcementPort enforcement;
     private final ShopSkuPort catalog;
 
     public MallCampaignCaseService(ICampaignRepository repository, ICampaignCorePort core,
                                    IShopMembershipCaseService shops, IShopMallStatusPort mallStatus,
                                    PlatformTransactionManager transactionManager, MallGameplayRepository gameplay,
-                                   ShopSkuPort catalog) {
+                                   ShopSkuPort catalog, CampaignSkuEnforcementPort enforcement) {
         this.repository = repository;
         this.core = core;
         this.shops = shops;
         this.mallStatus = mallStatus;
         this.transaction = new TransactionTemplate(transactionManager);
         this.gameplay = gameplay;
+        this.enforcement = enforcement;
         this.catalog = catalog;
     }
 
@@ -184,6 +187,7 @@ public class MallCampaignCaseService {
                         || !Objects.equals(candidate.offer(), row.offer()))) {
                     throw conflict("报价已变化，请刷新后重新审核");
                 }
+                requireSkuCanSell(mallId, row.merchantId(), id, row.offer().goodsId());
                 requireGameplay(policy, List.of(row.offer().play()));
             }
             String note = approved ? null : CampaignRules.text(reason, 500, true, "驳回原因");
@@ -222,6 +226,7 @@ public class MallCampaignCaseService {
             requireGameplay(policy, List.of(offer.play()));
             Campaign activity = campaign(shop.mallId(), id, true);
             requireEnrollment(activity);
+            requireSkuCanSell(shop.mallId(), shop.externalShopId(), id, offer.goodsId());
             Submission existing = repository.findProduct(shop.mallId(), id, shopId, offer.goodsId());
             long submissionId;
             if (existing == null) {
@@ -447,6 +452,12 @@ public class MallCampaignCaseService {
                 throw new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE, "商城商品服务暂不可用，请稍后重试");
             }
             throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "商品编号无法使用商城商品服务复核");
+        }
+    }
+
+    private void requireSkuCanSell(String mallId, String merchantId, long campaignId, String skuId) {
+        if (enforcement.isCampaignSkuTakenDown(mallId, merchantId, campaignId, skuId)) {
+            throw conflict("该商品已被平台下架，本场大促不可恢复");
         }
     }
 

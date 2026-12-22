@@ -25,6 +25,11 @@
         WHERE e.mall_id = #{mallId} AND e.campaign_id = #{campaignId} AND e.id = #{id}
         <if test="merchantId != null">AND e.merchant_id = #{merchantId}</if>
     </select>
+    <select id="findForUpdate" resultType="groupbuy.ops.infrastructure.dao.po.ShopCampaignEnrollmentPO">
+        SELECT <include refid="columns"/> <include refid="join"/>
+        WHERE e.mall_id = #{mallId} AND e.merchant_id = #{merchantId}
+          AND e.campaign_id = #{campaignId} AND e.id = #{id} FOR UPDATE
+    </select>
     <select id="list" resultType="groupbuy.ops.infrastructure.dao.po.ShopCampaignEnrollmentPO">
         SELECT <include refid="columns"/>
         <include refid="join"/>

@@ -1,5 +1,6 @@
 package groupbuy.ops.config;
 
+import groupbuy.ops.api.activity.enforcement.ActivityEnforcementApi;
 import groupbuy.ops.api.account.ops.configuration.OpsDccParameterApi;
 import groupbuy.ops.api.account.identity.OperatorEmailApi;
 import groupbuy.ops.api.mall.developer.OpsDeveloperMallRecoveryApi;
@@ -37,6 +38,7 @@ public class OpsWebConfiguration implements WebMvcConfigurer {
                         OpsAuthApi.API_BASE + "/auth/me", OpsAuthApi.API_BASE + "/auth/logout", OperatorEmailApi.BASE + "/**",
                         OpsMallApplicationApi.BASE, OpsMallApplicationApi.BASE + "/**",
                         OpsMallManagementApi.BASE, OpsMallManagementApi.BASE + "/**",
+                        ActivityEnforcementApi.BASE, ActivityEnforcementApi.BASE + "/**",
                         OpsDccParameterApi.BASE, OpsDccParameterApi.BASE + "/**",
                         OpsShopApplicationApi.BASE, OpsShopApplicationApi.BASE + "/**",
                         OpsDeveloperMallRecoveryApi.BASE, OpsDeveloperMallRecoveryApi.BASE + "/**");

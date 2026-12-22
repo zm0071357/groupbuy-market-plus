@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.ActivityEnforcementDao">
+    <sql id="taskColumns">
+        target_type type, target_id id, campaign_id campaignId, mall_id mallId, merchant_id merchantId,
+        sku_id skuId, reason, actor_id operatorId, requested_at requestedAt, completed_at completedAt
+    </sql>
+    <sql id="taskKey">
+        target_type = #{key.type} AND target_id = #{key.id}
+        AND mall_id = #{key.mallId} AND merchant_id = #{key.merchantId}
+        <if test="key.campaignId != null">AND campaign_id = #{key.campaignId}</if>
+    </sql>
+    <sql id="state">
+        WHEN t.target_id IS NOT NULL AND (t.completed_at IS NULL OR (t.sku_id IS NOT NULL AND EXISTS (
+            SELECT 1 FROM ops_activity_takedown related
+            WHERE related.mall_id = t.mall_id AND related.merchant_id = t.merchant_id
+              AND related.campaign_id = t.campaign_id AND related.sku_id = t.sku_id
+              AND related.completed_at IS NULL
+        ))) THEN 'PROCESSING'
+        WHEN t.completed_at IS NOT NULL THEN 'TAKEN_DOWN'
+    </sql>
+    <sql id="metadata">
+        t.reason, t.actor_id operatorId, t.requested_at requestedAt, t.completed_at completedAt
+    </sql>
+    <sql id="daily">
+        SELECT 'DAILY' type, d.id, NULL campaignId, d.mall_id mallId, d.merchant_id merchantId,
+               JSON_UNQUOTE(JSON_EXTRACT(d.spec_json, '$.name')) COLLATE utf8mb4_0900_ai_ci name, CASE <include refid="state"/>
+                    ELSE d.status END status,
+               d.activity_id activityId, CONVERT(d.sku_id USING utf8mb4) COLLATE utf8mb4_0900_bin skuId, d.start_at startAt, <include refid="metadata"/>
+        FROM ops_shop_daily_activity d
+        LEFT JOIN ops_activity_takedown t ON t.target_type = 'DAILY' AND t.target_id = d.id
+            AND t.mall_id = d.mall_id AND t.merchant_id = d.merchant_id
+        <where>
+            <if test="now != null">
+                (t.target_id IS NOT NULL OR (d.end_at &gt; #{now} AND d.status IN ('SCHEDULED','ACTIVATING','ACTIVE')))
+            </if>
+            <if test="mallId != null">AND d.mall_id = #{mallId}</if>
+            <if test="merchantId != null">AND d.merchant_id = #{merchantId}</if>
+            <if test="key != null">AND d.id = #{key.id}</if>
+            <if test="keyword != null">
+                AND (LOCATE(#{keyword}, JSON_UNQUOTE(JSON_EXTRACT(d.spec_json, '$.name'))) &gt; 0
+                     OR CONVERT(d.id USING utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword}
+                     OR CONVERT(d.activity_id USING utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword}
+                     OR CONVERT(d.sku_id USING utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword})
+            </if>
+        </where>
+    </sql>
+    <sql id="campaign">
+        SELECT 'CAMPAIGN_SKU' type, CAST(e.id AS CHAR CHARACTER SET ascii) COLLATE ascii_bin id, e.campaign_id campaignId,
+               e.mall_id mallId, e.merchant_id merchantId, e.goods_name COLLATE utf8mb4_0900_ai_ci name, CASE <include refid="state"/>
+                    WHEN e.status = 'APPROVED' THEN 'SCHEDULED'
+                    WHEN e.status = 'WAITING_VERIFICATION' THEN 'ACTIVATING'
+                    ELSE e.status END status,
+               e.activity_id activityId, CONVERT(e.sku_id USING utf8mb4) COLLATE utf8mb4_0900_bin skuId, e.start_at startAt, <include refid="metadata"/>
+        FROM ops_shop_campaign_enrollment e
+        JOIN ops_campaign c ON c.id = e.campaign_id AND c.mall_id = e.mall_id
+        LEFT JOIN ops_activity_takedown t ON t.target_type = 'CAMPAIGN_SKU' AND t.target_id = CAST(e.id AS CHAR CHARACTER SET ascii) COLLATE ascii_bin
+            AND t.mall_id = e.mall_id AND t.merchant_id = e.merchant_id AND t.campaign_id = e.campaign_id
+        <where>
+            <if test="now != null">
+                (t.target_id IS NOT NULL OR (e.end_at &gt; #{now} AND e.status IN ('APPROVED','WAITING_VERIFICATION','ACTIVE')))
+            </if>
+            <if test="mallId != null">AND e.mall_id = #{mallId}</if>
+            <if test="merchantId != null">AND e.merchant_id = #{merchantId}</if>
+            <if test="key != null">AND e.campaign_id = #{key.campaignId} AND e.id = CAST(#{key.id} AS SIGNED)</if>
+            <if test="keyword != null">
+                AND (LOCATE(#{keyword}, e.goods_name) &gt; 0 OR LOCATE(#{keyword}, c.name) &gt; 0
+                     OR CAST(e.id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword}
+                     OR CONVERT(e.activity_id USING utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword}
+                     OR CONVERT(e.sku_id USING utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword}
+                     OR CAST(e.campaign_id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword})
+            </if>
+        </where>
+    </sql>
+    <sql id="directId">CONCAT(_ascii'direct-', CAST(a.activity_id AS CHAR CHARACTER SET ascii)) COLLATE ascii_bin</sql>
+    <sql id="directOnly">
+        a.mall_id != '' AND a.merchant_id != ''
+        AND NOT EXISTS (SELECT 1 FROM group_buy_shop_daily_publication p WHERE p.activity_id = a.activity_id)
+        AND NOT EXISTS (SELECT 1 FROM group_buy_campaign_product p WHERE p.activity_id = a.activity_id)
+    </sql>
+    <sql id="directActivity">
+        SELECT 'DAILY' type, <include refid="directId"/> id, NULL campaignId, a.mall_id mallId, a.merchant_id merchantId,
+               a.activity_name COLLATE utf8mb4_0900_ai_ci name, CASE <include refid="state"/>
+                    WHEN a.start_time &gt; #{now} THEN 'SCHEDULED' ELSE 'ACTIVE' END status,
+               CAST(a.activity_id AS CHAR CHARACTER SET ascii) COLLATE ascii_bin activityId,
+               JSON_UNQUOTE(JSON_EXTRACT(m.draft_json, '$.goodsId')) COLLATE utf8mb4_0900_bin skuId,
+               a.start_time startAt, <include refid="metadata"/>
+        FROM activity a
+        JOIN group_buy_activity_admin m ON m.activity_id = a.activity_id AND m.mall_id = a.mall_id
+            AND m.merchant_id = a.merchant_id
+        LEFT JOIN ops_activity_takedown t ON t.target_type = 'DAILY' AND t.target_id = <include refid="directId"/>
+            AND t.mall_id = a.mall_id AND t.merchant_id = a.merchant_id
+        WHERE <include refid="directOnly"/>
+        <if test="now != null">
+            AND (t.target_id IS NOT NULL OR (m.state = 'PUBLISHED' AND a.status = 1
+                 AND a.opening_enabled = 1 AND a.end_time &gt; #{now}))
+        </if>
+        <if test="mallId != null">AND a.mall_id = #{mallId}</if>
+        <if test="merchantId != null">AND a.merchant_id = #{merchantId}</if>
+        <if test="key != null">AND a.activity_id = CAST(SUBSTRING(#{key.id}, 8) AS SIGNED)</if>
+        <if test="keyword != null">
+            AND (LOCATE(#{keyword}, a.activity_name) &gt; 0
+                 OR CAST(a.activity_id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword}
+                 OR CONVERT(<include refid="directId"/> USING utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword}
+                 OR JSON_UNQUOTE(JSON_EXTRACT(m.draft_json, '$.goodsId')) COLLATE utf8mb4_0900_bin = #{keyword})
+        </if>
+    </sql>
+    <sql id="legacyId">CONCAT(_ascii'legacy-', CAST(s.id AS CHAR CHARACTER SET ascii)) COLLATE ascii_bin</sql>
+    <sql id="legacyCampaign">
+        SELECT 'CAMPAIGN_SKU' type, <include refid="legacyId"/> id, s.campaign_id campaignId,
+               s.mall_id mallId, s.merchant_id merchantId, c.name COLLATE utf8mb4_0900_ai_ci name, CASE <include refid="state"/>
+                    WHEN s.status = 'APPROVED' THEN 'SCHEDULED' ELSE s.status END status,
+               CAST(s.activity_id AS CHAR CHARACTER SET ascii) COLLATE ascii_bin activityId,
+               s.goods_id COLLATE utf8mb4_0900_bin skuId, c.start_time startAt, <include refid="metadata"/>
+        FROM ops_campaign_submission s
+        JOIN ops_campaign c ON c.id = s.campaign_id AND c.mall_id = s.mall_id
+        LEFT JOIN ops_activity_takedown t ON t.target_type = 'CAMPAIGN_SKU'
+            AND t.target_id = <include refid="legacyId"/> AND t.mall_id = s.mall_id
+            AND t.merchant_id = s.merchant_id AND t.campaign_id = s.campaign_id
+        WHERE s.shop_account_id IS NOT NULL
+        <if test="now != null">
+            AND (t.target_id IS NOT NULL OR (c.status = 'PUBLISHED' AND c.end_time &gt; #{now}
+                 AND s.status IN ('APPROVED', 'ACTIVE')))
+        </if>
+        <if test="mallId != null">AND s.mall_id = #{mallId}</if>
+        <if test="merchantId != null">AND s.merchant_id = #{merchantId}</if>
+        <if test="key != null">
+            AND s.campaign_id = #{key.campaignId} AND s.id = CAST(SUBSTRING(#{key.id}, 8) AS SIGNED)
+        </if>
+        <if test="keyword != null">
+            AND (LOCATE(#{keyword}, c.name) &gt; 0 OR s.goods_id = #{keyword}
+                 OR CONVERT(<include refid="legacyId"/> USING utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword}
+                 OR CAST(s.id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword}
+                 OR CAST(s.activity_id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword}
+                 OR CAST(s.campaign_id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_0900_bin = #{keyword})
+        </if>
+    </sql>
+    <select id="list" resultType="groupbuy.ops.infrastructure.dao.po.ActivityEnforcementPO">
+        <choose>
+            <when test="key != null and key.directActivity()"><include refid="directActivity"/></when>
+            <when test="type != null and type.name() == 'DAILY'">
+                <include refid="daily"/>
+                <if test="key == null">UNION ALL <include refid="directActivity"/></if>
+            </when>
+            <when test="key != null and key.legacySubmission()"><include refid="legacyCampaign"/></when>
+            <when test="key != null"><include refid="campaign"/></when>
+            <when test="type != null">
+                <include refid="campaign"/> UNION ALL <include refid="legacyCampaign"/>
+            </when>
+            <otherwise>
+                <include refid="daily"/> UNION ALL <include refid="directActivity"/>
+                UNION ALL <include refid="campaign"/> UNION ALL <include refid="legacyCampaign"/>
+            </otherwise>
+        </choose>
+        ORDER BY startAt DESC, type, id DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="find" resultType="groupbuy.ops.infrastructure.dao.po.ActivityEnforcementPO">
+        SELECT <include refid="taskColumns"/> FROM ops_activity_takedown WHERE <include refid="taskKey"/>
+    </select>
+    <select id="lockDirectActivity" resultType="long">
+        SELECT m.activity_id FROM group_buy_activity_admin m
+        WHERE m.mall_id = #{key.mallId} AND m.merchant_id = #{key.merchantId}
+          AND m.activity_id = CAST(SUBSTRING(#{key.id}, 8) AS SIGNED) AND m.state = 'PUBLISHED'
+          AND EXISTS (SELECT 1 FROM activity a WHERE a.activity_id = m.activity_id AND a.mall_id = m.mall_id
+            AND a.merchant_id = m.merchant_id AND a.status = 1 AND a.opening_enabled = 1 AND a.end_time &gt; #{now}
+            AND <include refid="directOnly"/>)
+        FOR UPDATE
+    </select>
+    <select id="isCampaignSkuTakenDown" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM ops_activity_takedown
+            WHERE mall_id = #{mallId} AND merchant_id = #{merchantId}
+              AND campaign_id = #{campaignId} AND sku_id = #{skuId})
+    </select>
+    <insert id="register">
+        INSERT INTO ops_activity_takedown
+            (target_type, target_id, campaign_id, mall_id, merchant_id, sku_id, actor_id, reason, requested_at, next_attempt_at)
+        VALUES (#{key.type}, #{key.id}, #{key.campaignId}, #{key.mallId}, #{key.merchantId},
+                #{skuId}, #{operatorId}, #{reason}, #{requestedAt}, #{requestedAt})
+    </insert>
+    <select id="due" resultType="groupbuy.ops.infrastructure.dao.po.ActivityEnforcementPO">
+        SELECT <include refid="taskColumns"/> FROM ops_activity_takedown
+        WHERE next_attempt_at &lt;= #{now}
+        ORDER BY next_attempt_at, target_type, target_id LIMIT #{limit}
+    </select>
+    <update id="claim">
+        UPDATE ops_activity_takedown SET next_attempt_at = #{lease}
+        WHERE <include refid="taskKey"/> AND next_attempt_at &lt;= #{now}
+    </update>
+    <update id="retry">
+        UPDATE ops_activity_takedown SET next_attempt_at = #{retryAt}
+        WHERE <include refid="taskKey"/> AND next_attempt_at = #{lease}
+    </update>
+    <update id="complete">
+        UPDATE ops_activity_takedown SET completed_at = #{at}, next_attempt_at = NULL
+        WHERE <include refid="taskKey"/> AND completed_at IS NULL
+    </update>
+</mapper>

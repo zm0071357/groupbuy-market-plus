@@ -15,6 +15,9 @@ public interface ShopCampaignEnrollmentDao {
     ShopCampaignEnrollmentPO find(@Param("mallId") String mallId, @Param("merchantId") String merchantId,
                                   @Param("campaignId") long campaignId, @Param("id") long id);
 
+    ShopCampaignEnrollmentPO findForUpdate(@Param("mallId") String mallId, @Param("merchantId") String merchantId,
+                                           @Param("campaignId") long campaignId, @Param("id") long id);
+
     List<ShopCampaignEnrollmentPO> list(@Param("mallId") String mallId, @Param("merchantId") String merchantId,
                                        @Param("campaignId") Long campaignId, @Param("reviewType") String reviewType,
                                        @Param("offset") int offset, @Param("take") int take);

@@ -14,6 +14,9 @@ public interface ShopDailyRepository {
     /** 按所属商城和店铺查询活动。 */
     Optional<ShopDailyActivity> find(String mallId, String merchantId, String id);
 
+    /** 锁定处置范围内的活动，读取调度最新提交的状态。 */
+    Optional<ShopDailyActivity> findForUpdate(String mallId, String merchantId, String id);
+
     /** 分页读取本店的日常活动。 */
     List<ShopDailyActivity> list(String mallId, String merchantId, int offset, int limit);
 

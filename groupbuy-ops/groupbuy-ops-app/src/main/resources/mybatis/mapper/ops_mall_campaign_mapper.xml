@@ -123,6 +123,11 @@
         SELECT <include refid="submissionColumns"/> FROM ops_campaign_submission s
         WHERE s.mall_id = #{mallId} AND s.campaign_id = #{campaignId} AND s.shop_account_id = #{shopId} AND s.goods_id = #{goodsId}
     </select>
+    <select id="findScopedSkuForUpdate" resultMap="submission">
+        SELECT <include refid="submissionColumns"/> FROM ops_campaign_submission s
+        WHERE s.mall_id = #{mallId} AND s.merchant_id = #{merchantId} AND s.campaign_id = #{campaignId}
+          AND s.goods_id = #{skuId} AND s.shop_account_id IS NOT NULL FOR UPDATE
+    </select>
     <insert id="insertSubmission" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO ops_campaign_submission
             (campaign_id, mall_id, merchant_id, goods_id, submitter_id, status, shop_account_id, offer_json)

@@ -27,6 +27,8 @@ public interface ICampaignDao {
                                  @Param("id") long id, @Param("lock") boolean lock);
     SubmissionRow findProduct(@Param("mallId") String mallId, @Param("campaignId") long campaignId,
                               @Param("shopId") long shopId, @Param("goodsId") String goodsId);
+    SubmissionRow findScopedSkuForUpdate(@Param("mallId") String mallId, @Param("merchantId") String merchantId,
+                                         @Param("campaignId") long campaignId, @Param("skuId") String skuId);
     void insertSubmission(Map<String, Object> row);
     List<SubmissionRow> submissions(@Param("mallId") String mallId, @Param("campaignId") long campaignId,
                                     @Param("shopId") Long shopId, @Param("after") long after, @Param("limit") int limit);

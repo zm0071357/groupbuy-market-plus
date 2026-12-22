@@ -2,6 +2,7 @@ package groupbuy.ops.cases.activity.campaign;
 
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.activity.campaign.service.CampaignRules;
+import groupbuy.ops.domain.activity.campaign.adapter.port.CampaignSkuEnforcementPort;
 import groupbuy.ops.domain.activity.campaign.adapter.repository.ICampaignRepository;
 import groupbuy.ops.domain.activity.campaign.adapter.repository.ShopCampaignEnrollmentRepository;
 import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopMallStatusPort;
@@ -40,19 +41,21 @@ public class ShopCampaignEnrollmentCase {
     private final IShopMallStatusPort mallStatus;
     private final ShopCampaignEnrollmentLifecycle lifecycle;
     private final MallGameplayRepository gameplay;
+    private final CampaignSkuEnforcementPort enforcement;
     private final Clock clock;
 
     @Autowired
     public ShopCampaignEnrollmentCase(ICampaignRepository campaigns, ShopCampaignEnrollmentRepository repository,
                                       ShopDailyRepository daily, ShopDailyCorePort dailyCore, ShopSkuPort catalog,
-                                      IShopMallStatusPort mallStatus, ShopCampaignEnrollmentLifecycle lifecycle, MallGameplayRepository gameplay) {
-        this(campaigns, repository, daily, dailyCore, catalog, mallStatus, lifecycle, gameplay, Clock.systemUTC());
+                                      IShopMallStatusPort mallStatus, ShopCampaignEnrollmentLifecycle lifecycle, MallGameplayRepository gameplay,
+                                      CampaignSkuEnforcementPort enforcement) {
+        this(campaigns, repository, daily, dailyCore, catalog, mallStatus, lifecycle, gameplay, enforcement, Clock.systemUTC());
     }
 
     ShopCampaignEnrollmentCase(ICampaignRepository campaigns, ShopCampaignEnrollmentRepository repository,
                                ShopDailyRepository daily, ShopDailyCorePort dailyCore, ShopSkuPort catalog,
                                IShopMallStatusPort mallStatus, ShopCampaignEnrollmentLifecycle lifecycle,
-                               MallGameplayRepository gameplay, Clock clock) {
+                               MallGameplayRepository gameplay, CampaignSkuEnforcementPort enforcement, Clock clock) {
         this.campaigns = campaigns;
         this.repository = repository;
         this.daily = daily;
@@ -61,6 +64,7 @@ public class ShopCampaignEnrollmentCase {
         this.mallStatus = mallStatus;
         this.lifecycle = lifecycle;
         this.gameplay = gameplay;
+        this.enforcement = enforcement;
         this.clock = clock;
     }
 
@@ -121,6 +125,7 @@ public class ShopCampaignEnrollmentCase {
                 Campaign locked = visible(shop.mallId(), campaignId, true);
                 Instant now = clock.instant();
                 requireEnrollment(locked, now);
+                requireSkuCanSell(shop.mallId(), shop.merchantId(), campaignId, input.skuId());
                 var previous = repository.findSku(shop.mallId(), shop.merchantId(), campaignId, input.skuId());
                 if (previous.isEmpty()) {
                     if (expectedVersion != null) {
@@ -203,6 +208,7 @@ public class ShopCampaignEnrollmentCase {
             if (!approved) {
                 return replace(row, row.reject(note));
             }
+            requireSkuCanSell(mallId, row.merchantId(), campaignId, row.skuId());
             requireGameplay(policy, row.pending().offer().playType());
             if (daily.overlaps(asDaily(locked, row)) || repository.hasOtherReservation(row)) {
                 throw scheduleConflict();
@@ -247,6 +253,12 @@ public class ShopCampaignEnrollmentCase {
     private Access requireAccess(MerchantIdentityVO actor, String mallId) {
         return campaigns.access(actor.accountId()).stream().filter(item -> mallId.equals(item.mallId())).findFirst()
                 .orElseThrow(ShopSsoException::accessDenied);
+    }
+
+    private void requireSkuCanSell(String mallId, String merchantId, long campaignId, String skuId) {
+        if (enforcement.isCampaignSkuTakenDown(mallId, merchantId, campaignId, skuId)) {
+            throw conflict("该商品已被平台下架，本场大促不可恢复");
+        }
     }
 
     private static void requireGameplay(MallGameplay policy, String playType) {

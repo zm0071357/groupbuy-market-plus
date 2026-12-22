@@ -2,6 +2,7 @@ package groupbuy.ops.cases.activity.campaign;
 
 import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
+import groupbuy.ops.domain.activity.campaign.adapter.port.CampaignSkuEnforcementPort;
 import groupbuy.ops.domain.activity.campaign.adapter.repository.ICampaignRepository;
 import groupbuy.ops.domain.activity.campaign.adapter.repository.ShopCampaignEnrollmentRepository;
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopDailyCorePort;
@@ -41,9 +42,10 @@ class ShopCampaignGameplayCaseTest {
     private final ShopDailyCorePort core = mock(ShopDailyCorePort.class);
     private final IShopMallStatusPort mallStatus = mock(IShopMallStatusPort.class);
     private final MallGameplayRepository gameplay = mock(MallGameplayRepository.class);
+    private final CampaignSkuEnforcementPort enforcement = mock(CampaignSkuEnforcementPort.class);
     private final ShopCampaignEnrollmentCase service = new ShopCampaignEnrollmentCase(campaigns, repository, daily,
             core, mock(ShopSkuPort.class), mallStatus, mock(ShopCampaignEnrollmentLifecycle.class),
-            gameplay, Clock.fixed(NOW, ZoneOffset.UTC));
+            gameplay, enforcement, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void arrangeOpenReview() {
@@ -78,6 +80,17 @@ class ShopCampaignGameplayCaseTest {
                 () -> service.review(OWNER, MALL_ID, CAMPAIGN_ID, ENROLLMENT_ID, 2, true, null));
         assertTrue(failure.getMessage().contains("平台未开放"));
         assertSame(approved, existing.approved());
+        verify(repository, never()).replace(any(), any());
+    }
+
+    @Test
+    void platformSkuBanBlocksApprovalThroughTheNewWorkspace() {
+        configure(enrollment(null));
+        when(enforcement.isCampaignSkuTakenDown(MALL_ID, SHOP_ID, CAMPAIGN_ID, "sku-1")).thenReturn(true);
+
+        var failure = assertThrows(ShopSsoException.class,
+                () -> service.review(OWNER, MALL_ID, CAMPAIGN_ID, ENROLLMENT_ID, 2, true, null));
+        assertTrue(failure.getMessage().contains("已被平台下架"));
         verify(repository, never()).replace(any(), any());
     }
 

@@ -14,6 +14,10 @@ public interface ShopDailyActivityDao {
     /** 读取活动排期。 */
     ShopDailyActivityPO find(@Param("mallId") String mallId, @Param("merchantId") String merchantId, @Param("id") String id);
 
+    /** 锁定指定归属的排期。 */
+    ShopDailyActivityPO findForUpdate(@Param("mallId") String mallId, @Param("merchantId") String merchantId,
+                                     @Param("id") String id);
+
     /** 分页读取本店活动。 */
     List<ShopDailyActivityPO> list(@Param("mallId") String mallId, @Param("merchantId") String merchantId,
                                   @Param("offset") int offset, @Param("limit") int limit);

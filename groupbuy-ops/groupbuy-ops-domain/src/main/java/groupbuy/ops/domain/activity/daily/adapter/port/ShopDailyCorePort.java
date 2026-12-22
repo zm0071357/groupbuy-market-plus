@@ -16,4 +16,7 @@ public interface ShopDailyCorePort {
 
     /** 停止新增开团和参团，已锁单订单按核心规则继续处理。 */
     void end(ShopDailyActivity activity);
+
+    /** 关闭指定商城店铺直接创建的普通活动。 */
+    void endDirect(String mallId, String merchantId, long activityId);
 }

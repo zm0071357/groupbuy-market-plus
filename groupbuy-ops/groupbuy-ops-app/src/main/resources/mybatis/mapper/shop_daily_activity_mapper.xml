@@ -14,6 +14,10 @@
         SELECT <include refid="columns"/> FROM ops_shop_daily_activity
         WHERE mall_id = #{mallId} AND merchant_id = #{merchantId} AND id = #{id}
     </select>
+    <select id="findForUpdate" resultType="groupbuy.ops.infrastructure.dao.po.ShopDailyActivityPO">
+        SELECT <include refid="columns"/> FROM ops_shop_daily_activity
+        WHERE mall_id = #{mallId} AND merchant_id = #{merchantId} AND id = #{id} FOR UPDATE
+    </select>
     <select id="list" resultType="groupbuy.ops.infrastructure.dao.po.ShopDailyActivityPO">
         SELECT <include refid="columns"/> FROM ops_shop_daily_activity
         WHERE mall_id = #{mallId} AND merchant_id = #{merchantId}

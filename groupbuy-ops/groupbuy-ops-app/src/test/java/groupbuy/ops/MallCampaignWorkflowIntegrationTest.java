@@ -6,6 +6,7 @@ import groupbuy.ops.cases.activity.campaign.MallCampaignCaseService;
 import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
+import groupbuy.ops.domain.activity.campaign.adapter.port.CampaignSkuEnforcementPort;
 import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort;
 import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort.Published;
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
@@ -55,6 +56,7 @@ class MallCampaignWorkflowIntegrationTest {
             2, 8, 10, 60);
     private final MallGameplayRepository gameplay = mock(MallGameplayRepository.class);
     private final ShopSkuPort catalog = mock(ShopSkuPort.class);
+    private final CampaignSkuEnforcementPort enforcement = mock(CampaignSkuEnforcementPort.class);
     private final ICampaignCorePort core = mock(ICampaignCorePort.class);
     private JdbcTemplate jdbc;
     private TransactionTemplate policyTransaction;
@@ -78,7 +80,7 @@ class MallCampaignWorkflowIntegrationTest {
         policyTransaction = new TransactionTemplate(transactions);
         allow(MallGameplay.ALL);
         service = new MallCampaignCaseService(new MallCampaignRepository(dao, new ObjectMapper()), core, shops, malls,
-                transactions, gameplay, catalog);
+                transactions, gameplay, catalog, enforcement);
     }
 
     @Test
@@ -129,6 +131,21 @@ class MallCampaignWorkflowIntegrationTest {
         assertThatThrownBy(() -> service.review(OWNER, MALL, campaignId, pending.id(), true, null))
                 .isInstanceOf(MerchantException.class).hasMessageContaining("商城未向该店铺开放");
         assertThat(service.shopSubmissions(SHOPPER, 100, campaignId, 0, 20).get(0).status())
+                .isEqualTo(SubmissionStatus.PENDING);
+    }
+
+    @Test
+    void platformSkuBanBlocksSubmissionAndApprovalThroughTheLegacyChannel() {
+        long campaignId = service.create(OWNER, MALL, draft()).id();
+        service.publish(OWNER, MALL, campaignId);
+        var pending = service.submit(SHOPPER, 100, campaignId, OFFER);
+        when(enforcement.isCampaignSkuTakenDown(MALL, "shop-a", campaignId, "bean")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.review(OWNER, MALL, campaignId, pending.id(), true, null))
+                .isInstanceOf(MerchantException.class).hasMessageContaining("已被平台下架");
+        assertThatThrownBy(() -> service.submit(SHOPPER, 100, campaignId, OFFER))
+                .isInstanceOf(MerchantException.class).hasMessageContaining("已被平台下架");
+        assertThat(service.mallSubmissions(OWNER, MALL, campaignId, 0, 20).get(0).status())
                 .isEqualTo(SubmissionStatus.PENDING);
     }
 

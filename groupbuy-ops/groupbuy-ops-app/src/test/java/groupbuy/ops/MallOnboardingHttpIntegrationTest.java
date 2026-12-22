@@ -420,6 +420,36 @@ class MallOnboardingHttpIntegrationTest {
                 """, String.class)).containsExactly("成功：普通、阶梯、老带新、免拼→全部关闭");
     }
 
+    @Test
+    void activityEnforcementUsesPlatformOperatorSession() throws Exception {
+        jdbc.update("""
+                INSERT INTO ops_permission (code, parent_code, label, permission_kind, sort_order)
+                VALUES ('activity:enforcement', NULL, '活动监管', 'MENU', 100)
+                """);
+        jdbc.update("""
+                INSERT INTO ops_role_permission (role_code, permission_code)
+                VALUES ('OPERATOR', 'activity:enforcement')
+                """);
+        String path = "/ops/api/v1/activity-enforcement";
+        String body = """
+                {"type":"DAILY","id":"direct-71","mallId":"managed-mall","merchantId":"shop-a","reason":"违规"}
+                """;
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(post(path + "/takedowns").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+
+        var developer = createManagedUser("enforcement-developer", "DEVELOPER");
+        String developerToken = "Bearer " + developer.path("token").asText();
+        mvc.perform(get(path).header("Authorization", developerToken)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/takedowns").header("Authorization", developerToken)
+                .contentType(APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+
+        var operator = createManagedUser("enforcement-operator", "OPERATOR");
+        assertThat(operator.path("user").path("permissionCodes").toString()).contains("activity:enforcement");
+        mvc.perform(get(path).param("size", "0").header("Authorization", "Bearer " + operator.path("token").asText()))
+                .andExpect(status().isBadRequest());
+    }
+
     private JsonNode createManagedUser(String username, String role) throws Exception {
         mvc.perform(post("/ops/api/v1/system/users").header("Authorization", admin())
                         .contentType(APPLICATION_JSON).content("""

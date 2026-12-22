@@ -18,6 +18,7 @@ export const USER_PERMISSIONS = {
 export const CONFIG_PERMISSIONS = {
   mallList: 'config:mall:list',
   mallGameplay: 'config:mall:gameplay',
+  activityEnforcement: 'activity:enforcement',
   mallUpdate: 'config:mall:update',
   mallRegister: 'config:mall:register',
   mallEnable: 'config:mall:enable',
@@ -142,6 +143,40 @@ export interface MallGameplayChange {
 interface MallGameplay {
   allowedPlayTypes: Gameplay[]
   latestChange?: MallGameplayChange | null
+}
+
+export type EnforcementActivityType = 'DAILY' | 'CAMPAIGN_SKU'
+export type EnforcementStatus = 'SCHEDULED' | 'ACTIVATING' | 'ACTIVE' | 'PROCESSING' | 'TAKEN_DOWN'
+
+interface EnforcementTarget {
+  type: EnforcementActivityType
+  id: string
+  campaignId: string | null
+  mallId: string
+  merchantId: string
+}
+
+export interface EnforcementActivity extends EnforcementTarget {
+  name: string
+  status: EnforcementStatus
+  skuId: string
+  activityId: string | null
+  reason?: string | null
+  requestedAt?: string | null
+  completedAt?: string | null
+  operatorId?: string | null
+}
+
+export interface EnforcementPage {
+  items: EnforcementActivity[]
+  hasMore: boolean
+}
+
+export interface EnforcementFilters {
+  mallId: string
+  merchantId: string
+  keyword: string
+  type: EnforcementActivityType | ''
 }
 
 export interface MallConfig {
@@ -378,6 +413,16 @@ function checkGameplay(data: MallGameplay | null): MallGameplay {
   return data
 }
 
+function checkEnforcementActivity(item: EnforcementActivity | null): EnforcementActivity {
+  if (!item || (item.type !== 'DAILY' && item.type !== 'CAMPAIGN_SKU')
+    || typeof item.id !== 'string' || typeof item.mallId !== 'string' || typeof item.merchantId !== 'string'
+    || typeof item.name !== 'string' || typeof item.skuId !== 'string' || !['SCHEDULED', 'ACTIVATING', 'ACTIVE', 'PROCESSING', 'TAKEN_DOWN'].includes(item.status)
+    || (item.type === 'CAMPAIGN_SKU' && typeof item.campaignId !== 'string')) {
+    throw invalidResponse()
+  }
+  return item
+}
+
 export const opsApi = {
   async me() {
     return checkCurrentUser(await request<CurrentUser | null>('/auth/me'))
@@ -480,6 +525,26 @@ export const opsApi = {
       method: 'PUT', body: { allowedPlayTypes },
     })
     return checkGameplay(data)
+  },
+
+  async listEnforcementActivities(filters: EnforcementFilters, page: number, signal?: AbortSignal) {
+    const query = new URLSearchParams({ page: String(page), size: '20' })
+    for (const [field, value] of Object.entries(filters)) {
+      if (value) query.set(field, value)
+    }
+    const result = await request<EnforcementPage>(`/activity-enforcement?${query}`, { signal })
+    if (!result || !Array.isArray(result.items) || typeof result.hasMore !== 'boolean') throw invalidResponse()
+    result.items.forEach(checkEnforcementActivity)
+    return result
+  },
+
+  async takeDownActivity({ type, id, campaignId, mallId, merchantId }: EnforcementTarget, reason: string) {
+    const data = await request<EnforcementActivity>('/activity-enforcement/takedowns', {
+      method: 'POST', body: { type, id, campaignId, mallId, merchantId, reason },
+    })
+    const result = checkEnforcementActivity(data)
+    if (result.status !== 'PROCESSING' && result.status !== 'TAKEN_DOWN') throw invalidResponse()
+    return result
   },
 
   getWorkbench(signal?: AbortSignal) {
