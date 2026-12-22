@@ -100,6 +100,9 @@ Content-Type: application/json</code></pre>
           <div><dt>SKU 复核</dt><dd>按店铺和 <code>skuIds</code> 回传店铺资格、SKU 当前原价和可售状态。每批复核 1 至 100 个不同 SKU。</dd></div>
         </dl>
         <p>商城使用稳定且不复用的店铺编号。授权与商品服务的 <code>externalShopId</code> 和交易接口的 <code>merchantId</code> 使用同一个编号。</p>
+
+        <h3>配置老带新资格查询</h3>
+        <p>商城开发者在「我的商城」的接入详情配置本商城的资格查询地址和服务凭证。老带新试算和锁单时，团一团向该地址发送带 <code>userId</code> 的 GET 请求，商城返回 <code>accountCreatedAt</code> 和 <code>completedOrderCount</code>。</p>
       </section>
 
       <section id="trade" aria-labelledby="docs-trade">

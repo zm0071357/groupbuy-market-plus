@@ -8,6 +8,7 @@ import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
+import okhttp3.logging.HttpLoggingInterceptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -26,23 +27,41 @@ public class CustomerProfileGateway implements CustomerProfilePort {
     private static final long MAX_RESPONSE_BYTES = 4096;
     private final OkHttpClient client;
     private final ObjectMapper objectMapper;
-    private final HttpUrl endpoint;
-    private final String token;
+    private final CustomerProfileConfigurationReader configuration;
+    private final HttpUrl legacyEndpoint;
+    private final String legacyToken;
 
     /** 沿用现有连接池，资格查询总超时为 2 秒。 */
     public CustomerProfileGateway(OkHttpClient client, ObjectMapper objectMapper,
+                                  CustomerProfileConfigurationReader configuration,
                                   @Value("${groupbuy.customer-profile.url:${GROUPBUY_CUSTOMER_PROFILE_URL:}}") String url,
                                   @Value("${groupbuy.customer-profile.token:${GROUPBUY_CUSTOMER_PROFILE_TOKEN:}}") String token) {
-        this.client = client.newBuilder().callTimeout(2, TimeUnit.SECONDS)
+        OkHttpClient.Builder builder = client.newBuilder();
+        // 资格查询携带凭证和用户编号，禁用继承的请求日志。
+        builder.interceptors().removeIf(HttpLoggingInterceptor.class::isInstance);
+        builder.networkInterceptors().removeIf(HttpLoggingInterceptor.class::isInstance);
+        this.client = builder.callTimeout(2, TimeUnit.SECONDS)
                 .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
         this.objectMapper = objectMapper;
-        this.endpoint = HttpUrl.parse(url);
-        this.token = token;
+        this.configuration = configuration;
+        this.legacyEndpoint = HttpUrl.parse(url);
+        this.legacyToken = token;
     }
 
-    /** 仅按平台用户标识查询，商城负责按已完成状态统计订单。 */
+    /** 资格查询使用对应商城配置，商城配置不可用时拒绝查询。 */
+    @Override
+    public Optional<CustomerProfile> findByMallIdAndUserId(String mallId, String userId) {
+        return configuration.find(mallId)
+                .flatMap(destination -> find(destination.url(), destination.credential(), userId));
+    }
+
+    /** 仅供历史无商城归属的活动查询账号信息。 */
     @Override
     public Optional<CustomerProfile> findByUserId(String userId) {
+        return find(legacyEndpoint, legacyToken, userId);
+    }
+
+    private Optional<CustomerProfile> find(HttpUrl endpoint, String token, String userId) {
         if (endpoint == null) {
             return Optional.empty();
         }

@@ -65,7 +65,7 @@ public class IndexCaseService implements IIndexCaseService {
             skipGroup = new SkipGroup(activity.getSkipGroupPrice(), balance);
         }
         CustomerEligibility customerEligibility = oldBringsNewEnabled
-                ? customerEligibility(product.getUserId(), eligible, canOpen)
+                ? customerEligibility(owner, product.getUserId(), eligible, canOpen)
                 : null;
 
         return new Result(trial, tiers, visibleTeams(teams, eligible), statistics, teamSnapshotTimeMillis,
@@ -92,11 +92,11 @@ public class IndexCaseService implements IIndexCaseService {
                 .toList();
     }
 
-    private CustomerEligibility customerEligibility(String userId, boolean eligible, boolean canOpen) {
+    private CustomerEligibility customerEligibility(ActivityOwnerVO owner, String userId, boolean eligible, boolean canOpen) {
         if (!eligible) {
             return new CustomerEligibility(ResponseCodeEnum.E0033, ResponseCodeEnum.E0033);
         }
-        CustomerEligibilityService.Qualification qualification = customerEligibilityService.qualify(userId);
+        CustomerEligibilityService.Qualification qualification = customerEligibilityService.qualify(owner, userId);
         return new CustomerEligibility(canOpen ? qualification.rejection(false) : ResponseCodeEnum.E0038,
                 qualification.rejection(true));
     }

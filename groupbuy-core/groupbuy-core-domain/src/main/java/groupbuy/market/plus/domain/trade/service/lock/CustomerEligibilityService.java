@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.trade.service.lock;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import org.springframework.stereotype.Service;
@@ -42,8 +43,11 @@ public class CustomerEligibilityService {
     }
 
     /** 注册未满七天且已完成订单不超过三单的用户为新客。 */
-    public Qualification qualify(String userId) {
-        CustomerProfilePort.CustomerProfile profile = customerProfilePort.findByUserId(userId).orElse(null);
+    public Qualification qualify(ActivityOwnerVO owner, String userId) {
+        var result = owner == null || owner.isLegacy()
+                ? customerProfilePort.findByUserId(userId)
+                : customerProfilePort.findByMallIdAndUserId(owner.getMallId(), userId);
+        CustomerProfilePort.CustomerProfile profile = result.orElse(null);
         Instant now = clock.instant();
         if (profile == null || profile.accountCreatedAt() == null || profile.accountCreatedAt().isAfter(now)
                 || profile.completedOrderCount() < 0) {

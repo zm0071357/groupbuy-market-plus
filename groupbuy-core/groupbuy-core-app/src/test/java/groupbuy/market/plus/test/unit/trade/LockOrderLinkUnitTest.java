@@ -1,5 +1,6 @@
 package groupbuy.market.plus.test.unit.trade;
 
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort.CustomerProfile;
@@ -220,6 +221,35 @@ public class LockOrderLinkUnitTest {
         assertReject(joiningRequest(TEAM_ID, null), ResponseCodeEnum.E0049);
         assertReject(joiningRequest(TEAM_ID, null), ResponseCodeEnum.E0049);
         verify(tradeRepository, never()).occupyTeamStock(anyInt(), anyInt(), anyString(), anyString());
+    }
+
+    @Test
+    public void mallLockUsesAuthenticatedMallForJoiningAndNeverFallsBackForUnconfiguredMall() throws Exception {
+        ActivityOwnerVO ownerA = ActivityOwnerVO.merchant("mall-a", "shop");
+        ActivityOwnerVO ownerB = ActivityOwnerVO.merchant("mall-b", "shop");
+        ActivityOwnerVO missing = ActivityOwnerVO.merchant("mall-unconfigured", "shop");
+        ActivityEntity activity = tradeRepository.getActivityById(ACTIVITY_ID);
+        GroupBuyTeamEntity team = buildTeam(ACTIVITY_ID, TeamStatusEnum.PROGRESS, 600_000);
+        team.setEligibilityShopId("frozen-shop");
+        for (ActivityOwnerVO owner : new ActivityOwnerVO[]{ownerA, ownerB, missing}) {
+            when(tradeRepository.getActivityById(owner, ACTIVITY_ID)).thenReturn(activity);
+            when(tradeRepository.getTeamById(owner, TEAM_ID)).thenReturn(team);
+        }
+        when(customerProfiles.findByMallIdAndUserId("mall-a", USER_ID))
+                .thenReturn(Optional.of(new CustomerProfile(RECENTLY_REGISTERED, 3)));
+        when(customerProfiles.findByMallIdAndUserId("mall-b", USER_ID))
+                .thenReturn(Optional.of(new CustomerProfile(RECENTLY_REGISTERED, 4)));
+
+        CheckLockEntity joining = joiningRequest(TEAM_ID, null);
+        joining.setOwner(ownerA);
+        Assert.assertFalse(lockOrderLink.apply(joining, new LockOrderLinkFactory.DynamicContext()).getIsHeader());
+        joining.setOwner(ownerB);
+        assertReject(joining, ResponseCodeEnum.E0048);
+        joining.setOwner(missing);
+        assertReject(joining, ResponseCodeEnum.E0049);
+
+        verify(customerProfiles, never()).findByUserId(USER_ID);
+        verify(tradeRepository, times(1)).occupyTeamStock(anyInt(), anyInt(), anyString(), anyString());
     }
 
     private void configureOldBringsNewTeam() {
