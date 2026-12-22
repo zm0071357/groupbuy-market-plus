@@ -38,6 +38,11 @@ public class ShopCampaignEnrollmentRepositoryAdapter implements ShopCampaignEnro
     }
 
     @Override
+    public Optional<Enrollment> findForUpdate(String mallId, String merchantId, long campaignId, long id) {
+        return Optional.ofNullable(dao.findForUpdate(mallId, merchantId, campaignId, id)).map(this::fromRow);
+    }
+
+    @Override
     public List<Enrollment> list(String mallId, String merchantId, Long campaignId, String reviewType, int offset, int take) {
         return dao.list(mallId, merchantId, campaignId, reviewType, offset, take).stream().map(this::fromRow).toList();
     }

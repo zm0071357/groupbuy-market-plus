@@ -7,6 +7,8 @@ import groupbuy.ops.domain.activity.daily.adapter.port.ShopDailyCorePort;
 import groupbuy.ops.domain.activity.daily.adapter.repository.ShopDailyRepository;
 import groupbuy.ops.domain.activity.daily.service.ShopDailyRules;
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
+import groupbuy.ops.domain.mall.management.adapter.repository.MallGameplayRepository;
+import groupbuy.ops.domain.mall.management.model.valobj.MallGameplay;
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
@@ -30,20 +32,22 @@ public class ShopDailyCaseService {
     private final ShopSkuPort catalog;
     private final ShopDailyCorePort core;
     private final CampaignSkuReservationPort campaignReservations;
+    private final MallGameplayRepository gameplay;
     private final Clock clock;
 
     @Autowired
     public ShopDailyCaseService(ShopDailyRepository repository, ShopSkuPort catalog, ShopDailyCorePort core,
-                                CampaignSkuReservationPort campaignReservations) {
-        this(repository, catalog, core, campaignReservations, Clock.systemUTC());
+                                CampaignSkuReservationPort campaignReservations, MallGameplayRepository gameplay) {
+        this(repository, catalog, core, campaignReservations, gameplay, Clock.systemUTC());
     }
 
     ShopDailyCaseService(ShopDailyRepository repository, ShopSkuPort catalog, ShopDailyCorePort core,
-                         CampaignSkuReservationPort campaignReservations, Clock clock) {
+                         CampaignSkuReservationPort campaignReservations, MallGameplayRepository gameplay, Clock clock) {
         this.repository = repository;
         this.catalog = catalog;
         this.core = core;
         this.campaignReservations = campaignReservations;
+        this.gameplay = gameplay;
         this.clock = clock;
     }
 
@@ -75,8 +79,11 @@ public class ShopDailyCaseService {
         var created = new ShopDailyActivity(UUID.randomUUID().toString(), shop.mallId(), shop.merchantId(),
                 shop.grant().externalShopId(), 1, DRAFT, spec, quote.sku().name(), quote.sku().originalPrice(),
                 null, null, null, null);
-        repository.insert(created);
-        return created;
+        return gameplay.withCurrent(shop.mallId(), policy -> {
+            requireGameplay(policy, spec);
+            repository.insert(created);
+            return created;
+        });
     }
 
     /** 一次保存完整的新配置，失败时不改变原排期。 */
@@ -90,15 +97,18 @@ public class ShopDailyCaseService {
         if (current.status() == SCHEDULED) {
             ensureNoCoreOverlap(shop, spec);
         }
-        return repository.withShopLock(shop.mallId(), shop.merchantId(), () -> {
-            var previous = detail(shop, id);
-            requireEditable(previous, version);
-            requireFuture(spec);
-            var revised = previous.revise(spec, quote.sku().name(), quote.sku().originalPrice());
-            if (revised.status() == SCHEDULED) {
-                ensureNoOverlap(revised);
-            }
-            return replace(previous, revised);
+        return gameplay.withCurrent(shop.mallId(), policy -> {
+            requireGameplay(policy, spec);
+            return repository.withShopLock(shop.mallId(), shop.merchantId(), () -> {
+                var previous = detail(shop, id);
+                requireEditable(previous, version);
+                requireFuture(spec);
+                var revised = previous.revise(spec, quote.sku().name(), quote.sku().originalPrice());
+                if (revised.status() == SCHEDULED) {
+                    ensureNoOverlap(revised);
+                }
+                return replace(previous, revised);
+            });
         });
     }
 
@@ -113,13 +123,16 @@ public class ShopDailyCaseService {
         Quote quote = quote(shop, current.spec().skuId());
         validate(current.spec(), quote, current.originalPrice());
         ensureNoCoreOverlap(shop, current.spec());
-        return repository.withShopLock(shop.mallId(), shop.merchantId(), () -> {
-            var previous = detail(shop, id);
-            requireVersion(previous, version);
-            requireFuture(previous.spec());
-            var revised = previous.schedule();
-            ensureNoOverlap(revised);
-            return replace(previous, revised);
+        return gameplay.withCurrent(shop.mallId(), policy -> {
+            requireGameplay(policy, current.spec());
+            return repository.withShopLock(shop.mallId(), shop.merchantId(), () -> {
+                var previous = detail(shop, id);
+                requireVersion(previous, version);
+                requireFuture(previous.spec());
+                var revised = previous.schedule();
+                ensureNoOverlap(revised);
+                return replace(previous, revised);
+            });
         });
     }
 
@@ -230,6 +243,12 @@ public class ShopDailyCaseService {
             throw ShopDailyRules.invalid("商品已下架、不存在或不属于本店");
         }
         return item;
+    }
+
+    private static void requireGameplay(MallGameplay policy, Spec spec) {
+        if (!policy.allows(spec.playType())) {
+            throw ShopDailyRules.invalid("团一团平台未开放此拼团玩法");
+        }
     }
 
     private static void validate(Spec spec, Quote quote, java.math.BigDecimal originalPrice) {

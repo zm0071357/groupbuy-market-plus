@@ -6,9 +6,13 @@ import groupbuy.ops.cases.activity.campaign.MallCampaignCaseService;
 import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
+import groupbuy.ops.domain.activity.campaign.adapter.port.CampaignSkuEnforcementPort;
 import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort;
 import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort.Published;
+import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
 import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopMallStatusPort;
+import groupbuy.ops.domain.mall.management.adapter.repository.MallGameplayRepository;
+import groupbuy.ops.domain.mall.management.model.valobj.MallGameplay;
 import groupbuy.ops.domain.shop.onboarding.model.valobj.AuthorizedShopVO;
 import groupbuy.ops.infrastructure.adapter.repository.MallCampaignRepository;
 import groupbuy.ops.infrastructure.dao.ICampaignDao;
@@ -22,13 +26,16 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -47,8 +54,12 @@ class MallCampaignWorkflowIntegrationTest {
             new Tier(4, Strategy.MJ, new BigDecimal("20.00"), new BigDecimal("50.00"))));
     private static final Rules RULES = new Rules(List.of(Play.ORDINARY, Play.TIERED), List.of(Strategy.N, Strategy.MJ),
             2, 8, 10, 60);
+    private final MallGameplayRepository gameplay = mock(MallGameplayRepository.class);
+    private final ShopSkuPort catalog = mock(ShopSkuPort.class);
+    private final CampaignSkuEnforcementPort enforcement = mock(CampaignSkuEnforcementPort.class);
     private final ICampaignCorePort core = mock(ICampaignCorePort.class);
     private JdbcTemplate jdbc;
+    private TransactionTemplate policyTransaction;
     private MallCampaignCaseService service;
 
     @BeforeEach
@@ -65,8 +76,11 @@ class MallCampaignWorkflowIntegrationTest {
         when(shops.requireActiveShop(SHOPPER, 101)).thenReturn(new AuthorizedShopVO(101, MALL, "shop-b", "茶叶店"));
         var malls = mock(IShopMallStatusPort.class);
         when(malls.isEnabled(MALL)).thenReturn(true);
+        var transactions = new DataSourceTransactionManager(dataSource);
+        policyTransaction = new TransactionTemplate(transactions);
+        allow(MallGameplay.ALL);
         service = new MallCampaignCaseService(new MallCampaignRepository(dao, new ObjectMapper()), core, shops, malls,
-                new DataSourceTransactionManager(dataSource));
+                transactions, gameplay, catalog, enforcement);
     }
 
     @Test
@@ -83,6 +97,62 @@ class MallCampaignWorkflowIntegrationTest {
         assertThat(service.publish(OWNER, MALL, one).status()).isEqualTo(CampaignStatus.PUBLISHED);
         assertThatThrownBy(() -> service.publish(OWNER, MALL, two)).hasMessageContaining("时间不能重叠");
         assertThatThrownBy(() -> service.listForMall(OWNER, "mall-b", 0, 20)).isInstanceOf(MerchantException.class);
+    }
+
+    @Test
+    void currentGameplayIsCheckedBeforeApprovingPendingSku() {
+        long campaignId = service.create(OWNER, MALL, draft()).id();
+        service.publish(OWNER, MALL, campaignId);
+        Submission previouslyApproved = service.submit(SHOPPER, 100, campaignId, OFFER);
+        service.review(OWNER, MALL, campaignId, previouslyApproved.id(), true, null);
+        Submission pending = service.submit(SHOPPER, 101, campaignId, OFFER);
+        allow(MallGameplay.parse(List.of("ORDINARY")));
+
+        assertThatThrownBy(() -> service.review(OWNER, MALL, campaignId, pending.id(), true, null))
+                .isInstanceOf(MerchantException.class).hasMessageContaining("平台未开放");
+        assertThat(service.shopSubmissions(SHOPPER, 101, campaignId, 0, 20).get(0).status())
+                .isEqualTo(SubmissionStatus.PENDING);
+        assertThat(service.shopSubmissions(SHOPPER, 100, campaignId, 0, 20).get(0).status())
+                .isEqualTo(SubmissionStatus.APPROVED);
+        assertThat(service.publish(OWNER, MALL, campaignId).status()).isEqualTo(CampaignStatus.PUBLISHED);
+    }
+
+    @Test
+    void configuredStoreRestrictionAppliesToLegacyCampaignSubmissionAndApproval() {
+        long campaignId = service.create(OWNER, MALL, draft()).id();
+        service.publish(OWNER, MALL, campaignId);
+        Submission pending = service.submit(SHOPPER, 100, campaignId, OFFER);
+        when(catalog.verifyIfConfigured(eq(MALL), eq("shop-a"), eq(List.of(OFFER.goodsId()))))
+                .thenReturn(Optional.of(new ShopSkuPort.Verification("ACTIVE", List.of(), List.of("ORDINARY"),
+                        null, null, Instant.now())));
+
+        assertThatThrownBy(() -> service.submit(SHOPPER, 100, campaignId, OFFER))
+                .isInstanceOf(MerchantException.class).hasMessageContaining("商城未向该店铺开放");
+        assertThatThrownBy(() -> service.review(OWNER, MALL, campaignId, pending.id(), true, null))
+                .isInstanceOf(MerchantException.class).hasMessageContaining("商城未向该店铺开放");
+        assertThat(service.shopSubmissions(SHOPPER, 100, campaignId, 0, 20).get(0).status())
+                .isEqualTo(SubmissionStatus.PENDING);
+    }
+
+    @Test
+    void platformSkuBanBlocksSubmissionAndApprovalThroughTheLegacyChannel() {
+        long campaignId = service.create(OWNER, MALL, draft()).id();
+        service.publish(OWNER, MALL, campaignId);
+        var pending = service.submit(SHOPPER, 100, campaignId, OFFER);
+        when(enforcement.isCampaignSkuTakenDown(MALL, "shop-a", campaignId, "bean")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.review(OWNER, MALL, campaignId, pending.id(), true, null))
+                .isInstanceOf(MerchantException.class).hasMessageContaining("已被平台下架");
+        assertThatThrownBy(() -> service.submit(SHOPPER, 100, campaignId, OFFER))
+                .isInstanceOf(MerchantException.class).hasMessageContaining("已被平台下架");
+        assertThat(service.mallSubmissions(OWNER, MALL, campaignId, 0, 20).get(0).status())
+                .isEqualTo(SubmissionStatus.PENDING);
+    }
+
+    private void allow(MallGameplay policy) {
+        when(gameplay.withCurrent(eq(MALL), any()))
+                .thenAnswer(call -> policyTransaction.execute(status ->
+                        call.<Function<MallGameplay, ?>>getArgument(1).apply(policy)));
     }
 
     @Test

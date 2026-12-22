@@ -69,6 +69,14 @@ public final class ShopCampaignEnrollmentModels {
             return replace(target, reviewStatus, reviewReason, detail, coreId, next);
         }
 
+        /** 记录平台下架决定，并终止待复审方案的审核资格。 */
+        public Enrollment beginPlatformTakedown(String explanation) {
+            if (reviewStatus == ReviewStatus.PENDING) {
+                return replace(Status.ENDING, ReviewStatus.REJECTED, explanation, explanation, activityId, null);
+            }
+            return move(Status.ENDING, explanation, activityId, null);
+        }
+
         /** 解除排期，并取消尚未处理的改价。 */
         public Enrollment withdraw() {
             return new Enrollment(id, campaignId, mallId, merchantId, externalShopId, shopName, skuId, goodsName,

@@ -88,6 +88,11 @@ public class MallCampaignRepository implements ICampaignRepository {
     }
 
     @Override
+    public Submission findScopedSkuForUpdate(String mallId, String merchantId, long campaignId, String skuId) {
+        return submission(dao.findScopedSkuForUpdate(mallId, merchantId, campaignId, skuId));
+    }
+
+    @Override
     public long insertSubmission(Campaign campaign, long shopId, String merchantId, long actorId, Offer offer) {
         Map<String, Object> row = new HashMap<>(Map.of("campaign", campaign, "shopId", shopId, "merchantId", merchantId,
                 "actorId", Long.toString(actorId), "goodsId", offer.goodsId(), "offer", json(offer)));

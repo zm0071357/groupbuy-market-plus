@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.MallGameplayDao">
+    <!-- 首次使用时先建立默认授权行，使未配置商城的授权修改也参与同一行锁。 -->
+    <insert id="ensureExists">
+        INSERT INTO ops_mall_gameplay_policy (mall_id) VALUES (#{mallId})
+        ON DUPLICATE KEY UPDATE mall_id = mall_id
+    </insert>
+
+    <resultMap id="gameplayView" type="groupbuy.ops.infrastructure.dao.po.MallGameplayPO">
+        <constructor>
+            <arg column="allowed_mask" javaType="_int"/>
+            <arg column="actor_id" javaType="java.lang.Long"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+            <arg column="outcome" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 在同一条查询中读取权限及对应的最后一次变更，只开放本商城的玩法审计。 -->
+    <select id="view" resultMap="gameplayView">
+        SELECT policy.allowed_mask, audit.actor_id, audit.created_at, audit.outcome
+        FROM ops_mall_gameplay_policy policy
+        LEFT JOIN ops_audit_log audit ON audit.id = (
+            SELECT id FROM ops_audit_log
+            WHERE action = 'UPDATE_MALL_GAMEPLAY' AND target = #{mallId}
+            ORDER BY id DESC LIMIT 1
+        )
+        WHERE policy.mall_id = #{mallId}
+    </select>
+
+    <select id="lock" resultType="java.lang.Integer">
+        SELECT allowed_mask FROM ops_mall_gameplay_policy WHERE mall_id = #{mallId} FOR UPDATE
+    </select>
+
+    <update id="update">
+        UPDATE ops_mall_gameplay_policy SET allowed_mask = #{mask} WHERE mall_id = #{mallId}
+    </update>
+</mapper>

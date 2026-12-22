@@ -82,6 +82,12 @@ public class CoreShopDailyGateway implements ShopDailyCorePort {
         end(activity, "shop-daily");
     }
 
+    @Override
+    public void endDirect(String mallId, String merchantId, long activityId) {
+        call("internal/ops/v1/direct-mall-activities/" + activityId + "/end", "POST",
+                Map.of("mallId", mallId, "merchantId", merchantId), false);
+    }
+
     void end(ShopDailyActivity activity, String route) {
         call(activity, route, "POST", "/end", scope(activity));
     }

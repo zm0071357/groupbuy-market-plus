@@ -32,6 +32,7 @@ import { ALL_NAVIGATION, canAccessNavigation } from './system-navigation'
 const workbenchViews = {
   users: UsersView, roles: RolesView, permissions: PermissionsView, menus: MenusView,
   workbench: DashboardView, applications: ApplicationsView, 'mall-recovery': DeveloperMallRecoveryView, 'shop-applications': ShopApplicationsView, malls: MallConfigView,
+  'activity-enforcement': () => import('./views/ActivityEnforcementView.vue'),
   'dcc-config': () => import('./views/DccConfigView.vue'),
 }
 

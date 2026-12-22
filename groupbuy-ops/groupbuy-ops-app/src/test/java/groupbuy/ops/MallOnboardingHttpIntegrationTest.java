@@ -369,6 +369,98 @@ class MallOnboardingHttpIntegrationTest {
     }
 
     @Test
+    void gameplayRequiresOperatorSessionAndPersistsExplicitEmptySelection() throws Exception {
+        jdbc.execute("""
+                CREATE TABLE ops_mall_gameplay_policy (
+                    mall_id VARCHAR(32) PRIMARY KEY,
+                    allowed_mask TINYINT NOT NULL DEFAULT 15
+                )
+                """);
+        jdbc.update("""
+                INSERT INTO ops_permission (code, parent_code, label, permission_kind, sort_order)
+                VALUES ('config:mall:gameplay', 'config:mall', '商城玩法授权', 'ACTION', 66)
+                """);
+        jdbc.update("""
+                INSERT INTO ops_role_permission (role_code, permission_code)
+                VALUES ('OPERATOR', 'config:mall:gameplay')
+                """);
+        String path = MANAGED + "/gameplay-mall/gameplay";
+        String empty = """
+                {"allowedPlayTypes":[]}
+                """;
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(put(path).contentType(APPLICATION_JSON).content(empty)).andExpect(status().isUnauthorized());
+
+        var developer = createManagedUser("gameplay-developer", "DEVELOPER");
+        assertThat(developer.path("user").path("permissionCodes").toString()).doesNotContain("config:mall:gameplay");
+        String developerToken = "Bearer " + developer.path("token").asText();
+        mvc.perform(get(path).header("Authorization", developerToken)).andExpect(status().isForbidden());
+        mvc.perform(put(path).header("Authorization", developerToken).contentType(APPLICATION_JSON).content(empty))
+                .andExpect(status().isForbidden());
+
+        var operator = createManagedUser("gameplay-operator", "OPERATOR");
+        assertThat(operator.path("user").path("permissionCodes").toString()).contains("config:mall:gameplay");
+        String operatorToken = "Bearer " + operator.path("token").asText();
+        mvc.perform(get(path).header("Authorization", operatorToken)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowedPlayTypes.length()").value(4));
+        mvc.perform(get(MANAGED + "/gameplay-mall-absent/gameplay").header("Authorization", operatorToken))
+                .andExpect(status().isNotFound());
+        mvc.perform(put(path).header("Authorization", operatorToken).contentType(APPLICATION_JSON).content("""
+                        {"allowedPlayTypes":["LADDER","LADDER"]}
+                        """)).andExpect(status().isBadRequest());
+        mvc.perform(put(path).header("Authorization", operatorToken).contentType(APPLICATION_JSON).content(empty))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.allowedPlayTypes").isEmpty())
+                .andExpect(jsonPath("$.data.latestChange.description").value("成功：普通、阶梯、老带新、免拼→全部关闭"));
+        mvc.perform(get(path).header("Authorization", operatorToken)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowedPlayTypes").isEmpty())
+                .andExpect(jsonPath("$.data.latestChange.actorId").isString())
+                .andExpect(jsonPath("$.data.latestChange.changedAt").isString());
+        assertThat(jdbc.queryForList("""
+                SELECT outcome FROM ops_audit_log WHERE action = 'UPDATE_MALL_GAMEPLAY' AND target = 'gameplay-mall'
+                """, String.class)).containsExactly("成功：普通、阶梯、老带新、免拼→全部关闭");
+    }
+
+    @Test
+    void activityEnforcementUsesPlatformOperatorSession() throws Exception {
+        jdbc.update("""
+                INSERT INTO ops_permission (code, parent_code, label, permission_kind, sort_order)
+                VALUES ('activity:enforcement', NULL, '活动监管', 'MENU', 100)
+                """);
+        jdbc.update("""
+                INSERT INTO ops_role_permission (role_code, permission_code)
+                VALUES ('OPERATOR', 'activity:enforcement')
+                """);
+        String path = "/ops/api/v1/activity-enforcement";
+        String body = """
+                {"type":"DAILY","id":"direct-71","mallId":"managed-mall","merchantId":"shop-a","reason":"违规"}
+                """;
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(post(path + "/takedowns").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+
+        var developer = createManagedUser("enforcement-developer", "DEVELOPER");
+        String developerToken = "Bearer " + developer.path("token").asText();
+        mvc.perform(get(path).header("Authorization", developerToken)).andExpect(status().isForbidden());
+        mvc.perform(post(path + "/takedowns").header("Authorization", developerToken)
+                .contentType(APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+
+        var operator = createManagedUser("enforcement-operator", "OPERATOR");
+        assertThat(operator.path("user").path("permissionCodes").toString()).contains("activity:enforcement");
+        mvc.perform(get(path).param("size", "0").header("Authorization", "Bearer " + operator.path("token").asText()))
+                .andExpect(status().isBadRequest());
+    }
+
+    private JsonNode createManagedUser(String username, String role) throws Exception {
+        mvc.perform(post("/ops/api/v1/system/users").header("Authorization", admin())
+                        .contentType(APPLICATION_JSON).content("""
+                                {"username":"%s","displayName":"玩法测试人员","password":"gameplay-password","roles":["%s"]}
+                                """.formatted(username, role))).andExpect(status().isOk());
+        return data(mvc.perform(post("/ops/api/v1/auth/login").contentType(APPLICATION_JSON).content("""
+                        {"username":"%s","password":"gameplay-password"}
+                        """.formatted(username))).andExpect(status().isOk()));
+    }
+
+    @Test
     void dccIsReadOnlyForOperatorsAndDevelopersAndWritableForSuperAdmin() throws Exception {
         String admin = admin();
         String path = "/ops/api/v1/config/dcc";
@@ -430,6 +522,7 @@ class MallOnboardingHttpIntegrationTest {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/admin/group-buy/malls/onboarding/", MallOnboardingHttpIntegrationTest::registerCore);
             server.createContext("/admin/group-buy/malls", MallOnboardingHttpIntegrationTest::manageCore);
+            server.createContext("/admin/group-buy/malls/gameplay-mall", MallOnboardingHttpIntegrationTest::gameplayMallProfile);
             server.createContext("/admin/group-buy/dcc/config", MallOnboardingHttpIntegrationTest::manageDcc);
             server.start();
             return server;
@@ -461,6 +554,23 @@ class MallOnboardingHttpIntegrationTest {
                 respond(exchange, CORE_MAPPER.writeValueAsString(java.util.Map.of("code", "0000", "data",
                         java.util.Map.of("key", key, "value", value))));
             }
+        }
+    }
+
+    private static void gameplayMallProfile(HttpExchange exchange) throws IOException {
+        try (exchange) {
+            if (!("Bearer " + CORE_TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                exchange.sendResponseHeaders(403, -1);
+                return;
+            }
+            if (!"GET".equals(exchange.getRequestMethod())
+                    || !"/admin/group-buy/malls/gameplay-mall".equals(exchange.getRequestURI().getPath())) {
+                exchange.sendResponseHeaders(404, -1);
+                return;
+            }
+            respond(exchange, """
+                    {"code":"0000","data":{"mallId":"gameplay-mall","name":"玩法授权测试","enabled":false}}
+                    """);
         }
     }
 

@@ -6,6 +6,7 @@ import groupbuy.ops.domain.account.ops.configuration.model.valobj.DccPermissionE
 import groupbuy.ops.domain.account.identity.adapter.repository.IPlatformLoginRepository;
 import groupbuy.ops.domain.account.identity.model.valobj.PlatformLoginIdentityVO;
 import groupbuy.ops.domain.account.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
+import groupbuy.ops.domain.activity.enforcement.model.valobj.ActivityEnforcementModels;
 import groupbuy.ops.domain.mall.management.model.valobj.MallManagementPermissionEnum;
 import groupbuy.ops.domain.mall.onboarding.model.valobj.MallOnboardingPermissionEnum;
 import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopOnboardingPermissionEnum;
@@ -101,6 +102,9 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
                     publishedPermissions.add(permission.code());
                 }
             }
+        }
+        if (ActivityEnforcementModels.canOperate(actor)) {
+            publishedPermissions.add(ActivityEnforcementModels.PERMISSION);
         }
         List<PermissionGrantVO> visiblePermissions = actor.permissions().stream()
                 .filter(permission -> "system".equals(permission.code()) || permission.code().startsWith("system:")

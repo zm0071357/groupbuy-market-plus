@@ -1,4 +1,4 @@
-import { LayoutDashboard, ClipboardList, KeyRound, ListTree, Shield, SlidersHorizontal, Store, UserRoundCheck, Users } from 'lucide-vue-next'
+import { LayoutDashboard, ClipboardList, KeyRound, ListTree, Shield, ShieldAlert, SlidersHorizontal, Store, UserRoundCheck, Users } from 'lucide-vue-next'
 import { CONFIG_PERMISSIONS, USER_PERMISSIONS, WORKFLOW_PERMISSIONS } from './api/ops'
 
 export const SYSTEM_NAVIGATION = [
@@ -52,6 +52,10 @@ const CONFIG_NAVIGATION = [
 
 export const NAVIGATION_GROUPS = [
   { label: '商城接入', items: ONBOARDING_NAVIGATION },
+  { label: '活动管理', items: [{
+    name: 'activity-enforcement', path: 'activity-enforcement', label: '活动监管', icon: ShieldAlert,
+    permission: CONFIG_PERMISSIONS.activityEnforcement, menuCode: null,
+  }] },
   { label: '系统管理', items: SYSTEM_NAVIGATION },
   { label: '参数配置', items: CONFIG_NAVIGATION },
 ] as const

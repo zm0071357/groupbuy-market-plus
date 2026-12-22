@@ -99,6 +99,14 @@
         select enabled from group_buy_mall where mall_id = #{mallId}
         <if test="lock">for share</if>
     </select>
+    <!-- 与 OPS 使用同一商城策略行串行判定发布与收回权限。缺少记录时默认开放全部玩法。 -->
+    <insert id="ensureGameplayPolicy">
+        insert into ops_mall_gameplay_policy (mall_id) values (#{mallId})
+        on duplicate key update mall_id = mall_id
+    </insert>
+    <select id="lockGameplayMask" resultType="int">
+        select allowed_mask from ops_mall_gameplay_policy where mall_id = #{mallId} for update
+    </select>
     <!-- 预览只检查售卖时段相交的活动，正式发布时再按当前状态锁定商品。 -->
     <select id="hasCampaignConflict" resultType="boolean">
         select exists (

@@ -1,12 +1,15 @@
 package groupbuy.market.plus.test.unit.activity;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.adapter.repository.ShopDailyActivityRepository;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.activity.service.admin.ActivityAdminService;
 import groupbuy.market.plus.domain.activity.service.admin.ShopDailyActivityService;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
 import groupbuy.market.plus.trigger.http.ShopDailyActivityController;
 import org.junit.After;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.context.annotation.Bean;
@@ -65,6 +68,23 @@ public class ShopDailyActivityHttpUnitTest {
         mvc.perform(get(BASE).param("mallId", "mall-a").param("merchantId", "shop-1"))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E0043"));
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    public void platformCanStopDirectPublishedActivityOnlyWithCoreAdminCredential() throws Exception {
+        var direct = context.getBean(ActivityAdminRepository.class);
+        when(direct.offline(OWNER, 71L)).thenReturn(true);
+        String path = "/internal/ops/v1/direct-mall-activities/71/end";
+        String body = """
+                {"mallId":"mall-a","merchantId":"shop-1"}
+                """;
+        mvc.perform(post(path).contentType("application/json").content(body))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(direct);
+        mvc.perform(post(path).header("Authorization", "Bearer " + TOKEN)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"));
+        verify(direct).offline(OWNER, 71L);
     }
 
     @Test
@@ -189,8 +209,20 @@ public class ShopDailyActivityHttpUnitTest {
         }
 
         @Bean
-        ShopDailyActivityController shopDailyActivityController(ShopDailyActivityRepository repository) {
-            return new ShopDailyActivityController(new ShopDailyActivityService(repository));
+        ActivityAdminRepository directActivities() {
+            return mock(ActivityAdminRepository.class);
+        }
+
+        @Bean
+        ActivityAdminService activityAdminService(ActivityAdminRepository directActivities) {
+            var service = new ActivityAdminService();
+            ReflectionTestUtils.setField(service, "repository", directActivities);
+            return service;
+        }
+
+        @Bean
+        ShopDailyActivityController shopDailyActivityController(ShopDailyActivityRepository repository, ActivityAdminService activityAdmin) {
+            return new ShopDailyActivityController(new ShopDailyActivityService(repository), activityAdmin);
         }
     }
 }

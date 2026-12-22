@@ -76,6 +76,7 @@ public enum ResponseCodeEnum {
     E0054("E0054", "商城标识已被其他接入占用"),
     E0055("E0055", "暂时无法确认商铺入驻请求结果，请查单或使用原提交标识重试"),
     E0056("E0056", "商城已停用，无法新增锁单"),
+    E0057("E0057", "当前商城未获准使用普通拼团"),
     ;
     private String code;
     private String info;

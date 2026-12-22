@@ -41,6 +41,11 @@ public class ShopDailyRepositoryAdapter implements ShopDailyRepository {
     }
 
     @Override
+    public Optional<ShopDailyActivity> findForUpdate(String mallId, String merchantId, String id) {
+        return Optional.ofNullable(dao.findForUpdate(mallId, merchantId, id)).map(this::read);
+    }
+
+    @Override
     public List<ShopDailyActivity> list(String mallId, String merchantId, int offset, int limit) {
         return dao.list(mallId, merchantId, offset, limit).stream().map(this::read).toList();
     }

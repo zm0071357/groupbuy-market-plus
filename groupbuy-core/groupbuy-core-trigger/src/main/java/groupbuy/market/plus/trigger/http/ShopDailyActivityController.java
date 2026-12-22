@@ -4,6 +4,7 @@ import groupbuy.market.plus.api.dto.ShopDailyActivityDTO;
 import groupbuy.market.plus.api.response.Response;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ShopDailyOfferVO;
+import groupbuy.market.plus.domain.activity.service.admin.ActivityAdminService;
 import groupbuy.market.plus.domain.activity.service.admin.ShopDailyActivityService;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
@@ -35,9 +36,11 @@ public class ShopDailyActivityController {
     private static final String DAILY_ID_PATH = "/shop-daily/{dailyId}";
     private static final String CAMPAIGN_ID_PATH = "/shop-campaign/{publicationId}";
     private final ShopDailyActivityService service;
+    private final ActivityAdminService activityAdmin;
 
-    public ShopDailyActivityController(ShopDailyActivityService service) {
+    public ShopDailyActivityController(ShopDailyActivityService service, ActivityAdminService activityAdmin) {
         this.service = service;
+        this.activityAdmin = activityAdmin;
     }
 
     /** 生效活动并返回核心编号，重试使用同一份已保存的报价。 */
@@ -108,6 +111,17 @@ public class ShopDailyActivityController {
     public ResponseEntity<Response<Void>> endCampaign(@PathVariable("publicationId") String publicationId,
                                                        @RequestBody ShopDailyActivityDTO.Owner owner) {
         service.endCampaign(publicationId, ActivityOwnerVO.merchant(owner.mallId(), owner.merchantId()));
+        return success(null);
+    }
+
+    /** 关停商城直接发布的普通团，校验商城和店铺归属并保留既有组队的补报路径。 */
+    @PostMapping("/direct-mall-activities/{activityId}/end")
+    public ResponseEntity<Response<Void>> endDirectMallActivity(@PathVariable("activityId") long activityId,
+                                                                 @RequestBody ShopDailyActivityDTO.Owner owner) {
+        if (activityId <= 0) {
+            return invalidRequest();
+        }
+        activityAdmin.offline(ActivityOwnerVO.merchant(owner.mallId(), owner.merchantId()), activityId);
         return success(null);
     }
 

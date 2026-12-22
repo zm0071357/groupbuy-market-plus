@@ -16,6 +16,9 @@ public interface ShopCampaignEnrollmentRepository extends CampaignSkuReservation
     /** 读取报名详情。商家必须指定店铺，商城审核可以查看该商城全部。 */
     Optional<Enrollment> find(String mallId, String merchantId, long campaignId, long id);
 
+    /** 锁定处置范围内的报名，读取调度最新提交的状态。 */
+    Optional<Enrollment> findForUpdate(String mallId, String merchantId, long campaignId, long id);
+
     /** 按已审核和待审核选取商城及店铺报名。 */
     List<Enrollment> list(String mallId, String merchantId, Long campaignId, String reviewType, int offset, int take);
 
