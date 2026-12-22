@@ -5,6 +5,7 @@ import groupbuy.market.plus.domain.trade.model.entity.CheckLockEntity;
 import groupbuy.market.plus.domain.trade.model.entity.CheckLockResEntity;
 import groupbuy.market.plus.domain.trade.model.entity.InviteEntity;
 import groupbuy.market.plus.domain.trade.model.entity.GroupBuyTeamEntity;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.domain.trade.service.lock.filter.ActivityFilter;
 import groupbuy.market.plus.domain.trade.service.lock.filter.CustomerEligibilityFilter;
 import groupbuy.market.plus.domain.trade.service.lock.filter.InviteFilter;
@@ -55,6 +56,9 @@ public class LockOrderLinkFactory {
 
         /** 通过活动、商品与有效期校验的参团组队。 */
         private GroupBuyTeamEntity joinedTeam;
+
+        /** 通过开团资格校验的老带新门槛。 */
+        private CustomerRuleVO openingCustomerRule;
 
         /**
          * 获取抢占key

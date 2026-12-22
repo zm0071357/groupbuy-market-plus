@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.market.plus.infrastructure.dao.CustomerRuleDao">
+    <resultMap id="customerRule" type="groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO">
+        <constructor>
+            <arg column="new_customer_days" javaType="_int"/>
+            <arg column="max_completed_orders" javaType="_int"/>
+        </constructor>
+    </resultMap>
+    <!-- 以商城编号限定归属，两项门槛由同一条记录返回。 -->
+    <select id="find" resultMap="customerRule">
+        SELECT new_customer_days, max_completed_orders
+        FROM ops_mall_customer_rule
+        WHERE mall_id = #{mallId}
+    </select>
+</mapper>

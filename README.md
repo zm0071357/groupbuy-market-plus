@@ -39,6 +39,7 @@
 | 商城与店铺授权登录 | [单点登录与授权核验](docs/shop-sso-authorization-protocol.md) |
 | SKU 搜索与开场前复核 | [商城商品服务](docs/mall-sku-service-contract.md) |
 | 老带新用户资格查询 | [按商城配置查询服务](groupbuy-ops/README.md#老带新资格查询配置) |
+| 老带新新客门槛 | [商城规则与开团快照](groupbuy-ops/README.md#老带新门槛) |
 | 平台、商城和商家的工作台 | [三个运营工作台](docs/operations-workbenches.md) |
 | 试算、锁单、支付上报及回调 | [拼团核心服务](groupbuy-core/README.md) |
 

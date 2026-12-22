@@ -7,6 +7,7 @@ import groupbuy.market.plus.api.dto.LockOrderRequestDTO;
 import groupbuy.market.plus.api.dto.LockOrderResponseDTO;
 import groupbuy.market.plus.api.response.Response;
 import groupbuy.market.plus.cases.trade.TradeCaseService;
+import groupbuy.market.plus.domain.activity.model.entity.IndexTeamEntity;
 import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
@@ -15,12 +16,14 @@ import groupbuy.market.plus.domain.activity.model.valobj.StatisticsVO;
 import groupbuy.market.plus.domain.activity.service.IndexGroupBuyMarketService;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort.CustomerProfile;
+import groupbuy.market.plus.domain.trade.adapter.port.CustomerRulePort;
 import groupbuy.market.plus.domain.trade.model.aggregate.SettleOrderAggregate;
 import groupbuy.market.plus.domain.trade.model.entity.ActivityEntity;
 import groupbuy.market.plus.domain.trade.model.entity.InviteEntity;
 import groupbuy.market.plus.domain.trade.model.entity.OrderPaySuccessEntity;
 import groupbuy.market.plus.domain.trade.model.entity.UserEntity;
 import groupbuy.market.plus.domain.trade.model.valobj.ActivityStatusEnum;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.domain.trade.model.valobj.InviteStatusEnum;
 import groupbuy.market.plus.domain.trade.service.lock.CustomerEligibilityService;
 import groupbuy.market.plus.domain.trade.service.lock.LockOrderServiceImpl;
@@ -239,10 +242,72 @@ public class TieredGroupBuyUnitTest {
     }
 
     @Test
+    public void productTrialUsesOneLiveProfileForCurrentAndExistingTeamRules() throws Exception {
+        var owner = ActivityOwnerVO.merchant("mall-a", "shop");
+        var now = Instant.parse("2026-12-03T10:00:00Z");
+        var eligibility = new CustomerEligibilityService();
+        var profiles = mock(CustomerProfilePort.class);
+        var rules = mock(CustomerRulePort.class);
+        ReflectionTestUtils.setField(eligibility, "customerProfilePort", profiles);
+        ReflectionTestUtils.setField(eligibility, "customerRulePort", rules);
+        ReflectionTestUtils.setField(eligibility, "clock", Clock.fixed(now, ZoneOffset.UTC));
+        var index = indexController(eligibility);
+        ActivityVO activity = setTrial(TIERS, "100");
+        activity.setEligibilityShopId("shop");
+        when(profiles.findByMallIdAndUserId("mall-a", "buyer"))
+                .thenReturn(Optional.of(new CustomerProfile(now.minusSeconds(10 * 86400L), 2)));
+        when(rules.findByMallId("mall-a")).thenReturn(Optional.of(new CustomerRuleVO(14, 3)));
+        when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID, owner)).thenReturn(StatisticsVO.builder().build());
+        when(trialService.getTeamList(ACTIVITY_ID, "buyer", GOODS_ID, ActivityOwnerVO.OPEN_SOURCE,
+                ActivityOwnerVO.OPEN_CHANNEL, 1, 2, owner)).thenReturn(List.of(
+                IndexTeamEntity.builder().teamId("older-team").customerRule(CustomerRuleVO.DEFAULT).build(),
+                IndexTeamEntity.builder().teamId("newer-team").customerRule(new CustomerRuleVO(14, 3)).build(),
+                IndexTeamEntity.builder().teamId("ordinary-team").build(),
+                IndexTeamEntity.builder().teamId("full").customerRule(new CustomerRuleVO(14, 3))
+                        .lockCount(2).targetCount(2).build(),
+                IndexTeamEntity.builder().teamId("expired").customerRule(new CustomerRuleVO(14, 3))
+                        .endTime(new Date(0)).build(),
+                IndexTeamEntity.builder().teamId("joined").customerRule(new CustomerRuleVO(14, 3))
+                        .alreadyJoined(true).build()));
+        IndexRequestDTO request = new ObjectMapper().readValue("""
+                {"userId":"buyer","goodsId":"%s","merchantId":"shop"}
+                """.formatted(GOODS_ID), IndexRequestDTO.class);
+
+        var result = index.index("mall-a", request).getData();
+        assertEquals(new IndexResponseDTO.CustomerEligibility(false, true, "E0047", null),
+                result.getCustomerEligibility());
+        assertEquals(Boolean.FALSE, result.getTeamList().get(0).getCanJoin());
+        assertEquals("E0048", result.getTeamList().get(0).getJoinRejectCode());
+        assertEquals(Boolean.TRUE, result.getTeamList().get(1).getCanJoin());
+        assertNull(result.getTeamList().get(1).getJoinRejectCode());
+        assertNull(result.getTeamList().get(2).getCanJoin());
+        assertEquals("E0012", result.getTeamList().get(3).getJoinRejectCode());
+        assertEquals("E0029", result.getTeamList().get(4).getJoinRejectCode());
+        assertEquals("E0009", result.getTeamList().get(5).getJoinRejectCode());
+        verify(profiles).findByMallIdAndUserId("mall-a", "buyer");
+
+        activity.setOpeningEnabled(false);
+        var closed = index.index("mall-a", request).getData();
+        assertEquals(new IndexResponseDTO.CustomerEligibility(false, true, "E0038", null), closed.getCustomerEligibility());
+        assertEquals(Boolean.FALSE, closed.getTeamList().get(1).getCanJoin());
+        assertEquals("E0038", closed.getTeamList().get(1).getJoinRejectCode());
+        activity.setOpeningEnabled(null);
+
+        // 活动只影响新团玩法，试算仍需返回已有老带新团的资格。
+        activity.setEligibilityShopId(null);
+        var ordinaryNow = index.index("mall-a", request).getData();
+        assertNull(ordinaryNow.getCustomerEligibility());
+        assertEquals(Boolean.TRUE, ordinaryNow.getTeamList().get(1).getCanJoin());
+        verify(profiles, times(3)).findByMallIdAndUserId("mall-a", "buyer");
+        verify(rules, times(2)).findByMallId("mall-a");
+    }
+
+    @Test
     public void unconfiguredMallTrialDoesNotUseGlobalProfile() throws Exception {
         CustomerEligibilityService eligibility = new CustomerEligibilityService();
         CustomerProfilePort profiles = mock(CustomerProfilePort.class);
         ReflectionTestUtils.setField(eligibility, "customerProfilePort", profiles);
+        ReflectionTestUtils.setField(eligibility, "customerRulePort", mock(CustomerRulePort.class));
         when(profiles.findByUserId("buyer")).thenReturn(Optional.of(new CustomerProfile(Instant.now(), 3)));
         IndexController index = indexController(eligibility);
         setTrial(TIERS, "100").setEligibilityShopId("shop");

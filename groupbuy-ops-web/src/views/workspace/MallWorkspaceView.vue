@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ChevronLeft, RefreshCw } from 'lucide-vue-next'
 import BrandMark from '../../components/BrandMark.vue'
 import Button from '../../components/ui/Button.vue'
+import MallCustomerEligibilityRulePanel from '../../components/workbenches/MallCustomerEligibilityRulePanel.vue'
 import MallShopSelect from '../../components/workbenches/MallShopSelect.vue'
 import WorkbenchOrders from '../../components/workbenches/WorkbenchOrders.vue'
 import WorkbenchPagination from '../../components/workbenches/WorkbenchPagination.vue'
@@ -55,7 +56,7 @@ function query(key: string) {
 
 const pane = computed(() => {
   const value = query('panel')
-  return value === 'shops' || value === 'teams' || value === 'orders' || value === 'campaigns' ? value : 'daily'
+  return value === 'shops' || value === 'teams' || value === 'orders' || value === 'campaigns' || value === 'settings' ? value : 'daily'
 })
 const dailyId = computed(() => pane.value === 'daily' ? query('daily') : undefined)
 const campaignId = computed(() => pane.value === 'campaigns' ? query('campaign') : undefined)
@@ -108,7 +109,7 @@ function restart() {
 }
 
 async function load(pageNumber = 1, interactive = false) {
-  if (!session.value || pane.value === 'orders') {
+  if (!session.value || pane.value === 'orders' || pane.value === 'settings') {
     request?.abort()
     busy.value = false
     return
@@ -246,6 +247,7 @@ onUnmounted(() => request?.abort())
         <RouterLink :to="location('daily')" :aria-current="pane === 'daily' || pane === 'campaigns' ? 'page' : undefined">活动</RouterLink>
         <RouterLink :to="location('shops')" :aria-current="pane === 'shops' || pane === 'teams' ? 'page' : undefined">店铺</RouterLink>
         <RouterLink :to="location('orders')" :aria-current="pane === 'orders' ? 'page' : undefined">拼团订单</RouterLink>
+        <RouterLink :to="location('settings')" :aria-current="pane === 'settings' ? 'page' : undefined">经营设置</RouterLink>
       </nav>
 
       <nav v-if="pane === 'daily' || pane === 'campaigns'" class="wb-secondary-tabs" aria-label="活动类型">
@@ -299,6 +301,9 @@ onUnmounted(() => request?.abort())
       </div>
 
       <WorkbenchOrders v-if="pane === 'orders'" scope="mall" :token="session.workspaceToken" :merchant-id="merchantId" :activity-id="activityId" @session-failure="fail" />
+
+      <MallCustomerEligibilityRulePanel v-else-if="pane === 'settings'" :key="session.mallId"
+        :token="session.workspaceToken" @session-failure="fail" />
 
       <template v-else-if="dailyId">
         <section class="wb-panel">

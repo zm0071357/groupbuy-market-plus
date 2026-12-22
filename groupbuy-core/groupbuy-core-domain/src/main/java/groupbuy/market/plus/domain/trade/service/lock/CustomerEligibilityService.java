@@ -2,6 +2,8 @@ package groupbuy.market.plus.domain.trade.service.lock;
 
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort;
+import groupbuy.market.plus.domain.trade.adapter.port.CustomerRulePort;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import org.springframework.stereotype.Service;
 
@@ -14,11 +16,11 @@ import java.time.Instant;
 @Service
 public class CustomerEligibilityService {
 
-    private static final Duration NEW_CUSTOMER_PERIOD = Duration.ofDays(7);
-    private static final int NEW_CUSTOMER_MAX_COMPLETED_ORDERS = 3;
-
     @Resource
     private CustomerProfilePort customerProfilePort;
+
+    @Resource
+    private CustomerRulePort customerRulePort;
 
     private Clock clock = Clock.systemUTC();
 
@@ -42,19 +44,33 @@ public class CustomerEligibilityService {
         }
     }
 
-    /** 注册未满七天且已完成订单不超过三单的用户为新客。 */
-    public Qualification qualify(ActivityOwnerVO owner, String userId) {
+    /** 仅开新团使用现行规则，历史入口及未配置商城使用默认门槛。 */
+    public CustomerRuleVO openingRule(ActivityOwnerVO owner) {
+        if (owner == null || owner.isLegacy()) {
+            return CustomerRuleVO.DEFAULT;
+        }
+        return customerRulePort.findByMallId(owner.getMallId()).orElse(CustomerRuleVO.DEFAULT);
+    }
+
+    /** 查询一次实时用户资料，同一次业务判断可使用不同组队的门槛。 */
+    public Assessment assess(ActivityOwnerVO owner, String userId) {
         var result = owner == null || owner.isLegacy()
                 ? customerProfilePort.findByUserId(userId)
                 : customerProfilePort.findByMallIdAndUserId(owner.getMallId(), userId);
-        CustomerProfilePort.CustomerProfile profile = result.orElse(null);
-        Instant now = clock.instant();
-        if (profile == null || profile.accountCreatedAt() == null || profile.accountCreatedAt().isAfter(now)
-                || profile.completedOrderCount() < 0) {
-            return Qualification.UNAVAILABLE;
+        return new Assessment(result.orElse(null), clock.instant());
+    }
+
+    /** 单次请求的账号资料和统一判定时点，避免多个组队重复查询。 */
+    public record Assessment(CustomerProfilePort.CustomerProfile profile, Instant now) {
+        /** 注册时长严格小于天数门槛，已完成订单数可等于上限。 */
+        public Qualification qualify(CustomerRuleVO rule) {
+            if (profile == null || profile.accountCreatedAt() == null || profile.accountCreatedAt().isAfter(now)
+                    || profile.completedOrderCount() < 0) {
+                return Qualification.UNAVAILABLE;
+            }
+            boolean registeredRecently = profile.accountCreatedAt().isAfter(now.minus(Duration.ofDays(rule.newCustomerDays())));
+            return registeredRecently && profile.completedOrderCount() <= rule.maxCompletedOrders()
+                    ? Qualification.NEW : Qualification.RETURNING;
         }
-        boolean registeredWithinSevenDays = profile.accountCreatedAt().isAfter(now.minus(NEW_CUSTOMER_PERIOD));
-        return registeredWithinSevenDays && profile.completedOrderCount() <= NEW_CUSTOMER_MAX_COMPLETED_ORDERS
-                ? Qualification.NEW : Qualification.RETURNING;
     }
 }

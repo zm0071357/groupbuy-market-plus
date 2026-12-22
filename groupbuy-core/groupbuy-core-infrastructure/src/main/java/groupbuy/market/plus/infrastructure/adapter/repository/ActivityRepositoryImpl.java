@@ -3,6 +3,7 @@ package groupbuy.market.plus.infrastructure.adapter.repository;
 import com.alibaba.fastjson.JSON;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityRepository;
 import groupbuy.market.plus.domain.activity.model.entity.IndexTeamEntity;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.domain.activity.model.valobj.*;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamStatusEnum;
 import groupbuy.market.plus.infrastructure.dao.*;
@@ -179,6 +180,7 @@ public class ActivityRepositoryImpl implements ActivityRepository {
         for (GroupBuyTeam groupBuyTeam : userTeamList) {
             indexTeamEntityList.add(IndexTeamEntity.builder()
                             .teamId(groupBuyTeam.getTeamId())
+                            .alreadyJoined(true)
                             .tierId(groupBuyTeam.getTierId())
                             .memberPrice(groupBuyTeam.getTierId() == null ? null : groupBuyTeam.getPayPrice())
                             .targetCount(groupBuyTeam.getTargetCount())
@@ -186,6 +188,8 @@ public class ActivityRepositoryImpl implements ActivityRepository {
                             .lockCount(groupBuyTeam.getLockCount())
                             .startTime(groupBuyTeam.getStartTime())
                             .endTime(groupBuyTeam.getEndTime())
+                            .customerRule(groupBuyTeam.getEligibilityShopId() == null ? null
+                                    : CustomerRuleVO.fromSnapshot(groupBuyTeam.getCustomerNewDays(), groupBuyTeam.getCustomerMaxCompletedOrders()))
                     .build());
         }
         return indexTeamEntityList;
@@ -230,6 +234,8 @@ public class ActivityRepositoryImpl implements ActivityRepository {
                     .lockCount(groupBuyTeam.getLockCount())
                     .startTime(groupBuyTeam.getStartTime())
                     .endTime(groupBuyTeam.getEndTime())
+                    .customerRule(groupBuyTeam.getEligibilityShopId() == null ? null
+                            : CustomerRuleVO.fromSnapshot(groupBuyTeam.getCustomerNewDays(), groupBuyTeam.getCustomerMaxCompletedOrders()))
                     .build());
         }
         return indexTeamEntityList;

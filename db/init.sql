@@ -1176,3 +1176,27 @@ CREATE TABLE ops_mall_customer_profile_configuration (
     updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最近配置更新时间',
     PRIMARY KEY (mall_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- groupbuy-ops/db/migration/2026-12-22-4-mall-customer-rule.sql
+-- 每个商城保存一套老带新门槛，未设自定义门槛时应用默认 7 天、3 笔。
+CREATE TABLE ops_mall_customer_rule (
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '团一团商城编号',
+    new_customer_days INT NOT NULL COMMENT '注册时长须严格小于该天数，最小为 1',
+    max_completed_orders INT NOT NULL COMMENT '已完成订单数须小于等于该值，最小为 0',
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最近配置更新时间',
+    PRIMARY KEY (mall_id),
+    CONSTRAINT chk_ops_mall_customer_rule_days CHECK (new_customer_days >= 1),
+    CONSTRAINT chk_ops_mall_customer_rule_orders CHECK (max_completed_orders >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- groupbuy-core/db/migration/2026-12-22-1-team-customer-rule.sql
+-- 老带新组队保存开团时的注册天数和完成订单数门槛。
+-- 历史组队的空快照沿用 7 天、3 笔，普通拼团保持为空。
+ALTER TABLE group_buy_team
+    ADD COLUMN customer_new_days INT NULL COMMENT '开团时的新客注册天数门槛',
+    ADD COLUMN customer_max_completed_orders INT NULL COMMENT '开团时的新客已完成订单数上限',
+    ADD CONSTRAINT chk_group_buy_team_customer_rule CHECK (
+        (customer_new_days IS NULL AND customer_max_completed_orders IS NULL)
+        OR (customer_new_days IS NOT NULL AND customer_max_completed_orders IS NOT NULL
+            AND customer_new_days >= 1 AND customer_max_completed_orders >= 0)
+    );

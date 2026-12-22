@@ -8,6 +8,18 @@ export interface MallWorkspaceSession {
   idleTimeoutSeconds: number
 }
 
+export interface CustomerEligibilityRule {
+  newCustomerDays: number
+  maxCompletedOrders: number
+}
+
+export const maxCustomerEligibilityRuleValue = 2_147_483_647
+
+export function isCustomerEligibilityRuleValue(value: unknown, minimum: number): value is number {
+  return typeof value === 'number' && Number.isInteger(value)
+    && value >= minimum && value <= maxCustomerEligibilityRuleValue
+}
+
 export interface MallDailyActivity extends DailyActivity {
   merchantId: string
   shopName: string | null
@@ -121,12 +133,24 @@ function page<T>(path: string, query: PageQuery, options: Options) {
   return requestShopWorkspace<WorkspacePage<T>>(`${path}?${params}`, options)
 }
 
+async function customerEligibilityRule(options: Options, body?: CustomerEligibilityRule): Promise<CustomerEligibilityRule> {
+  const data = await requestShopWorkspace<Partial<CustomerEligibilityRule>>('/mall/customer-eligibility-rule',
+    body === undefined ? options : { ...options, method: 'PUT', body })
+  const { newCustomerDays, maxCompletedOrders } = data
+  if (!isCustomerEligibilityRuleValue(newCustomerDays, 1) || !isCustomerEligibilityRuleValue(maxCompletedOrders, 0)) {
+    throw new ShopWorkspaceError(200, 'INVALID_RESPONSE')
+  }
+  return { newCustomerDays, maxCompletedOrders }
+}
+
 export const operationsWorkbench = {
   async exchange(launchCode: string, signal: AbortSignal) {
     const data = await requestShopWorkspace<unknown>('/mall-sso/exchanges', { launchCode, signal })
     if (!isMallSession(data)) throw new ShopWorkspaceError(200, 'INVALID_RESPONSE')
     return data
   },
+  getCustomerEligibilityRule: (options: Options) => customerEligibilityRule(options),
+  saveCustomerEligibilityRule: (body: CustomerEligibilityRule, options: Options) => customerEligibilityRule(options, body),
   daily: (query: PageQuery, options: Options) => page<MallDailyActivity>('/mall/daily-activities', query, options),
   dailyDetail: (id: string, options: Options) =>
     requestShopWorkspace<MallDailyActivity>('/mall/daily-activities/' + encodeURIComponent(id), options),
