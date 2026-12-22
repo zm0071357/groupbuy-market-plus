@@ -3,18 +3,38 @@ package groupbuy.market.plus.test.unit.trade;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort.CustomerProfile;
+import groupbuy.market.plus.infrastructure.dao.CustomerProfileConfigurationDao;
+import groupbuy.market.plus.infrastructure.dao.po.CustomerProfileConfiguration;
+import groupbuy.market.plus.infrastructure.gateway.CustomerProfileConfigurationReader;
 import groupbuy.market.plus.infrastructure.gateway.CustomerProfileGateway;
+import groupbuy.market.plus.test.unit.mapper.MapperTestSupport;
+import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
+import okhttp3.Protocol;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+import okhttp3.logging.HttpLoggingInterceptor;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.Assert.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** 验证商城查询契约、超时与不可信响应的处理。 */
 public class CustomerProfileGatewayUnitTest {
@@ -79,7 +99,8 @@ public class CustomerProfileGatewayUnitTest {
         status = 503;
         response = PROFILE;
         assertTrue(gateway.findByUserId("buyer").isEmpty());
-        assertTrue(new CustomerProfileGateway(new OkHttpClient(), new ObjectMapper(), "", "")
+        assertTrue(new CustomerProfileGateway(new OkHttpClient(), new ObjectMapper(),
+                mock(CustomerProfileConfigurationReader.class), "", "")
                 .findByUserId("buyer").isEmpty());
     }
 
@@ -89,8 +110,77 @@ public class CustomerProfileGatewayUnitTest {
         assertTrue(gateway().findByUserId("buyer").isEmpty());
     }
 
+    @Test
+    public void sameUserIsQueriedAtEachMallsEndpointWithItsOwnCredential() throws Exception {
+        String urlA = "https://mall-a.example/profile";
+        String urlB = "https://mall-b.example/eligibility=customer";
+        String tokenA = "a".repeat(32);
+        String tokenB = "b".repeat(32);
+        byte[] key = new byte[32];
+        var dao = mock(CustomerProfileConfigurationDao.class);
+        when(dao.find("mall-a")).thenReturn(configured("mall-a", urlA, tokenA, key));
+        when(dao.find("mall-b")).thenReturn(configured("mall-b", urlB, tokenB, key));
+        // 即使数据库误关联了配置，其他商城也无法用该凭证发起请求。
+        when(dao.find("mall-copy")).thenReturn(configured("mall-a", urlA, tokenA, key));
+        // 仅给其他商城放行的地址不能被当前商城使用。
+        when(dao.find("mall-outside")).thenReturn(configured("mall-outside", urlA, tokenB, key));
+        var reader = new CustomerProfileConfigurationReader(dao,
+                "mall-a=" + urlA + ",mall-b=" + urlB + ",mall-copy=" + urlA,
+                Base64.getEncoder().encodeToString(key));
+        List<Request> requests = new ArrayList<>();
+        List<String> logs = new ArrayList<>();
+        var logging = new HttpLoggingInterceptor(logs::add).setLevel(HttpLoggingInterceptor.Level.BODY);
+        OkHttpClient client = new OkHttpClient.Builder()
+                .addInterceptor(logging)
+                .addInterceptor(chain -> {
+                    Request request = chain.request();
+                    requests.add(request);
+                    String body = request.url().host().equals("mall-a.example")
+                            ? PROFILE : PROFILE.replace("\"completedOrderCount\":3", "\"completedOrderCount\":4");
+                    return new Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                            .body(ResponseBody.create(MediaType.parse("application/json"), body)).build();
+                }).build();
+        var gateway = new CustomerProfileGateway(client, new ObjectMapper(), reader,
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/orders", "legacy-token");
+
+        assertEquals(3, gateway.findByMallIdAndUserId("mall-a", "buyer+b").orElseThrow().completedOrderCount());
+        assertEquals(4, gateway.findByMallIdAndUserId("mall-b", "buyer+b").orElseThrow().completedOrderCount());
+        assertTrue(gateway.findByMallIdAndUserId("mall-unconfigured", "buyer+b").isEmpty());
+        assertTrue(gateway.findByMallIdAndUserId("mall-copy", "buyer+b").isEmpty());
+        assertTrue(gateway.findByMallIdAndUserId("mall-outside", "buyer+b").isEmpty());
+
+        assertEquals(List.of(urlA + "?userId=buyer%2Bb", urlB + "?userId=buyer%2Bb"),
+                requests.stream().map(request -> request.url().toString()).toList());
+        assertEquals(List.of("Bearer " + tokenA, "Bearer " + tokenB),
+                requests.stream().map(request -> request.header("Authorization")).toList());
+        assertTrue(logs.isEmpty());
+        assertNull(query);
+    }
+
+    @Test
+    public void configurationLookupBindsExactlyOneMall() throws Exception {
+        var configuration = MapperTestSupport.parse("mybatis/mapper/customer_profile_configuration_mapper.xml");
+        String select = CustomerProfileConfigurationDao.class.getName() + ".find";
+        var parameters = Map.of("mallId", "mall-a");
+        assertTrue(MapperTestSupport.sql(configuration, select, parameters).contains("WHERE mall_id = ?"));
+        assertEquals("mallId",
+                configuration.getMappedStatement(select).getBoundSql(parameters).getParameterMappings().get(0).getProperty());
+    }
+
+    private CustomerProfileConfiguration configured(String mallId, String url, String token, byte[] key)
+            throws Exception {
+        byte[] nonce = new byte[12];
+        new java.security.SecureRandom().nextBytes(nonce);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
+        cipher.updateAAD(("mall-customer-profile\n" + mallId + "\n" + url).getBytes(StandardCharsets.UTF_8));
+        byte[] ciphertext = cipher.doFinal(token.getBytes(StandardCharsets.UTF_8));
+        return new CustomerProfileConfiguration(url, ByteBuffer.allocate(nonce.length + ciphertext.length)
+                .put(nonce).put(ciphertext).array());
+    }
+
     private CustomerProfileGateway gateway() {
         return new CustomerProfileGateway(new OkHttpClient(), new ObjectMapper(),
-                "http://127.0.0.1:" + server.getAddress().getPort() + "/orders", "test-token");
+                mock(CustomerProfileConfigurationReader.class), "http://127.0.0.1:" + server.getAddress().getPort() + "/orders", "test-token");
     }
 }

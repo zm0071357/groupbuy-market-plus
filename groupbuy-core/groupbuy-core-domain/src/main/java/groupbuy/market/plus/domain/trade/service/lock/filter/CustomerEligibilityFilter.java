@@ -26,7 +26,7 @@ public class CustomerEligibilityFilter implements LogicHandler<CheckLockEntity, 
         boolean oldBringsNewEnabled = (team == null ? request.getEligibilityShopId() : team.getEligibilityShopId()) != null;
         if (oldBringsNewEnabled) {
             ResponseCodeEnum rejection = customerEligibilityService
-                    .qualify(request.getUserId()).rejection(team != null);
+                    .qualify(request.getOwner(), request.getUserId()).rejection(team != null);
             if (rejection != null) {
                 throw new AppException(rejection.getCode(), rejection.getInfo());
             }

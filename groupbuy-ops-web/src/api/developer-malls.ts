@@ -17,23 +17,15 @@ export interface DeveloperMall {
   permissions: MallPermission[]
 }
 
-export interface ShopAuthorizationConfig {
-  verificationUrl: string | null
+export type MallEndpointKind = 'shopAuthorization' | 'shopDirectory' | 'customerProfile'
+
+export interface MallEndpointConfig {
+  url: string | null
   credentialConfigured: boolean
 }
 
-export interface ShopAuthorizationInput {
-  verificationUrl: string
-  credential?: string
-}
-
-export interface ShopDirectoryConfig {
-  directoryUrl: string | null
-  credentialConfigured: boolean
-}
-
-export interface ShopDirectoryInput {
-  directoryUrl: string
+interface MallEndpointInput {
+  url: string
   credential?: string
 }
 
@@ -94,17 +86,33 @@ function merchantPage<T>(path: string, after: string, signal?: AbortSignal) {
   return requestMerchant<CursorPage<T>>(`${path}?${query(after)}`, { signal })
 }
 
+const mallEndpoints = {
+  shopAuthorization: { suffix: '/shop-authorization', urlField: 'verificationUrl' },
+  shopDirectory: { suffix: '/shop-directory', urlField: 'directoryUrl' },
+  customerProfile: { suffix: '/customer-profile-service', urlField: 'profileUrl' },
+} as const
+
+async function requestMallEndpoint(mallId: string, kind: MallEndpointKind, signal?: AbortSignal,
+  input?: MallEndpointInput): Promise<MallEndpointConfig> {
+  const { suffix, urlField } = mallEndpoints[kind]
+  const path = mallPath(mallId) + suffix
+  const data = await requestMerchant<Record<string, unknown>>(path, input
+    ? { method: 'PUT', body: { [urlField]: input.url, credential: input.credential }, signal }
+    : { signal })
+  const url = data?.[urlField]
+  if ((url !== null && typeof url !== 'string') || typeof data?.credentialConfigured !== 'boolean') {
+    throw new MerchantApiError('开放平台返回的服务配置异常，请稍后重试。', 200, 'INVALID_RESPONSE')
+  }
+  return { url, credentialConfigured: data.credentialConfigured }
+}
+
 export const developerMallsApi = {
   list: (after: string, signal?: AbortSignal) => merchantPage<DeveloperMall>(malls, after, signal),
   get: (mallId: string, signal?: AbortSignal) => requestMerchant<DeveloperMall>(mallPath(mallId), { signal }),
-  getShopAuthorization: (mallId: string, signal?: AbortSignal) =>
-    requestMerchant<ShopAuthorizationConfig>(mallPath(mallId) + '/shop-authorization', { signal }),
-  saveShopAuthorization: (mallId: string, body: ShopAuthorizationInput, signal?: AbortSignal) =>
-    requestMerchant<ShopAuthorizationConfig>(mallPath(mallId) + '/shop-authorization', { method: 'PUT', body, signal }),
-  getShopDirectory: (mallId: string, signal?: AbortSignal) =>
-    requestMerchant<ShopDirectoryConfig>(mallPath(mallId) + '/shop-directory', { signal }),
-  saveShopDirectory: (mallId: string, body: ShopDirectoryInput, signal?: AbortSignal) =>
-    requestMerchant<ShopDirectoryConfig>(mallPath(mallId) + '/shop-directory', { method: 'PUT', body, signal }),
+  getMallEndpoint: (mallId: string, kind: MallEndpointKind, signal?: AbortSignal) =>
+    requestMallEndpoint(mallId, kind, signal),
+  saveMallEndpoint: (mallId: string, kind: MallEndpointKind, input: MallEndpointInput, signal?: AbortSignal) =>
+    requestMallEndpoint(mallId, kind, signal, input),
   getSkuService: (mallId: string, signal?: AbortSignal) =>
     requestMerchant<SkuServiceConfig>(mallPath(mallId) + '/sku-service', { signal }),
   saveSkuService: (mallId: string, body: SkuServiceInput, signal?: AbortSignal) =>

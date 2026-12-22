@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.market.plus.infrastructure.dao.CustomerProfileConfigurationDao">
+    <resultMap id="configuration" type="groupbuy.market.plus.infrastructure.dao.po.CustomerProfileConfiguration">
+        <constructor>
+            <arg column="profile_url" javaType="java.lang.String"/>
+            <arg column="credential_ciphertext" javaType="_byte[]"/>
+        </constructor>
+    </resultMap>
+    <!-- 地址与凭证在同一条配置记录读取，避免变更过程混用新旧配置。 -->
+    <select id="find" resultMap="configuration">
+        SELECT profile_url, credential_ciphertext
+        FROM ops_mall_customer_profile_configuration
+        WHERE mall_id = #{mallId}
+    </select>
+</mapper>

@@ -239,6 +239,24 @@ public class TieredGroupBuyUnitTest {
     }
 
     @Test
+    public void unconfiguredMallTrialDoesNotUseGlobalProfile() throws Exception {
+        CustomerEligibilityService eligibility = new CustomerEligibilityService();
+        CustomerProfilePort profiles = mock(CustomerProfilePort.class);
+        ReflectionTestUtils.setField(eligibility, "customerProfilePort", profiles);
+        when(profiles.findByUserId("buyer")).thenReturn(Optional.of(new CustomerProfile(Instant.now(), 3)));
+        IndexController index = indexController(eligibility);
+        setTrial(TIERS, "100").setEligibilityShopId("shop");
+        when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID, ActivityOwnerVO.merchant("mall-a", "shop"))).thenReturn(StatisticsVO.builder().build());
+        IndexRequestDTO request = new ObjectMapper().readValue("""
+                {"userId":"buyer","goodsId":"%s","merchantId":"shop"}
+                """.formatted(GOODS_ID), IndexRequestDTO.class);
+
+        assertEquals(new IndexResponseDTO.CustomerEligibility(false, false, "E0049", "E0049"),
+                index.index("mall-a", request).getData().getCustomerEligibility());
+        verify(profiles, never()).findByUserId("buyer");
+    }
+
+    @Test
     public void inviteJoinKeepsOriginalPriceAndCountAfterTierEdit() throws Exception {
         LockOrderResponseDTO leader = lock("leader", null, null, 3L);
         doReturn(InviteEntity.builder().teamId(leader.getTeamId()).inviteUserId("leader")

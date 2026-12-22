@@ -129,6 +129,8 @@
 
 活动监管独立于商城注册和活动开场开关。后台默认每 10 秒重试待确认的违规下架。配置 `groupbuy.ops.activity-enforcement.retry-scan-ms` 调整扫描间隔，单位为毫秒。测试可用 `groupbuy.ops.activity-enforcement.retry-enabled=false` 关闭扫表。
 
+完成上述迁移后，继续执行[商城老带新资格查询迁移](db/migration/2026-12-22-3-mall-customer-profile.sql)。先配置部署侧地址白名单和密钥，再由已有老带新活动的商城录入各自的地址和凭证，之后切换核心服务。详见[老带新资格查询配置](#老带新资格查询配置)。
+
 ## 启动与测试
 
 已有运营库沿用现有迁移和账号数据。历史建表脚本中的 `auth_version` 注释仍记录旧流程，当前运行规则以本页所述为准。新环境先按仓库初始化说明初始化数据库。服务默认使用 `8092`，启动时不执行数据库迁移。
@@ -177,3 +179,19 @@ HTTP 回归使用 H2 的 MySQL 兼容模式和独立内存会话适配，覆盖�
 | `GROUPBUY_SHOP_DAILY_SCHEDULER_ENABLED` | 默认关闭。迁移、商城配置和联调完成后启用日常拼团开场及结束重试。 |
 
 应用 [SKU 服务配置迁移](db/migration/2026-12-21-3-mall-sku-service.sql)、[日常活动排期迁移](db/migration/2026-12-21-4-shop-daily-activities.sql)及[核心日常活动生效迁移](../groupbuy-core/db/migration/2026-12-21-2-shop-daily-publication.sql)。回退应用前关闭新的日常活动写入口和排期任务，保留已生效活动、订单、核心生效记录和店铺排期。商城对接字段及错误处理见 [商城 SKU 服务协议](../docs/mall-sku-service-contract.md)。
+
+
+## 老带新资格查询配置
+
+有接入配置权限的开发者在「我的商城 → 商城接入 → 老带新资格查询」维护本商城接口。首次配置和变更地址须提交 32 至 512 个字符的 Bearer 凭证，原地址可提交新凭证轮换。查询和保存响应只返回地址及是否配置凭证。
+
+配置接口为 `GET /merchant/api/v1/developer-malls/{mallId}/customer-profile-service` 和同路径的 PUT。请求的 `profileUrl` 为完整 HTTPS 地址，最多 1024 个字符，不含用户信息、查询参数及片段。PUT 的 `credential` 只用于保存或轮换。成功响应包含 `profileUrl` 和 `credentialConfigured`。
+
+| 核心与 OPS 共用配置 | 说明 |
+| --- | --- |
+| `GROUPBUY_MALL_CUSTOMER_PROFILE_ALLOWED_URLS` | 部署侧按商城批准的 HTTPS 地址。格式为 `mallId=https://…`，多条用逗号分隔。换用新地址时应先批准该商城的地址。 |
+| `GROUPBUY_MALL_CUSTOMER_PROFILE_ENCRYPTION_KEY` | Base64 编码的 32 字节密钥，用于保护商城查询凭证。所有核心与 OPS 实例配置同一密钥。 |
+
+已有库执行 [商城资格查询迁移](db/migration/2026-12-22-3-mall-customer-profile.sql)，新库使用根目录的初始化脚本。升级时先准备数据库和部署配置，再部署 OPS、录入已有商城的查询地址和凭证，随后切换核心服务。功能启用后，原全局配置仅供无商城归属的历史接口使用。旧版核心仍按全局地址查询，回退前应先暂停受影响商城的老带新入口，保留新增配置表以便恢复。
+
+请求与响应字段见[商城账号信息查询契约](../groupbuy-core/README.md#商城账号信息查询契约)。

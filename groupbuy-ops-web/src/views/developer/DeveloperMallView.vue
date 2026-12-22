@@ -6,7 +6,7 @@ import { MerchantApiError } from '../../api/merchant'
 import { developerMallsApi, type DeveloperMall } from '../../api/developer-malls'
 import Button from '../../components/ui/Button.vue'
 import MallCredentialPanel from '../../components/developer-malls/MallCredentialPanel.vue'
-import MallShopAuthorizationPanel from '../../components/developer-malls/MallShopAuthorizationPanel.vue'
+import MallEndpointPanel from '../../components/developer-malls/MallEndpointPanel.vue'
 import MallSkuServicePanel from '../../components/developer-malls/MallSkuServicePanel.vue'
 import MallTeamPanel from '../../components/developer-malls/MallTeamPanel.vue'
 import { permissionText } from '../../components/developer-malls/display'
@@ -80,9 +80,12 @@ onUnmounted(() => request?.abort())
     </div>
     <template v-else-if="mall">
       <MallCredentialPanel v-if="mall.owner || mall.permissions.includes('CREDENTIAL')" :mall-id="mall.mallId" />
-      <MallShopAuthorizationPanel v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="mall.mallId" :mall-id="mall.mallId" />
-      <MallShopAuthorizationPanel v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="'directory-' + mall.mallId" directory :mall-id="mall.mallId" />
-      <MallSkuServicePanel v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="'sku-' + mall.mallId" :mall-id="mall.mallId" />
+      <template v-if="mall.owner || mall.permissions.includes('CONFIGURATION')">
+        <MallEndpointPanel :key="'authorization-' + mall.mallId" kind="shopAuthorization" :mall-id="mall.mallId" />
+        <MallEndpointPanel :key="'directory-' + mall.mallId" kind="shopDirectory" :mall-id="mall.mallId" />
+        <MallSkuServicePanel :key="'sku-' + mall.mallId" :mall-id="mall.mallId" />
+        <MallEndpointPanel :key="'customer-profile-' + mall.mallId" kind="customerProfile" :mall-id="mall.mallId" />
+      </template>
       <MallTeamPanel v-if="mall.owner" :mall-id="mall.mallId" />
       <RouterLink v-else :to="{ name: 'developer-collaboration' }" class="developer-back">
         查看邀请与交接
