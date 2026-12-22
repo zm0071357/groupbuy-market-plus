@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.MallCampaignDTO.*;
+import groupbuy.ops.api.activity.campaign.dto.MallCampaignDTO.*;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.activity.campaign.MallCampaignCaseService;
 import groupbuy.ops.cases.activity.campaign.ShopCampaignEnrollmentCase;

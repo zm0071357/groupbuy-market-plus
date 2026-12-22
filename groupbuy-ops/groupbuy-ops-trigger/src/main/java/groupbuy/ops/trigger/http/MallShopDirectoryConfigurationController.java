@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.api.shop.MallShopDirectoryConfigurationApi;
+import groupbuy.ops.api.mall.integration.MallShopDirectoryConfigurationApi;
 import groupbuy.ops.cases.mall.integration.MallShopDirectoryConfigurationCase;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallShopDirectoryConfigurationRepository.View;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;

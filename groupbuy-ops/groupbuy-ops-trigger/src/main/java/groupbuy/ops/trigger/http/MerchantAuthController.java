@@ -1,13 +1,13 @@
 package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.api.account.MerchantAuthApi;
-import groupbuy.ops.api.dto.MerchantAuthDTO.CurrentUserResponseDTO;
-import groupbuy.ops.api.dto.MerchantAuthDTO.LoginRequestDTO;
-import groupbuy.ops.api.dto.MerchantAuthDTO.LoginResponseDTO;
-import groupbuy.ops.api.dto.MerchantAuthDTO.RegisterRequestDTO;
-import groupbuy.ops.api.dto.MerchantAuthDTO.RegistrationCodeRequestDTO;
-import groupbuy.ops.api.dto.MerchantAuthDTO.RegistrationCodeResponseDTO;
+import groupbuy.ops.api.account.merchant.MerchantAuthApi;
+import groupbuy.ops.api.account.merchant.dto.MerchantAuthDTO.CurrentUserResponseDTO;
+import groupbuy.ops.api.account.merchant.dto.MerchantAuthDTO.LoginRequestDTO;
+import groupbuy.ops.api.account.merchant.dto.MerchantAuthDTO.LoginResponseDTO;
+import groupbuy.ops.api.account.merchant.dto.MerchantAuthDTO.RegisterRequestDTO;
+import groupbuy.ops.api.account.merchant.dto.MerchantAuthDTO.RegistrationCodeRequestDTO;
+import groupbuy.ops.api.account.merchant.dto.MerchantAuthDTO.RegistrationCodeResponseDTO;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.IMerchantAuthCaseService;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;

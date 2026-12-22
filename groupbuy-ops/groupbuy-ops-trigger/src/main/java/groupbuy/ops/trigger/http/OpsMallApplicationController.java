@@ -1,9 +1,9 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.MallApplicationDTO.ApplicationResponseDTO;
-import groupbuy.ops.api.dto.MallApplicationDTO.ChangeRequestDTO;
-import groupbuy.ops.api.dto.MallApplicationDTO.RejectRequestDTO;
-import groupbuy.ops.api.mall.OpsMallApplicationApi;
+import groupbuy.ops.api.mall.onboarding.dto.MallApplicationDTO.ApplicationResponseDTO;
+import groupbuy.ops.api.mall.onboarding.dto.MallApplicationDTO.ChangeRequestDTO;
+import groupbuy.ops.api.mall.onboarding.dto.MallApplicationDTO.RejectRequestDTO;
+import groupbuy.ops.api.mall.onboarding.OpsMallApplicationApi;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.IMallOnboardingCaseService;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;

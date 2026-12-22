@@ -1,10 +1,10 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.ShopApplicationDTO.ApplicationResponseDTO;
-import groupbuy.ops.api.dto.ShopApplicationDTO.ResubmitRequestDTO;
-import groupbuy.ops.api.dto.ShopApplicationDTO.SubmitRequestDTO;
+import groupbuy.ops.api.shop.onboarding.dto.ShopApplicationDTO.ApplicationResponseDTO;
+import groupbuy.ops.api.shop.onboarding.dto.ShopApplicationDTO.ResubmitRequestDTO;
+import groupbuy.ops.api.shop.onboarding.dto.ShopApplicationDTO.SubmitRequestDTO;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.api.shop.MallShopApplicationApi;
+import groupbuy.ops.api.shop.onboarding.MallShopApplicationApi;
 import groupbuy.ops.cases.IShopOnboardingCaseService;
 import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationDetailsVO;
 import groupbuy.ops.trigger.http.security.ShopIntakeServiceInterceptor;

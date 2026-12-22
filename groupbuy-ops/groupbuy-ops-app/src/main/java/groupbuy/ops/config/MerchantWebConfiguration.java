@@ -1,9 +1,9 @@
 package groupbuy.ops.config;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.api.onboarding.MerchantOnboardingApi;
-import groupbuy.ops.api.developer.DeveloperMallApi;
-import groupbuy.ops.api.shop.ShopMembershipApi;
+import groupbuy.ops.api.mall.onboarding.MerchantOnboardingApi;
+import groupbuy.ops.api.mall.developer.DeveloperMallApi;
+import groupbuy.ops.api.shop.onboarding.ShopMembershipApi;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
 import jakarta.annotation.Resource;
 import org.springframework.context.annotation.Configuration;

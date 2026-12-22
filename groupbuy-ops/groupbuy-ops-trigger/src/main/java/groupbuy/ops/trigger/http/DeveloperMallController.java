@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.developer.DeveloperMallApi;
-import groupbuy.ops.api.dto.DeveloperMallDTO.*;
+import groupbuy.ops.api.mall.developer.DeveloperMallApi;
+import groupbuy.ops.api.mall.developer.dto.DeveloperMallDTO.*;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.IDeveloperMallCollaborationCaseService;
 import groupbuy.ops.cases.mall.developer.DeveloperInvitationCaseService;

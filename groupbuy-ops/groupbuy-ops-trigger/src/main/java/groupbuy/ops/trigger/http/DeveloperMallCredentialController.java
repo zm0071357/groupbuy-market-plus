@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.MallManagementDTO.CredentialResponseDTO;
-import groupbuy.ops.api.mall.DeveloperMallCredentialApi;
+import groupbuy.ops.api.mall.management.dto.MallManagementDTO.CredentialResponseDTO;
+import groupbuy.ops.api.mall.developer.DeveloperMallCredentialApi;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.mall.developer.DeveloperMallCredentialCaseService;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;

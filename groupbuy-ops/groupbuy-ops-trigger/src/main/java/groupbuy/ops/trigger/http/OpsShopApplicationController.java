@@ -1,10 +1,10 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.ShopApplicationDTO.ApplicationResponseDTO;
-import groupbuy.ops.api.dto.ShopApplicationDTO.ApproveRequestDTO;
-import groupbuy.ops.api.dto.ShopApplicationDTO.RejectRequestDTO;
+import groupbuy.ops.api.shop.onboarding.dto.ShopApplicationDTO.ApplicationResponseDTO;
+import groupbuy.ops.api.shop.onboarding.dto.ShopApplicationDTO.ApproveRequestDTO;
+import groupbuy.ops.api.shop.onboarding.dto.ShopApplicationDTO.RejectRequestDTO;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.api.shop.OpsShopApplicationApi;
+import groupbuy.ops.api.shop.onboarding.OpsShopApplicationApi;
 import groupbuy.ops.cases.IShopOnboardingCaseService;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import jakarta.annotation.Resource;

@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http.exception;
 
-import groupbuy.ops.api.dto.MerchantAuthDTO.CreatedAccountResponseDTO;
+import groupbuy.ops.api.account.merchant.dto.MerchantAuthDTO.CreatedAccountResponseDTO;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;

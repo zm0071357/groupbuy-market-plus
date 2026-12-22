@@ -1,10 +1,10 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.OpsAuthDTO.CurrentUserResponseDTO;
-import groupbuy.ops.api.dto.OpsAuthDTO.LoginRequestDTO;
-import groupbuy.ops.api.dto.OpsAuthDTO.LoginResponseDTO;
+import groupbuy.ops.api.account.ops.dto.OpsAuthDTO.CurrentUserResponseDTO;
+import groupbuy.ops.api.account.ops.dto.OpsAuthDTO.LoginRequestDTO;
+import groupbuy.ops.api.account.ops.dto.OpsAuthDTO.LoginResponseDTO;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.api.system.OpsAuthApi;
+import groupbuy.ops.api.account.ops.OpsAuthApi;
 import groupbuy.ops.cases.IOpsSystemCaseService;
 import groupbuy.ops.trigger.http.security.BearerAuthorization;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;

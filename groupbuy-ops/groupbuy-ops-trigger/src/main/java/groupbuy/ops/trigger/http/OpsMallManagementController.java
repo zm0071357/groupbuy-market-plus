@@ -1,11 +1,11 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.MallManagementDTO.CredentialResponseDTO;
-import groupbuy.ops.api.dto.MallManagementDTO.MallResponseDTO;
-import groupbuy.ops.api.dto.MallManagementDTO.RegisterRequestDTO;
-import groupbuy.ops.api.dto.MallManagementDTO.UpdateEnabledRequestDTO;
-import groupbuy.ops.api.dto.MallManagementDTO.UpdateNameRequestDTO;
-import groupbuy.ops.api.mall.OpsMallManagementApi;
+import groupbuy.ops.api.mall.management.dto.MallManagementDTO.CredentialResponseDTO;
+import groupbuy.ops.api.mall.management.dto.MallManagementDTO.MallResponseDTO;
+import groupbuy.ops.api.mall.management.dto.MallManagementDTO.RegisterRequestDTO;
+import groupbuy.ops.api.mall.management.dto.MallManagementDTO.UpdateEnabledRequestDTO;
+import groupbuy.ops.api.mall.management.dto.MallManagementDTO.UpdateNameRequestDTO;
+import groupbuy.ops.api.mall.management.OpsMallManagementApi;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.IMallManagementCaseService;
 import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;

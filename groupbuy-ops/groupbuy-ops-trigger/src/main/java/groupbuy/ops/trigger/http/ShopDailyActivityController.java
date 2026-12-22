@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.api.shop.ShopDailyActivityApi;
+import groupbuy.ops.api.activity.daily.ShopDailyActivityApi;
 import groupbuy.ops.cases.activity.daily.ShopDailyCaseService;
 import groupbuy.ops.cases.shop.access.ShopSsoCaseService;
 import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;

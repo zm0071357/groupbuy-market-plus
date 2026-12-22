@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.ShopCampaignEnrollmentDTO.*;
+import groupbuy.ops.api.activity.campaign.dto.ShopCampaignEnrollmentDTO.*;
 import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels;
 import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.Enrollment;
 import groupbuy.ops.domain.activity.campaign.model.valobj.ShopCampaignEnrollmentModels.EnrollmentInput;

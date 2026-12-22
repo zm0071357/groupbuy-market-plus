@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.api.workbench.OperationsWorkbenchDTO.*;
+import groupbuy.ops.api.workbench.dto.OperationsWorkbenchDTO.*;
 import groupbuy.ops.cases.workbench.PlatformWorkbenchCase;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import org.springframework.http.CacheControl;

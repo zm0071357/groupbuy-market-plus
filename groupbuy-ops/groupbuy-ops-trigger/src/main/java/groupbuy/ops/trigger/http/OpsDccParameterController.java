@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.configuration.OpsDccParameterApi;
+import groupbuy.ops.api.account.ops.configuration.OpsDccParameterApi;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.account.ops.configuration.DccParameterCaseService;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;

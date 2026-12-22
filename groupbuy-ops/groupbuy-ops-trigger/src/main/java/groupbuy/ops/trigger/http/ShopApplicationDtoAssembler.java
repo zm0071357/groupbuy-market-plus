@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.ShopApplicationDTO.ApplicationResponseDTO;
+import groupbuy.ops.api.shop.onboarding.dto.ShopApplicationDTO.ApplicationResponseDTO;
 import groupbuy.ops.domain.shop.onboarding.model.entity.ShopOnboardingApplicationEntity;
 
 /** 统一映射运营和所属商城可见的申请资料。 */

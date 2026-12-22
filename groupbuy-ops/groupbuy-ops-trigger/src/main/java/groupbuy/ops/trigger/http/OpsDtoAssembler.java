@@ -1,10 +1,10 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.OpsAuthDTO.CurrentUserResponseDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.AuditResponseDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.PermissionNodeResponseDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.RoleResponseDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.UserResponseDTO;
+import groupbuy.ops.api.account.ops.dto.OpsAuthDTO.CurrentUserResponseDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.AuditResponseDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.PermissionNodeResponseDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.RoleResponseDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.UserResponseDTO;
 import groupbuy.ops.domain.account.ops.model.valobj.AuditEntryVO;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionKindEnum;

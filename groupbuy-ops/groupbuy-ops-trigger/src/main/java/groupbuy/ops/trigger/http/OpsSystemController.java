@@ -1,15 +1,15 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.OpsSystemDTO.AssignRolesRequestDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.AuditResponseDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.CreateUserRequestDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.PermissionNodeResponseDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.ResetPasswordRequestDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.RoleResponseDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.SetEnabledRequestDTO;
-import groupbuy.ops.api.dto.OpsSystemDTO.UserResponseDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.AssignRolesRequestDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.AuditResponseDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.CreateUserRequestDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.PermissionNodeResponseDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.ResetPasswordRequestDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.RoleResponseDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.SetEnabledRequestDTO;
+import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.UserResponseDTO;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.api.system.OpsSystemApi;
+import groupbuy.ops.api.account.ops.OpsSystemApi;
 import groupbuy.ops.cases.IOpsSystemCaseService;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import jakarta.annotation.Resource;

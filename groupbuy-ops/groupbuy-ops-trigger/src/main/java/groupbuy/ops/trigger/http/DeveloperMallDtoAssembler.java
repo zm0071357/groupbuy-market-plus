@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.DeveloperMallDTO.*;
+import groupbuy.ops.api.mall.developer.dto.DeveloperMallDTO.*;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallVO.Access;
 import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEntity;

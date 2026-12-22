@@ -1,13 +1,13 @@
 package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
-import groupbuy.ops.api.dto.OpsAuthDTO.LoginRequestDTO;
-import groupbuy.ops.api.dto.PlatformAuthDTO.ActivateRequestDTO;
-import groupbuy.ops.api.dto.PlatformAuthDTO.CodeResponseDTO;
-import groupbuy.ops.api.dto.PlatformAuthDTO.EmailCodeRequestDTO;
-import groupbuy.ops.api.dto.PlatformAuthDTO.EmailRequestDTO;
-import groupbuy.ops.api.dto.PlatformAuthDTO.LoginResponseDTO;
-import groupbuy.ops.api.identity.PlatformAuthApi;
+import groupbuy.ops.api.account.ops.dto.OpsAuthDTO.LoginRequestDTO;
+import groupbuy.ops.api.account.identity.dto.PlatformAuthDTO.ActivateRequestDTO;
+import groupbuy.ops.api.account.identity.dto.PlatformAuthDTO.CodeResponseDTO;
+import groupbuy.ops.api.account.identity.dto.PlatformAuthDTO.EmailCodeRequestDTO;
+import groupbuy.ops.api.account.identity.dto.PlatformAuthDTO.EmailRequestDTO;
+import groupbuy.ops.api.account.identity.dto.PlatformAuthDTO.LoginResponseDTO;
+import groupbuy.ops.api.account.identity.PlatformAuthApi;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.IPlatformAuthCaseService;
 import groupbuy.ops.trigger.http.security.BearerAuthorization;

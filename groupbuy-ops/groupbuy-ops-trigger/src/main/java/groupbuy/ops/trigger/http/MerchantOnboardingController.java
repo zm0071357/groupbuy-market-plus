@@ -1,10 +1,10 @@
 package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.api.dto.MerchantOnboardingDTO.ApplicationRequestDTO;
-import groupbuy.ops.api.dto.MerchantOnboardingDTO.ApplicationResponseDTO;
-import groupbuy.ops.api.dto.MerchantOnboardingDTO.ResubmitRequestDTO;
-import groupbuy.ops.api.onboarding.MerchantOnboardingApi;
+import groupbuy.ops.api.mall.onboarding.dto.MerchantOnboardingDTO.ApplicationRequestDTO;
+import groupbuy.ops.api.mall.onboarding.dto.MerchantOnboardingDTO.ApplicationResponseDTO;
+import groupbuy.ops.api.mall.onboarding.dto.MerchantOnboardingDTO.ResubmitRequestDTO;
+import groupbuy.ops.api.mall.onboarding.MerchantOnboardingApi;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.IMerchantOnboardingCaseService;
 import groupbuy.ops.domain.mall.onboarding.model.valobj.ApplicationDetailsVO;

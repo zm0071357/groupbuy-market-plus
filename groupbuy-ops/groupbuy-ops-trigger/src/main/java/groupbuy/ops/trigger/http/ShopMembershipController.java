@@ -1,10 +1,10 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.ShopMembershipDTO.AcceptShopRequestDTO;
-import groupbuy.ops.api.dto.ShopMembershipDTO.ShopResponseDTO;
-import groupbuy.ops.api.dto.ShopMembershipDTO.ShopsResponseDTO;
+import groupbuy.ops.api.shop.onboarding.dto.ShopMembershipDTO.AcceptShopRequestDTO;
+import groupbuy.ops.api.shop.onboarding.dto.ShopMembershipDTO.ShopResponseDTO;
+import groupbuy.ops.api.shop.onboarding.dto.ShopMembershipDTO.ShopsResponseDTO;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.api.shop.ShopMembershipApi;
+import groupbuy.ops.api.shop.onboarding.ShopMembershipApi;
 import groupbuy.ops.cases.IShopMembershipCaseService;
 import groupbuy.ops.domain.shop.onboarding.model.valobj.AuthorizedShopVO;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;

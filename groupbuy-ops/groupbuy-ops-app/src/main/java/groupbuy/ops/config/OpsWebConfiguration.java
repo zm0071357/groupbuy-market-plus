@@ -1,15 +1,15 @@
 package groupbuy.ops.config;
 
-import groupbuy.ops.api.configuration.OpsDccParameterApi;
-import groupbuy.ops.api.identity.OperatorEmailApi;
-import groupbuy.ops.api.developer.OpsDeveloperMallRecoveryApi;
-import groupbuy.ops.api.mall.MerchantMallApplicationApi;
-import groupbuy.ops.api.mall.OpsMallApplicationApi;
-import groupbuy.ops.api.mall.OpsMallManagementApi;
-import groupbuy.ops.api.shop.MallShopApplicationApi;
-import groupbuy.ops.api.shop.OpsShopApplicationApi;
-import groupbuy.ops.api.shop.ShopSsoApi;
-import groupbuy.ops.api.system.OpsAuthApi;
+import groupbuy.ops.api.account.ops.configuration.OpsDccParameterApi;
+import groupbuy.ops.api.account.identity.OperatorEmailApi;
+import groupbuy.ops.api.mall.developer.OpsDeveloperMallRecoveryApi;
+import groupbuy.ops.api.mall.onboarding.MerchantMallApplicationApi;
+import groupbuy.ops.api.mall.onboarding.OpsMallApplicationApi;
+import groupbuy.ops.api.mall.management.OpsMallManagementApi;
+import groupbuy.ops.api.shop.onboarding.MallShopApplicationApi;
+import groupbuy.ops.api.shop.onboarding.OpsShopApplicationApi;
+import groupbuy.ops.api.shop.access.ShopSsoApi;
+import groupbuy.ops.api.account.ops.OpsAuthApi;
 import groupbuy.ops.trigger.http.security.MerchantServiceInterceptor;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import groupbuy.ops.trigger.http.security.ShopIntakeServiceInterceptor;

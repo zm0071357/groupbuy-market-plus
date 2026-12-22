@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.workbench.OperationsWorkbenchDTO.*;
+import groupbuy.ops.api.workbench.dto.OperationsWorkbenchDTO.*;
 import groupbuy.ops.domain.workbench.WorkbenchViews;
 
 import java.util.function.Function;

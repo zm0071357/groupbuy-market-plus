@@ -1,12 +1,12 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.api.dto.ShopSsoDTO.ExchangeRequestDTO;
-import groupbuy.ops.api.dto.ShopSsoDTO.ExchangeResponseDTO;
-import groupbuy.ops.api.dto.ShopSsoDTO.LaunchRequestDTO;
-import groupbuy.ops.api.dto.ShopSsoDTO.LaunchResponseDTO;
-import groupbuy.ops.api.dto.ShopSsoDTO.OperationsExchangeResponseDTO;
+import groupbuy.ops.api.shop.access.dto.ShopSsoDTO.ExchangeRequestDTO;
+import groupbuy.ops.api.shop.access.dto.ShopSsoDTO.ExchangeResponseDTO;
+import groupbuy.ops.api.shop.access.dto.ShopSsoDTO.LaunchRequestDTO;
+import groupbuy.ops.api.shop.access.dto.ShopSsoDTO.LaunchResponseDTO;
+import groupbuy.ops.api.shop.access.dto.ShopSsoDTO.OperationsExchangeResponseDTO;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.api.shop.ShopSsoApi;
+import groupbuy.ops.api.shop.access.ShopSsoApi;
 import groupbuy.ops.cases.mall.operations.MallOperationsSsoCaseService;
 import groupbuy.ops.cases.shop.access.ShopSsoCaseService;
 import groupbuy.ops.domain.mall.operations.adapter.port.MallOperationsAuthorizationPort;
