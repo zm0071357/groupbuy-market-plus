@@ -48,6 +48,24 @@ class ShopCampaignEnrollmentRulesTest {
                 "茶", new BigDecimal("100"), null, null, null, now));
     }
 
+    @Test
+    void validatesAndSnapshotsVirtualGroupIndependentlyForEachCampaignTier() {
+        var existing = campaign.draft();
+        var allowed = new Campaign(1, "mall", new Draft(existing.name(), existing.description(),
+                existing.enrollStart(), existing.enrollEnd(), existing.startAt(), existing.endAt(),
+                new Rules(List.of(Play.TIERED), List.of(Strategy.N), 2, 20, 1, 1440,
+                        null, null, null, null, null, true)), CampaignStatus.PUBLISHED);
+        var input = new EnrollmentInput("tea", "LADDER", 60, List.of(
+                new PriceTier(3, new BigDecimal("85"), null, "N", null, null),
+                new PriceTier(5, new BigDecimal("80"), null, "N", null, null, 3)), null);
+        var normalized = ShopCampaignEnrollmentRules.snapshot(allowed, input, "茶", new BigDecimal("100"),
+                null, null, null, now).offer().tiers();
+        assertNull(normalized.get(0).minimumRealPaidCount());
+        assertEquals(3, normalized.get(1).minimumRealPaidCount());
+        assertThrows(ShopSsoException.class, () -> ShopCampaignEnrollmentRules.snapshot(campaign, input,
+                "茶", new BigDecimal("100"), null, null, null, now));
+    }
+
     private PriceSnapshot proposal(String price) {
         var amount = new BigDecimal(price);
         return new PriceSnapshot(new EnrollmentInput("tea", "ORDINARY", 60,

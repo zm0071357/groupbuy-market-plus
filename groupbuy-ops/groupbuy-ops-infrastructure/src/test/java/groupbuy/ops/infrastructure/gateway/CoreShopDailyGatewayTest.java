@@ -65,11 +65,11 @@ class CoreShopDailyGatewayTest {
         var start = Instant.parse("2027-01-01T10:00:00Z");
         var end = start.plusSeconds(3600);
         var rules = new CampaignModels.Rules(List.of(CampaignModels.Play.ORDINARY), List.of(CampaignModels.Strategy.N),
-                2, 5, 15, 60, null, null, null, List.of("gold-member", "new-member"), "ALL");
+                2, 5, 15, 60, null, null, null, List.of("gold-member", "new-member"), "ALL", true);
         var campaign = new CampaignModels.Campaign(1, "mall", new CampaignModels.Draft(
                 "周末团", "", start.minusSeconds(3600), start, start, end, rules), CampaignModels.CampaignStatus.PUBLISHED);
         var offer = new ShopCampaignEnrollmentModels.EnrollmentInput("sku", "ORDINARY", 30,
-                List.of(new ShopCampaignEnrollmentModels.PriceTier(3, new BigDecimal("79"), null, "N", null, null)), null);
+                List.of(new ShopCampaignEnrollmentModels.PriceTier(3, new BigDecimal("79"), null, "N", null, null, 2)), null);
         var approved = new ShopCampaignEnrollmentModels.PriceSnapshot(offer, new BigDecimal("100"), "双罐", start);
         var row = new ShopCampaignEnrollmentModels.Enrollment(2, 1, "mall", "shop", "shop-code", "茶店", "sku",
                 "双罐", start, end, 1, ShopCampaignEnrollmentModels.Status.APPROVED,
@@ -90,6 +90,7 @@ class CoreShopDailyGatewayTest {
             var payload = mapper.readTree(request.get());
             assertEquals(mapper.valueToTree(List.of("gold-member", "new-member")), payload.path("requiredAudienceTagIds"));
             assertEquals("ALL", payload.path("audienceTagMatchMode").textValue());
+            assertEquals(2, payload.path("tiers").get(0).path("minimumRealPaidCount").intValue());
             assertFalse(payload.has("customerNewDays"));
         } finally {
             server.stop(0);

@@ -276,14 +276,21 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
     @Override
     @Transactional
     public boolean stopSales(String dailyId, ActivityOwnerVO owner) {
+        return stopSales(dailyId, owner, false);
+    }
+
+    @Override
+    @Transactional
+    public boolean stopSales(String dailyId, ActivityOwnerVO owner, boolean platformTakedown) {
         shopDailyDao.reserve(owner, dailyId);
         var publication = shopDailyDao.lock(owner, dailyId);
         if (publication.isStopped()) {
+            blockVirtualCompletion(owner, publication.getActivityId(), platformTakedown);
             return publication.getActivityId() != null;
         }
         if (publication.getActivityId() != null) {
             ManagedActivity row = adminDao.find(owner, publication.getActivityId(), true);
-            if (row == null || !offlineDraft(owner, row)) {
+            if (row == null || !offlineDraft(owner, row, platformTakedown)) {
                 throw failure(ResponseCodeEnum.E0041);
             }
         }
@@ -428,20 +435,23 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
     @Override
     @Transactional
     public void offlineCampaignProduct(long submissionId) {
+        offlineCampaignProduct(submissionId, false);
+    }
+
+    @Override
+    @Transactional
+    public void offlineCampaignProduct(long submissionId, boolean platformTakedown) {
         // 即使活动尚未生成也保留关闭记录，阻止晚到的发布请求。
         adminDao.reserveCampaignProduct(submissionId);
         CampaignProduct publication = adminDao.findCampaignProductForUpdate(submissionId);
-        if (publication.isOffline()) {
-            return;
-        }
-        if (publication.getActivityId() != null) {
+        if (publication.getActivityId() != null && (!publication.isOffline() || platformTakedown)) {
             ActivityOwnerVO owner = ActivityOwnerVO.merchant(publication.getMallId(), publication.getMerchantId());
             ManagedActivity row = adminDao.find(owner, publication.getActivityId(), true);
-            if (row == null || !offlineDraft(owner, row)) {
+            if (row == null || !offlineDraft(owner, row, platformTakedown)) {
                 throw failure(ResponseCodeEnum.E0041);
             }
         }
-        if (adminDao.cancelCampaignProduct(submissionId) != 1) {
+        if (!publication.isOffline() && adminDao.cancelCampaignProduct(submissionId) != 1) {
             throw failure(ResponseCodeEnum.E0041);
         }
     }
@@ -449,6 +459,12 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
     @Override
     @Transactional
     public boolean offline(ActivityOwnerVO owner, long id) {
+        return offline(owner, id, false);
+    }
+
+    @Override
+    @Transactional
+    public boolean offline(ActivityOwnerVO owner, long id, boolean platformTakedown) {
         ManagedActivity row = adminDao.find(owner, id, true);
         if (row == null) {
             throw failure(ResponseCodeEnum.E0039);
@@ -457,11 +473,12 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
                 || adminDao.isShopDailyActivity(row.getActivityId()))) {
             throw failure(ResponseCodeEnum.E0041);
         }
-        return offlineDraft(owner, row);
+        return offlineDraft(owner, row, platformTakedown);
     }
 
-    private boolean offlineDraft(ActivityOwnerVO owner, ManagedActivity row) {
+    private boolean offlineDraft(ActivityOwnerVO owner, ManagedActivity row, boolean platformTakedown) {
         if (ManagedActivityEntity.State.OFFLINE.name().equals(row.getState())) {
+            blockVirtualCompletion(owner, row.getActivityId(), platformTakedown);
             return true;
         }
         if (!ManagedActivityEntity.State.PUBLISHED.name().equals(row.getState())) {
@@ -471,11 +488,18 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
             throw failure(ResponseCodeEnum.E0041);
         }
         groupBuyTeamDao.stopActivityTeamSales(owner, row.getActivityId());
+        blockVirtualCompletion(owner, row.getActivityId(), platformTakedown);
         row.setState(ManagedActivityEntity.State.OFFLINE.name());
         if (adminDao.changeState(owner, row) != 1) {
             throw failure(ResponseCodeEnum.E0041);
         }
         return true;
+    }
+
+    private void blockVirtualCompletion(ActivityOwnerVO owner, Long activityId, boolean platformTakedown) {
+        if (platformTakedown && activityId != null) {
+            groupBuyTeamDao.blockActivityVirtualCompletion(owner, activityId);
+        }
     }
 
     @Override

@@ -88,17 +88,26 @@ public class CoreShopDailyGateway implements ShopDailyCorePort {
 
     @Override
     public void end(ShopDailyActivity activity) {
-        end(activity, "shop-daily");
+        end(activity, false);
     }
 
     @Override
-    public void endDirect(String mallId, String merchantId, long activityId) {
-        call("internal/ops/v1/direct-mall-activities/" + activityId + "/end", "POST",
+    public void end(ShopDailyActivity activity, boolean platformTakedown) {
+        end(activity, "shop-daily", platformTakedown);
+    }
+
+    @Override
+    public void endDirect(String mallId, String merchantId, long activityId, boolean platformTakedown) {
+        call("internal/ops/v1/direct-mall-activities/" + activityId + endSuffix(platformTakedown), "POST",
                 Map.of("mallId", mallId, "merchantId", merchantId), false);
     }
 
-    void end(ShopDailyActivity activity, String route) {
-        call(activity, route, "POST", "/end", scope(activity));
+    void end(ShopDailyActivity activity, String route, boolean platformTakedown) {
+        call(activity, route, "POST", endSuffix(platformTakedown), scope(activity));
+    }
+
+    private String endSuffix(boolean platformTakedown) {
+        return platformTakedown ? "/end?platformTakedown=true" : "/end";
     }
 
     private JsonNode call(ShopDailyActivity activity, String route, String method, String suffix, Map<String, ?> body) {

@@ -72,8 +72,11 @@ function save() {
   const price = Number(selectedProduct.value?.originalPrice)
   const tiers = draft.tiers.map((tier) => {
     const amount = Number(tier.amount)
+    const minimum = props.campaign.virtualGroupEnabled && !skipping.value && tier.people > 2
+      ? tier.minimumRealPaidCount : null
     return {
       ...tier,
+      minimumRealPaidCount: minimum == null || String(minimum) === '' ? null : Number(minimum),
       amount: isDiscountRate(tier.strategy) ? Number((amount / 10).toFixed(4)) : amount,
       threshold: requiresThreshold(tier.strategy) ? Number(tier.threshold) : null,
     }
@@ -81,6 +84,11 @@ function save() {
   for (const [index, tier] of tiers.entries()) {
     if (index > 0 && tier.people <= tiers[index - 1]!.people) {
       failure.value = `第 ${index + 1} 档的成团人数应高于上一档。`
+      return
+    }
+    if (tier.minimumRealPaidCount !== null && (!Number.isSafeInteger(tier.minimumRealPaidCount)
+      || tier.minimumRealPaidCount < 2 || tier.minimumRealPaidCount >= tier.people)) {
+      failure.value = `第 ${index + 1} 档的最低真实付款人数须至少为 2 人，且小于成团人数。`
       return
     }
     if (selectedProduct.value !== null && tier.threshold !== null && price < tier.threshold) {
@@ -132,6 +140,11 @@ function save() {
         <label class="field-label">成团人数（人）
           <input v-model.number="tier.people" type="number" class="field-input" :min="minPeople"
             :max="skipping ? 1 : campaign.maxPeople" required :readonly="skipping">
+        </label>
+        <label v-if="campaign.virtualGroupEnabled && !skipping && tier.people > 2" class="field-label">
+          最低真实付款人数（留空关闭虚拟成团）
+          <input v-model.number="tier.minimumRealPaidCount" class="field-input" type="number" min="2"
+            :max="tier.people - 1" step="1">
         </label>
         <label class="field-label">优惠策略
           <select v-model="tier.strategy" class="field-input" @change="changeStrategy(tier)">

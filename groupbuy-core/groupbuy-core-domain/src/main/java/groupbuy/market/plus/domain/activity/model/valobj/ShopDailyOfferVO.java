@@ -36,6 +36,12 @@ public record ShopDailyOfferVO(String skuId, String goodsName, BigDecimal origin
                 tiers, skipGroupPrice, null, null);
     }
 
-    /** 每档保存最终成团人数、团员价和可选团长价。 */
-    public record Tier(Integer targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {}
+    /** 每档保存目标人数、最终价格及虚拟成团门槛，门槛为空时关闭。 */
+    public record Tier(Integer targetCount, BigDecimal memberPrice, BigDecimal leaderPrice,
+                       Integer minimumRealPaidCount) {
+        /** 兼容未启用虚拟成团的档位。 */
+        public Tier(Integer targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {
+            this(targetCount, memberPrice, leaderPrice, null);
+        }
+    }
 }

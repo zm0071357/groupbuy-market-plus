@@ -48,6 +48,21 @@ class ShopDailyRulesTest {
     }
 
     @Test
+    void requiresVirtualGroupMinimumBelowTheTargetAndAtLeastTwo() {
+        for (Integer minimum : List.of(1, 3, 4)) {
+            var draft = new ShopDailyActivity.Spec("sku-1", "绿茶", "ORDINARY", start, end, 30, 2,
+                    List.of(new ShopDailyActivity.Tier(3, money("80"), null, minimum)), null);
+            assertThrows(ShopSsoException.class, () -> ShopDailyRules.validateShape(draft));
+        }
+        var enabled = new ShopDailyActivity.Spec("sku-1", "绿茶", "ORDINARY", start, end, 30, 2,
+                List.of(new ShopDailyActivity.Tier(3, money("80"), null, 2)), null);
+        assertDoesNotThrow(() -> ShopDailyRules.validateShape(enabled));
+        var skip = new ShopDailyActivity.Spec("sku-1", "绿茶", "SKIP_GROUP", start, end, 30, 2,
+                List.of(new ShopDailyActivity.Tier(1, money("80"), null, 2)), money("80"));
+        assertThrows(ShopSsoException.class, () -> ShopDailyRules.validateShape(skip));
+    }
+
+    @Test
     void defaultsAndValidatesActivityCustomerThresholdsOnlyForOldBringsNew() {
         var tiers = List.of(new ShopDailyActivity.Tier(3, money("80"), null));
         var defaults = new ShopDailyActivity.Spec("sku-1", "绿茶", "OLD_BRINGS_NEW", start, end, 30, 2, tiers, null);

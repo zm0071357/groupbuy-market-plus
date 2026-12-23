@@ -70,7 +70,7 @@ class ActivityEnforcementCaseTest {
         ordered.verify(daily).replace(row, ending);
         ordered.verify(repository).register(new Takedown(DAILY_KEY, null, 17, "虚假宣传", NOW, null));
         ordered.verify(repository).claim(eq(DAILY_KEY), eq(NOW), any());
-        ordered.verify(dailyCore).end(ending);
+        ordered.verify(dailyCore).end(ending, true);
         ordered.verify(repository).complete(eq(DAILY_KEY), eq(17L), eq(NOW));
     }
 
@@ -101,8 +101,8 @@ class ActivityEnforcementCaseTest {
         when(repository.view(CAMPAIGN_KEY)).thenReturn(Optional.of(view(CAMPAIGN_KEY)));
         service.takedown(operator, CAMPAIGN_KEY, "虚假宣传");
         verify(campaign).replace(row, ending);
-        verify(campaignCore).stop(ending);
-        verify(legacyCore).offline(78);
+        verify(campaignCore).stop(ending, true);
+        verify(legacyCore).offline(78, true);
         verify(repository).register(new Takedown(CAMPAIGN_KEY, "sku", 17, "虚假宣传", NOW, null));
         verify(repository).register(new Takedown(legacyKey, "sku", 17, "虚假宣传", NOW, null));
     }
@@ -118,7 +118,7 @@ class ActivityEnforcementCaseTest {
         var ordered = inOrder(repository, dailyCore);
         ordered.verify(repository).lockDirectActivity(key, NOW);
         ordered.verify(repository).register(new Takedown(key, null, 17, "虚假宣传", NOW, null));
-        ordered.verify(dailyCore).endDirect("mall", "shop", 74);
+        ordered.verify(dailyCore).endDirect("mall", "shop", 74, true);
         ordered.verify(repository).complete(key, 17, NOW);
         verifyNoInteractions(daily);
     }
@@ -133,7 +133,7 @@ class ActivityEnforcementCaseTest {
         when(repository.view(key)).thenReturn(Optional.of(
                 new View(key, "活动", "PROCESSING", "74", "sku", "虚假宣传", 17L, NOW, null)));
         doThrow(new IllegalStateException("未收到核心响应")).doNothing()
-                .when(dailyCore).endDirect("mall", "shop", 74);
+                .when(dailyCore).endDirect("mall", "shop", 74, true);
 
         assertEquals("PROCESSING", service.takedown(operator, key, "虚假宣传").status());
         verify(repository).register(request);
@@ -142,7 +142,7 @@ class ActivityEnforcementCaseTest {
 
         when(repository.due(NOW, 20)).thenReturn(List.of(request));
         service.retryPending();
-        verify(dailyCore, times(2)).endDirect("mall", "shop", 74);
+        verify(dailyCore, times(2)).endDirect("mall", "shop", 74, true);
         verify(repository).complete(key, 17, NOW);
     }
 
@@ -167,10 +167,29 @@ class ActivityEnforcementCaseTest {
         ordered.verify(legacyCampaign).transition(row, CampaignModels.SubmissionStatus.OFFLINE,
                 "平台违规下架", null, true, NOW);
         ordered.verify(repository).register(new Takedown(key, "sku", 17, "虚假宣传", NOW, null));
-        ordered.verify(legacyCore).offline(74);
+        ordered.verify(legacyCore).offline(74, true);
         ordered.verify(legacyCampaign).transition(ending, CampaignModels.SubmissionStatus.OFFLINE,
                 "平台违规下架", null, false, null);
         verifyNoInteractions(daily);
+    }
+
+    @Test
+    void retryStillAppliesPlatformRuleAfterOrdinaryClosureFinished() {
+        var request = new Takedown(DAILY_KEY, null, 17, "虚假宣传", NOW, null);
+        var spec = new ShopDailyActivity.Spec("sku", "活动", "ORDINARY", NOW.minusSeconds(60),
+                NOW.plusSeconds(3600), 30, 1, List.of(), null);
+        var ended = new ShopDailyActivity(ID, "mall", "shop", "shop", 4, ShopDailyActivity.Status.ENDED,
+                spec, "商品", null, "publication", "42", null, spec.startTime());
+        when(repository.due(NOW, 20)).thenReturn(List.of(request));
+        when(repository.claim(any(), any(), any())).thenReturn(true);
+        when(daily.find("mall", "shop", ID)).thenReturn(Optional.of(ended));
+
+        service.retryPending();
+
+        var ordered = inOrder(dailyCore, repository);
+        ordered.verify(dailyCore).end(ended, true);
+        ordered.verify(repository).complete(DAILY_KEY, 17, NOW);
+        verify(daily, never()).replace(any(), any());
     }
 
     @Test

@@ -16,8 +16,14 @@ public final class ShopDailyActivityDTO {
                               String requiredAudienceTagId, List<String> requiredAudienceTagIds,
                               String audienceTagMatchMode) {}
 
-    /** 档位人数、团员最终价和可选团长最终价。 */
-    public record Tier(Integer targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {}
+    /** 档位人数、团员最终价、可选团长最终价及虚拟成团的最低真实付款人数，空值关闭。 */
+    public record Tier(Integer targetCount, BigDecimal memberPrice, BigDecimal leaderPrice,
+                       Integer minimumRealPaidCount) {
+        /** 兼容未启用虚拟成团的档位。 */
+        public Tier(Integer targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {
+            this(targetCount, memberPrice, leaderPrice, null);
+        }
+    }
 
     /** 核心活动编号由字符串传递，避免调用方精度丢失。 */
     public record Published(String activityId) {}

@@ -33,8 +33,14 @@ public final class CampaignProductDTO {
     /** 第二批大促使用的拼团玩法。 */
     public enum PlayType { ORDINARY, LADDER, OLD_BRINGS_NEW, SKIP_GROUP }
 
-    /** 金额单位为元，折扣以 0 到 1 之间的小数传递。 */
-    public record OfferTier(Integer targetCount, String strategy, BigDecimal value, BigDecimal threshold) {}
+    /** 金额单位为元，折扣以 0 到 1 之间的小数传递。最低真实付款人数为空时关闭虚拟成团。 */
+    public record OfferTier(Integer targetCount, String strategy, BigDecimal value, BigDecimal threshold,
+                            Integer minimumRealPaidCount) {
+        /** 兼容未启用虚拟成团的档位。 */
+        public OfferTier(Integer targetCount, String strategy, BigDecimal value, BigDecimal threshold) {
+            this(targetCount, strategy, value, threshold, null);
+        }
+    }
 
     /** 店铺可报名的商品。 */
     public record CatalogProduct(long id, String goodsId, String name, BigDecimal originalPrice) {}

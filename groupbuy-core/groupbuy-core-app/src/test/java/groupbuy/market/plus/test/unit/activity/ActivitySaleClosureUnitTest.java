@@ -11,6 +11,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,5 +42,23 @@ public class ActivitySaleClosureUnitTest {
 
         assertTrue(repository.offline(owner, 12L));
         verify(teams, times(1)).stopActivityTeamSales(owner, 12L);
+    }
+
+    @Test
+    public void platformTakedownStillBlocksVirtualCompletionForPreviouslyStoppedTeams() {
+        ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-test", "shop-test");
+        ActivityAdminDao activities = mock(ActivityAdminDao.class);
+        GroupBuyTeamDao teams = mock(GroupBuyTeamDao.class);
+        ActivityAdminRepositoryImpl repository = new ActivityAdminRepositoryImpl();
+        ReflectionTestUtils.setField(repository, "adminDao", activities);
+        ReflectionTestUtils.setField(repository, "groupBuyTeamDao", teams);
+        ManagedActivity row = new ManagedActivity();
+        row.setActivityId(12L);
+        row.setState("OFFLINE");
+        when(activities.find(owner, 12L, true)).thenReturn(row);
+
+        assertTrue(repository.offline(owner, 12L, true));
+        verify(teams).blockActivityVirtualCompletion(owner, 12L);
+        verify(teams, never()).stopActivityTeamSales(owner, 12L);
     }
 }

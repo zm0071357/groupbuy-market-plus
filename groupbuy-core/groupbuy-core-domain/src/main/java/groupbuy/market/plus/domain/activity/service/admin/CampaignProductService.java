@@ -89,6 +89,12 @@ public class CampaignProductService {
         repository.offlineCampaignProduct(submissionId);
     }
 
+    /** 停止报名商品售卖并禁止未成团组队虚拟成团。 */
+    public void platformTakedown(long submissionId) {
+        requireSubmission(submissionId);
+        repository.offlineCampaignProduct(submissionId, true);
+    }
+
     private void requireSubmission(long submissionId) {
         if (submissionId <= 0) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);

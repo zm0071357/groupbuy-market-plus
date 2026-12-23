@@ -24,15 +24,24 @@ export interface ShopActivity {
   endTime?: string | null
 }
 
+export interface TeamStatistics {
+  totalTeams: number
+  completedTeams: number
+  virtualCompletedTeams: number
+}
+
 export interface ShopTeam {
   teamId: string
   status: string
   targetCount: number
   completeCount: number
+  virtualCompleted: boolean
+  virtualCompletedCount: number
 }
 
 export interface ShopActivityDetail extends ShopActivity {
   teams: WorkspacePage<ShopTeam>
+  teamStatistics?: TeamStatistics
 }
 
 export interface ShopTeamDetail extends ShopTeam {

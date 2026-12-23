@@ -43,5 +43,9 @@ public final class WorkbenchViews {
                         String teamId, BigDecimal payPrice, Instant lockedAt, String status, String teamStatus) {}
 
     public record Team(String teamId, String merchantId, String shopName, String activityId, String activityName,
-                       String status, int targetCount, int completeCount, Instant startedAt, Instant endTime) {}
+                       String status, int targetCount, int completeCount, Instant startedAt, Instant endTime,
+                       boolean virtualCompleted, int virtualCompletedCount) {}
+
+    /** 组队总数、全部成团数及其中的虚拟成团数。 */
+    public record TeamStatistics(long totalTeams, long completedTeams, long virtualCompletedTeams) {}
 }

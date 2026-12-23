@@ -5,6 +5,7 @@ import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ShopWorkspaceVO;
 import groupbuy.market.plus.domain.trade.model.valobj.ActivityStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamStatusEnum;
+import groupbuy.market.plus.domain.trade.model.valobj.TeamCompletionStatisticsVO;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
 import groupbuy.market.plus.infrastructure.dao.ShopWorkspaceDao;
 import groupbuy.market.plus.infrastructure.dao.po.ShopWorkspaceRows;
@@ -51,6 +52,12 @@ public class ShopWorkspaceRepositoryImpl implements ShopWorkspaceRepository {
     }
 
     @Override
+    public TeamCompletionStatisticsVO teamStatistics(ActivityOwnerVO owner, long activityId) {
+        var row = dao.teamStatistics(owner, activityId);
+        return new TeamCompletionStatisticsVO(row.getTotalTeams(), row.getCompletedTeams(), row.getVirtualCompletedTeams());
+    }
+
+    @Override
     public ShopWorkspaceVO.Team team(ActivityOwnerVO owner, long activityId, String teamId) {
         var row = dao.team(owner, activityId, teamId);
         return row == null ? null : team(row);
@@ -71,7 +78,7 @@ public class ShopWorkspaceRepositoryImpl implements ShopWorkspaceRepository {
 
     private static ShopWorkspaceVO.Team team(ShopWorkspaceRows.Team row) {
         return new ShopWorkspaceVO.Team(row.getTeamId(), TeamStatusEnum.valueOf(row.getStatus()),
-                row.getTargetCount(), row.getCompleteCount());
+                row.getTargetCount(), row.getCompleteCount(), row.isVirtualCompleted(), row.getVirtualCompletedCount());
     }
 
     private static Instant instant(Date time) {

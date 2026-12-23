@@ -56,8 +56,11 @@ public class CampaignProductPricing {
                     || threshold && !validDecimal(tier.threshold(), 2) || !threshold && tier.threshold() != null) {
                 throw invalid("第 " + (index + 1) + " 档人数或优惠参数无效");
             }
+            if (!GroupBuyTierVO.isValidMinimumRealPaidCount(tier.minimumRealPaidCount(), tier.targetCount())) {
+                throw invalid("第 " + (index + 1) + " 档最低真实付款人数须至少为 2 且小于目标人数");
+            }
             normalized.add(new Tier(tier.targetCount(), tier.strategy(), tier.value().stripTrailingZeros(),
-                    tier.threshold() == null ? null : tier.threshold().stripTrailingZeros()));
+                    tier.threshold() == null ? null : tier.threshold().stripTrailingZeros(), tier.minimumRealPaidCount()));
         }
         CustomerRuleVO supplied = offer.customerRule();
         CustomerRuleVO customerRule = ActivityDraftVO.resolveCustomerRule(offer.playType() == PlayType.OLD_BRINGS_NEW,
@@ -90,7 +93,8 @@ public class CampaignProductPricing {
             if (previousPrice != null && (previousPrice.compareTo(price) <= 0 || previousTarget.equals(tier.targetCount()))) {
                 throw invalid(label + "人数须增加且拼团价须递减");
             }
-            priced.add(new GroupBuyTierVO((long) index + 1, tier.targetCount(), price));
+            priced.add(new GroupBuyTierVO((long) index + 1, tier.targetCount(), price, null,
+                    tier.minimumRealPaidCount()));
             previousPrice = price;
             previousTarget = tier.targetCount();
         }

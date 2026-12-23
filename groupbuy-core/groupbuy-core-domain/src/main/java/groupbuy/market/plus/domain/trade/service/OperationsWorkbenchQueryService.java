@@ -5,6 +5,7 @@ import groupbuy.market.plus.domain.activity.model.valobj.ShopWorkspaceVO;
 import groupbuy.market.plus.domain.trade.adapter.repository.OperationsWorkbenchRepository;
 import groupbuy.market.plus.domain.trade.model.valobj.OperationsWorkbenchVO;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
+import groupbuy.market.plus.domain.trade.model.valobj.TeamCompletionStatisticsVO;
 import groupbuy.market.plus.types.exception.AppException;
 import org.springframework.stereotype.Service;
 
@@ -51,6 +52,15 @@ public class OperationsWorkbenchQueryService {
         var query = new OperationsWorkbenchVO.Query(mallId, merchantId, activityId, teamId, null,
                 statusCode, range.from(), range.to(), page.fetchSize(), page.offset());
         return page.result(repository.teams(query, now));
+    }
+
+    /** 按相同开团时间范围汇总，包含所有组队状态。 */
+    public TeamCompletionStatisticsVO teamStatistics(
+            String mallId, String merchantId, Long activityId, String teamId, Instant from, Instant to) {
+        validateScope(mallId, merchantId, activityId, teamId);
+        var range = range(teamId, from, to, Instant.now());
+        return repository.teamStatistics(new OperationsWorkbenchVO.Query(mallId, merchantId, activityId, teamId,
+                null, null, range.from(), range.to(), 0, 0));
     }
 
     /** 只汇总请求页的合法店铺标识，空输入和超出上限的输入拒绝。 */

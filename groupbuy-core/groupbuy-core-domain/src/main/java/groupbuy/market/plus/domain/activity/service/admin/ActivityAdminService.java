@@ -170,6 +170,13 @@ public class ActivityAdminService {
         }
     }
 
+    /** 平台违规下架归属内的活动，保留已有团的真实支付补报。 */
+    public void platformTakedown(ActivityOwnerVO owner, long id) {
+        if (!repository.offline(owner, id, true)) {
+            throw failure(ResponseCodeEnum.E0041);
+        }
+    }
+
     /** 同步商家选中的商品及用于活动校验的原价。 */
     public void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice) {
         syncProduct(owner, goodsId, name, originalPrice, null);

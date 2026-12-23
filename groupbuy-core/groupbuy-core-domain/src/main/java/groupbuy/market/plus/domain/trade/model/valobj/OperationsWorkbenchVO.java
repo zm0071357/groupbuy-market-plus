@@ -17,7 +17,8 @@ public final class OperationsWorkbenchVO {
 
     /** 组队进度和运营状态。 */
     public record Team(String teamId, String merchantId, long activityId, String activityName, TeamState status,
-                       int targetCount, int completeCount, Instant startedAt, Instant endTime) {}
+                       int targetCount, int completeCount, Instant startedAt, Instant endTime,
+                       boolean virtualCompleted, int virtualCompletedCount) {}
 
     /** 已超时但尚未流转的组队在查询中单独展示，存储状态由既有交易流程管理。 */
     public enum TeamState {

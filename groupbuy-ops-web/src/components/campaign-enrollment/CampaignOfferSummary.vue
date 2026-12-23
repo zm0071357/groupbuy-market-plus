@@ -18,6 +18,9 @@ defineProps<{ title: string; offer: WorkspaceCampaignOffer }>()
     </dl>
     <dl v-for="tier in offer.tiers" :key="tier.targetCount" class="offer-tier">
       <div><dt>成团人数</dt><dd>{{ tier.targetCount }} 人</dd></div>
+      <div v-if="tier.targetCount > 2">
+        <dt>虚拟成团</dt><dd>{{ tier.minimumRealPaidCount == null ? '关闭' : `至少 ${tier.minimumRealPaidCount} 人实付` }}</dd>
+      </div>
       <div><dt>优惠规则</dt><dd>{{ tierRule(tier) }}</dd></div>
       <div><dt>{{ offer.playType === 'SKIP_GROUP' ? '最终免拼价' : '最终团员价' }}</dt>
         <dd class="offer-price">{{ money(offer.skipGroupPrice ?? tier.memberPrice) }}</dd></div>

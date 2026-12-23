@@ -59,7 +59,11 @@ public record ShopDailyActivity(String id, String mallId, String merchantId, Str
     }
 
     /** 同一 SKU 下某档的最终实付金额，团长价为空表示沿用团员价。 */
-    public record Tier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {}
+    public record Tier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice, Integer minimumRealPaidCount) {
+        public Tier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {
+            this(targetCount, memberPrice, leaderPrice, null);
+        }
+    }
 
     /** 原子替换尚未开场活动的完整配置。 */
     public ShopDailyActivity revise(Spec revised, String skuName, BigDecimal quote) {

@@ -19,7 +19,7 @@ public class ShopWorkspaceMapperUnitTest {
         String prefix = ShopWorkspaceDao.class.getName() + ".";
         var values = Map.of("owner", ActivityOwnerVO.merchant("mall-a", "shop-1"), "activityId", 11L,
                 "activityIds", List.of(11L, 12L), "teamId", "team-1", "offset", 0L, "limit", 21);
-        for (String query : List.of("activities", "activity", "products", "teams", "team", "orders")) {
+        for (String query : List.of("activities", "activity", "products", "teams", "team", "teamStatistics", "orders")) {
             var sql = configuration.getMappedStatement(prefix + query).getBoundSql(values);
             var properties = sql.getParameterMappings().stream().map(mapping -> mapping.getProperty()).toList();
             assertTrue(query, properties.containsAll(List.of("owner.mallId", "owner.merchantId")));
@@ -33,5 +33,12 @@ public class ShopWorkspaceMapperUnitTest {
 
         String team = MapperTestSupport.sql(configuration, prefix + "team", values);
         assertTrue(team.contains("activity_id = ? and team_id = ?"));
+        assertTrue(team.contains("virtual_completed_count"));
+
+        String statistics = MapperTestSupport.sql(configuration, prefix + "teamStatistics", values);
+        assertTrue(statistics.contains("t.activity_id = ?"));
+        assertTrue(statistics.contains("t.status in (1, 3)"));
+        assertTrue(statistics.contains("t.virtual_completed = 1"));
+        assertFalse(statistics.contains("limit"));
     }
 }

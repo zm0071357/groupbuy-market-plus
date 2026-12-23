@@ -35,7 +35,7 @@ public class ShopWorkspaceQueryService {
         if (record == null) throw missing();
         var goods = repository.products(owner, List.of(activityId)).getOrDefault(activityId, List.of());
         return new ShopWorkspaceVO.ActivityDetail(record.view(goods, Instant.now()),
-                page.result(repository.teams(owner, activityId, page)));
+                page.result(repository.teams(owner, activityId, page)), repository.teamStatistics(owner, activityId));
     }
 
     /** 查询目标组队与它的订单，组队和订单沿用同一个店铺及活动范围。 */

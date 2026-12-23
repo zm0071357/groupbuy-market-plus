@@ -3,6 +3,7 @@ package groupbuy.market.plus.domain.activity.model.valobj;
 import groupbuy.market.plus.domain.trade.model.valobj.ActivityStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamStatusEnum;
+import groupbuy.market.plus.domain.trade.model.valobj.TeamCompletionStatisticsVO;
 import groupbuy.market.plus.types.exception.AppException;
 
 import java.time.Instant;
@@ -66,9 +67,10 @@ public final class ShopWorkspaceVO {
     public record Activity(long activityId, String activityName, List<String> goodsNames, ActivityState status,
                            Instant startTime, Instant endTime) {}
 
-    public record ActivityDetail(Activity activity, Page<Team> teams) {}
+    public record ActivityDetail(Activity activity, Page<Team> teams, TeamCompletionStatisticsVO teamStatistics) {}
 
-    public record Team(String teamId, TeamStatusEnum status, int targetCount, int completeCount) {}
+    public record Team(String teamId, TeamStatusEnum status, int targetCount, int completeCount,
+                       boolean virtualCompleted, int virtualCompletedCount) {}
 
     public record TeamDetail(Team team, Page<Order> orders) {}
 

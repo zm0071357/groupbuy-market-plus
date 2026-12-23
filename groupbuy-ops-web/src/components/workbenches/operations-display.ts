@@ -59,3 +59,11 @@ export function operationsError(failure: unknown, fallback: string) {
   }
   return fallback
 }
+
+/** 虚拟成团展示原判定人数，退款后的当前人数继续由 completeCount 提供。 */
+export function teamProgress(team: { targetCount: number; completeCount: number; virtualCompleted: boolean; virtualCompletedCount: number }) {
+  if (team.virtualCompleted) {
+    return `实付 ${team.targetCount - team.virtualCompletedCount} 人，补足 ${team.virtualCompletedCount} 人`
+  }
+  return `${team.completeCount} / ${team.targetCount} 人`
+}

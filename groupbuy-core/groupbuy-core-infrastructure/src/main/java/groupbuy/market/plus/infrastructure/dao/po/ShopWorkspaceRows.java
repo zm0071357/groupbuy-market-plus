@@ -30,6 +30,8 @@ public final class ShopWorkspaceRows {
         private Integer status;
         private int targetCount;
         private int completeCount;
+        private boolean virtualCompleted;
+        private int virtualCompletedCount;
     }
 
     @Data

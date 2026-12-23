@@ -164,11 +164,11 @@ public class MerchantMallCampaignController {
         boolean hasRules = request.plays() != null || request.strategies() != null || request.minPeople() != null
                 || request.maxPeople() != null || request.minMinutes() != null || request.maxMinutes() != null
                 || request.customerNewDays() != null || request.customerMaxCompletedOrders() != null
-                || hasAudience(request) || request.audienceTagMatchMode() != null;
+                || hasAudience(request) || request.audienceTagMatchMode() != null || request.virtualGroupEnabled() != null;
         Rules rules = hasRules ? new Rules(enumList(Play.class, request.plays()), enumList(Strategy.class, request.strategies()),
                 integer(request.minPeople()), integer(request.maxPeople()), integer(request.minMinutes()), integer(request.maxMinutes()),
                 request.customerNewDays(), request.customerMaxCompletedOrders(), request.requiredAudienceTagId(),
-                request.requiredAudienceTagIds(), request.audienceTagMatchMode()) : null;
+                request.requiredAudienceTagIds(), request.audienceTagMatchMode(), Boolean.TRUE.equals(request.virtualGroupEnabled())) : null;
         return new Draft(request.name(), request.description(), request.enrollStart(), request.enrollEnd(), request.startAt(), request.endAt(), rules);
     }
 
@@ -184,7 +184,7 @@ public class MerchantMallCampaignController {
             if (tier == null) {
                 throw invalid();
             }
-            return new Tier(tier.people(), enumValue(Strategy.class, tier.strategy()), tier.amount(), tier.threshold());
+            return new Tier(tier.people(), enumValue(Strategy.class, tier.strategy()), tier.amount(), tier.threshold(), tier.minimumRealPaidCount());
         }).toList();
         return new Offer(request.goodsId(), enumValue(Play.class, request.play()), request.validMinutes(), tiers);
     }
@@ -197,13 +197,13 @@ public class MerchantMallCampaignController {
                 rules.strategies().stream().map(Enum::name).toList(), rules.minPeople(), rules.maxPeople(),
                 rules.minMinutes(), rules.maxMinutes(), campaign.status().name(),
                 rules.customerNewDays(), rules.customerMaxCompletedOrders(), rules.requiredAudienceTagId(),
-                rules.requiredAudienceTagIds(), rules.audienceTagMatchMode());
+                rules.requiredAudienceTagIds(), rules.audienceTagMatchMode(), rules.virtualGroupEnabled());
     }
 
     private static SubmissionResponseDTO submission(Submission row) {
         Offer offer = row.offer();
         List<TierDTO> tiers = offer.tiers().stream()
-                .map(t -> new TierDTO(t.people(), t.strategy().name(), t.amount(), t.threshold())).toList();
+                .map(t -> new TierDTO(t.people(), t.strategy().name(), t.amount(), t.threshold(), t.minimumRealPaidCount())).toList();
         return new SubmissionResponseDTO(Long.toString(row.id()), Long.toString(row.shopId()), offer.goodsId(),
                 offer.play().name(), offer.validMinutes(), tiers, row.status().name(), row.reason(),
                 row.activityId() == null ? null : row.activityId().toString(), row.needsOffline());

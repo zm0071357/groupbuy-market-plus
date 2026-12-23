@@ -11,6 +11,7 @@ defineProps<{ campaign: Campaign }>()
     <div><dt>报名时间</dt><dd>{{ formatWorkflowTime(campaign.enrollStart) }} 至 {{ formatWorkflowTime(campaign.enrollEnd) }}</dd></div>
     <div><dt>活动时间</dt><dd>{{ formatWorkflowTime(campaign.startAt) }} 至 {{ formatWorkflowTime(campaign.endAt) }}</dd></div>
     <div><dt>参与人群</dt><dd>{{ activityAudienceSummary(campaign) }}</dd></div>
+    <div><dt>虚拟成团</dt><dd>{{ campaign.virtualGroupEnabled ? '允许店铺启用' : '关闭' }}</dd></div>
     <div><dt>开放玩法</dt><dd>{{ campaign.plays.map(play => PLAY_LABELS[play]).join('、') }}</dd></div>
     <div><dt>可选优惠</dt><dd>{{ campaign.strategies.map(strategy => STRATEGY_LABELS[strategy]).join('、') }}</dd></div>
     <div><dt>成团人数范围</dt><dd>{{ campaign.minPeople }} 至 {{ campaign.maxPeople }} 人</dd></div>

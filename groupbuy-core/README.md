@@ -295,6 +295,8 @@ WHERE table_schema = DATABASE()
 
 运营服务持核心管理凭证调用 `/internal/ops/v1/shop-daily/{dailyId}`。日常活动编号支持商城工作区生成的 UUID。`PUT` 提交 `mallId`、`merchantId`、已经商城复核的 `skuId`、商品名、活动名称、玩法、排期和最终价格。相同店铺和日常活动编号使用同一报价重试时，返回原核心活动编号。团一团按商家最后确认的原价快照和最终团员价、团长价执行，阶梯各档共用一个 SKU。历史活动沿用原团长价规则。
 
+日常、大促固定价及大促策略价发布请求均可在各档 `tiers[]` 提交 `minimumRealPaidCount`。缺省或 `null` 表示关闭，启用时值至少为 2 且小于该档目标人数。例如 5 人档填写 3。免拼档省略此字段，无效门槛返回 `E0036`。档位配置随报价保存，发布编号重试时应提交同一报价。已有报价无该字段时按关闭处理。
+
 `GET` 携带 `mallId` 和 `merchantId`，返回已生效过的核心活动编号，未生效返回 HTTP 404 和 `E0039`。提前结束使用 `POST /internal/ops/v1/shop-daily/{dailyId}/end`，请求体只传商城和店铺编号，关闭新增开团和参团，已有订单沿用支付补报规则。已结束的活动可重复结束，未生效过的活动返回 HTTP 404 并阻止晚到的生效请求。
 
 创建排期或修改售卖时段前，可查询 `GET /internal/ops/v1/shop-daily/conflict`。参数为 `mallId`、`merchantId`、`skuId`、`startTime` 和 `endTime`，时间为 ISO 8601 时间点。响应 `data.conflict` 表示核心已有的同店同 SKU 可售活动是否和该时段相交，活动开场仍由事务校验。
@@ -484,6 +486,8 @@ WHERE table_schema = DATABASE()
 
 活动下架或到期时立即停止开团和参团。只有在截止前已付款的锁单可以在补报窗口内继续结算。窗口结束后仍未成团的订单会关闭并通知商城。切换同一商品的活动时，旧团补报可以与新活动售卖并行。已有数据库需先应用[支付补报窗口迁移](db/migration/2026-12-14-3-payment-report-window.sql)。
 
+开启虚拟成团的档位会在开团时固定最低真实付款人数。补报截止后达到门槛时补足名额，保留真实付款数并仅履约真实订单。已有库需先执行[虚拟成团迁移](db/migration/2026-12-23-5-virtual-group.sql)，再升级全部拼团服务实例并启用活动规则。历史团的门槛为空，继续沿用既有结算行为。出现发布问题时先关闭新增活动的虚拟成团配置，已保存门槛的在途团继续由新版本处理，保留已成团记录和通知。
+
 ### 退单、组队和邀请
 
 - `POST /trade/refund_order` 传 `merchantId`、`userId`、`outTradeNo`。中台按订单状态完成拼团侧退单，商城根据同步返回结果处理本地订单及资金退款。
@@ -521,6 +525,9 @@ WHERE table_schema = DATABASE()
 | --- | --- |
 | `TEAM_COMPLETED` | 按 `outTradeNos` 为团内已结算订单继续履约 |
 | `TEAM_TIMEOUT` | 按 `outTradeNos` 逐笔核对实际支付状态，未支付的关单，已支付的退款 |
+| `ORDER_CLOSE_REQUIRED` | 虚拟成团后，核对单个未计入成团的 `outTradeNo`，未支付则关单，已支付则退款。按事件 ID 幂等处理 |
+
+虚拟成团继续使用 `TEAM_COMPLETED` 和同一组队事件 ID，增加 `completionMode: "VIRTUAL"`、`realPaidCount`（真实付款人数）、`virtualFilledCount`（补足人数）。`outTradeNos` 仅含需要履约的真实订单。其余锁单以单笔关单事件通知，关单后收到有效支付上报时仍以 `refundRequired` 告知商城退款。
 
 示例：
 
@@ -540,7 +547,7 @@ WHERE table_schema = DATABASE()
 | `TeamSuccessNotifyJob` | 每 10 秒 | 补偿发送拼团完成回调 |
 | `OrderRefundNotifyJob` | 每 10 秒 | 补偿发送退单回调 |
 | `HeaderRefundNotifyJob` | 每 10 秒 | 补偿发送团长退单补偿回调 |
-| `TeamTimeOutRefundJob` | 默认每 10 秒 | 结算补报窗口结束后处理未成团订单，并失效邀请码 |
+| `TeamTimeOutRefundJob` | 默认每 10 秒 | 支付补报截止后判定虚拟成团，处理其余超时订单并失效邀请码 |
 
 多实例部署时，各任务通过 Redis 分布式锁保证同一时刻只有一个实例执行。
 

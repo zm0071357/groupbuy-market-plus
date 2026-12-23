@@ -88,7 +88,13 @@ public class CoreMallCampaignGateway implements ICampaignCorePort {
 
     @Override
     public void offline(long submissionId) {
-        if (!success(call("POST", BASE_PATH + submissionId + "/offline", null))) {
+        offline(submissionId, false);
+    }
+
+    @Override
+    public void offline(long submissionId, boolean platformTakedown) {
+        String suffix = platformTakedown ? "/offline?platformTakedown=true" : "/offline";
+        if (!success(call("POST", BASE_PATH + submissionId + suffix, null))) {
             throw unavailable();
         }
     }
@@ -96,7 +102,8 @@ public class CoreMallCampaignGateway implements ICampaignCorePort {
     private Publication request(Campaign campaign, String merchantId, Offer offer) {
         String play = offer.play() == Play.TIERED ? "LADDER" : offer.play().name();
         List<PriceTier> tiers = offer.tiers().stream()
-                .map(tier -> new PriceTier(tier.people(), tier.strategy(), tier.amount(), tier.threshold())).toList();
+                .map(tier -> new PriceTier(tier.people(), tier.strategy(), tier.amount(), tier.threshold(),
+                        tier.minimumRealPaidCount())).toList();
         var rules = campaign.draft().rules();
         boolean oldBringsNew = offer.play() == Play.OLD_BRINGS_NEW;
         return new Publication(campaign.mallId(), merchantId, offer.goodsId(), campaign.draft().name(),
@@ -187,5 +194,6 @@ public class CoreMallCampaignGateway implements ICampaignCorePort {
                                @JsonInclude(JsonInclude.Include.NON_NULL) Integer customerMaxCompletedOrders,
                                @JsonInclude(JsonInclude.Include.NON_NULL) String requiredAudienceTagId,
                                List<String> requiredAudienceTagIds, String audienceTagMatchMode) {}
-    private record PriceTier(int targetCount, Strategy strategy, BigDecimal value, BigDecimal threshold) {}
+    private record PriceTier(int targetCount, Strategy strategy, BigDecimal value, BigDecimal threshold,
+                             Integer minimumRealPaidCount) {}
 }

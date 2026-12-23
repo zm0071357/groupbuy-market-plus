@@ -72,6 +72,20 @@ public class OperationsWorkbenchController {
         return success(mapPage(result, OperationsWorkbenchController::team));
     }
 
+    /** 汇总商城或选定店铺的全部组队，沿用组队查询的时间范围。 */
+    @GetMapping("/team-statistics")
+    public ResponseEntity<Response<OperationsWorkbenchDTO.TeamStatistics>> teamStatistics(
+            @PathVariable("mallId") String mallId,
+            @RequestParam(name = "merchantId", required = false) String merchantId,
+            @RequestParam(name = "activityId", required = false) Long activityId,
+            @RequestParam(name = "teamId", required = false) String teamId,
+            @RequestParam(name = "from", required = false) Instant from,
+            @RequestParam(name = "to", required = false) Instant to) {
+        var results = query.teamStatistics(mallId, merchantId, activityId, teamId, from, to);
+        return success(new OperationsWorkbenchDTO.TeamStatistics(
+                results.totalTeams(), results.completedTeams(), results.virtualCompletedTeams()));
+    }
+
     /** 批量查询当前页店铺的在售活动和有效组队数量。 */
     @PostMapping("/shop-counts")
     public ResponseEntity<Response<List<OperationsWorkbenchDTO.ShopCounts>>> shopCounts(
@@ -113,7 +127,7 @@ public class OperationsWorkbenchController {
     private static OperationsWorkbenchDTO.Team team(OperationsWorkbenchVO.Team row) {
         return new OperationsWorkbenchDTO.Team(row.teamId(), row.merchantId(), Long.toString(row.activityId()),
                 row.activityName(), row.status().name(), row.targetCount(), row.completeCount(),
-                iso(row.startedAt()), iso(row.endTime()));
+                iso(row.startedAt()), iso(row.endTime()), row.virtualCompleted(), row.virtualCompletedCount());
     }
 
     private static String iso(Instant time) {

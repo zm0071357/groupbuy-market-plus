@@ -99,8 +99,10 @@ public class ShopDailyPublicationRepositoryUnitTest {
         var tagIds = java.util.stream.IntStream.range(0, 100)
                 .mapToObj(i -> "membership-audience-tag-" + String.format(java.util.Locale.ROOT, "%03d", i))
                 .toList();
+        var tier = terms.tiers().get(0);
+        var enabledTier = new GroupBuyTierVO(tier.tierId(), tier.targetCount(), tier.memberPrice(), tier.leaderPrice(), 2);
         ActivityDraftVO configuredDraft = new ActivityDraftVO(terms.name(), terms.goodsId(), terms.source(), terms.channel(),
-                terms.startTime(), terms.endTime(), terms.validMinutes(), terms.userLimit(), terms.tiers(),
+                terms.startTime(), terms.endTime(), terms.validMinutes(), terms.userLimit(), List.of(enabledTier),
                 terms.skipGroupEnabled(), terms.skipGroupPrice(), terms.eligibilityShopId(), terms.customerRule(),
                 null, tagIds, "ALL");
         assertEquals(ACTIVITY_ID, repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE, configuredDraft));
@@ -111,6 +113,7 @@ public class ShopDailyPublicationRepositoryUnitTest {
         verify(activityAdminDao).product(OWNER, "AB-001", "open", "default", true);
         verify(activityAdminDao).insertMapping(eq(OWNER), argThat((SCSkuActivity mapping) ->
                 SNAPSHOT_PRICE.equals(mapping.getCampaignOriginalPrice()) && mapping.getTiersJson().contains("75.00")
+                        && mapping.getTiersJson().contains("\"minimumRealPaidCount\":2")
                         && Integer.valueOf(3).equals(mapping.getCustomerNewDays())
                         && Integer.valueOf(0).equals(mapping.getCustomerMaxCompletedOrders())));
         verify(activityDao).insertManaged(argThat(activity -> activity.getRequiredAudienceTagId() == null

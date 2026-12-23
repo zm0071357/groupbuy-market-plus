@@ -52,6 +52,28 @@ public class MallTradeNotificationUnitTest {
     }
 
     @Test
+    public void virtualTeamWebhookKeepsItsExistingEventTypeAndListsOnlyFulfillmentOrders() {
+        MallNotifyTaskDao dao = mock(MallNotifyTaskDao.class);
+        MallTradeNotificationRepositoryImpl repository = new MallTradeNotificationRepositoryImpl();
+        ReflectionTestUtils.setField(repository, "dao", dao);
+        when(dao.enqueue(any())).thenReturn(1);
+        MallTradeNotificationService service = service(repository);
+
+        service.enqueueVirtuallyCompletedTeam(OWNER, 1L, "TEAM1", List.of("10001", "10002"), 3,
+                "https://mall-a.example/team-result");
+
+        ArgumentCaptor<MallNotifyTask> task = ArgumentCaptor.forClass(MallNotifyTask.class);
+        verify(dao).enqueue(task.capture());
+        var payload = JSON.parseObject(task.getValue().getParameterJson());
+        assertEquals("MALL_TEAM:TEAM1", payload.getString("eventId"));
+        assertEquals("TEAM_COMPLETED", payload.getString("type"));
+        assertEquals("VIRTUAL", payload.getString("completionMode"));
+        assertEquals(2, payload.getIntValue("realPaidCount"));
+        assertEquals(3, payload.getIntValue("virtualFilledCount"));
+        assertEquals(List.of("10001", "10002"), payload.getJSONArray("outTradeNos").toJavaList(String.class));
+    }
+
+    @Test
     public void allowsIdenticalRefundResultAndRejectsConflictingOrForeignResult() {
         MallTradeNotificationRepository repository = mock(MallTradeNotificationRepository.class);
         MallTradeNotificationService service = service(repository);

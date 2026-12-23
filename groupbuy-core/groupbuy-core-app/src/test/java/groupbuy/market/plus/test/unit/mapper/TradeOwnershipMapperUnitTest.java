@@ -47,6 +47,8 @@ public class TradeOwnershipMapperUnitTest {
         assertTrue(timeout.contains("order_id"));
         assertTrue(timeout.contains("mall_id"));
         assertTrue(timeout.contains("merchant_id"));
+        assertTrue(timeout.contains("t.virtual_completion_blocked = 1"));
+        assertTrue(timeout.contains("t.complete_count < t.minimum_real_paid_count"));
     }
 
     @Test

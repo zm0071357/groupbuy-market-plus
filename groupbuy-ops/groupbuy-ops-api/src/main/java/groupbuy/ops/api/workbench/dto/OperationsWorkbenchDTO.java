@@ -18,7 +18,7 @@ public final class OperationsWorkbenchDTO {
 
     public record Page<T>(List<T> items, int page, int size, boolean hasMore) {}
 
-    public record Tier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {}
+    public record Tier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice, Integer minimumRealPaidCount) {}
 
     public record Daily(String id, String merchantId, String shopName, long version, String status, String skuId,
                         String goodsName, BigDecimal originalPrice, String name, String playType,
@@ -40,7 +40,11 @@ public final class OperationsWorkbenchDTO {
                         String teamId, BigDecimal payPrice, Instant lockedAt, String status, String teamStatus) {}
 
     public record Team(String teamId, String merchantId, String shopName, String activityId, String activityName,
-                       String status, int targetCount, int completeCount, Instant startedAt, Instant endTime) {}
+                       String status, int targetCount, int completeCount, Instant startedAt, Instant endTime,
+                       boolean virtualCompleted, int virtualCompletedCount) {}
+
+    /** 组队总数、全部成团数及其中的虚拟成团数。 */
+    public record TeamStatistics(long totalTeams, long completedTeams, long virtualCompletedTeams) {}
 
     public record TradeQuery(String merchantId, Long activityId, String teamId, String outTradeNo, String status,
                              @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,

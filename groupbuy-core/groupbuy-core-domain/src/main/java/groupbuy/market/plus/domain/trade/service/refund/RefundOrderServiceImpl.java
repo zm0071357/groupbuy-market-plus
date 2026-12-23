@@ -70,6 +70,13 @@ public class RefundOrderServiceImpl implements RefundOrderService {
     public Map<String, Integer> teamTimeoutRefund() throws Exception {
         // 获取超时的拼团ID集合
         List<String> timeoutTeamIdList = tradeRepository.getTimeoutTeamIdList();
+        for (TimedOutMallTeamVO team : tradeRepository.findMallTeamsReadyForVirtualCompletion()) {
+            try {
+                tradeRepository.completeExpiredVirtualTeam(team.owner(), team.teamId());
+            } catch (RuntimeException exception) {
+                log.error("虚拟成团处理失败，组队ID：{}，等待下次扫描重试", team.teamId(), exception);
+            }
+        }
         // 获取超时的拼团订单集合
         List<PreRefundEntity> preRefundEntityList = new ArrayList<>();
         if (timeoutTeamIdList != null && !timeoutTeamIdList.isEmpty()) {

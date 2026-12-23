@@ -19,7 +19,12 @@ public final class ShopCampaignEnrollmentModels {
 
     /** 一档最终价格及选择试算时的策略参数。 */
     public record PriceTier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice,
-                            String strategy, BigDecimal amount, BigDecimal threshold) {}
+                            String strategy, BigDecimal amount, BigDecimal threshold, Integer minimumRealPaidCount) {
+        public PriceTier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice,
+                         String strategy, BigDecimal amount, BigDecimal threshold) {
+            this(targetCount, memberPrice, leaderPrice, strategy, amount, threshold, null);
+        }
+    }
 
     /** 一个 SKU 的完整报价。 */
     public record EnrollmentInput(String skuId, String playType, int validMinutes, List<PriceTier> tiers,

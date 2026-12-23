@@ -3,6 +3,7 @@ package groupbuy.market.plus.test.unit.trade;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.market.plus.domain.trade.adapter.repository.OperationsWorkbenchRepository;
 import groupbuy.market.plus.domain.trade.model.valobj.OperationsWorkbenchVO;
+import groupbuy.market.plus.domain.trade.model.valobj.TeamCompletionStatisticsVO;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
 import groupbuy.market.plus.domain.trade.service.OperationsWorkbenchQueryService;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
@@ -106,6 +107,27 @@ public class OperationsWorkbenchHttpUnitTest {
         var list = ArgumentCaptor.forClass(OperationsWorkbenchVO.Query.class);
         verify(repository).orders(list.capture(), any());
         assertEquals(Duration.ofDays(7), Duration.between(list.getValue().from(), list.getValue().to()));
+    }
+
+    @Test
+    public void mallTeamStatisticsUsesMerchantAndDateRangeWithoutStatusOrPagination() throws Exception {
+        when(repository.teamStatistics(any())).thenReturn(new TeamCompletionStatisticsVO(10, 8, 2));
+
+        mvc.perform(get(BASE + "/team-statistics").param("merchantId", "shop-1")
+                        .param("from", "2026-12-21T00:00:00Z").param("to", "2026-12-23T00:00:00Z")
+                        .header("Authorization", "Bearer " + TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalTeams").value(10))
+                .andExpect(jsonPath("$.data.completedTeams").value(8))
+                .andExpect(jsonPath("$.data.virtualCompletedTeams").value(2));
+
+        var captured = ArgumentCaptor.forClass(OperationsWorkbenchVO.Query.class);
+        verify(repository).teamStatistics(captured.capture());
+        assertEquals("mall-a", captured.getValue().mallId());
+        assertEquals("shop-1", captured.getValue().merchantId());
+        assertEquals(Instant.parse("2026-12-21T00:00:00Z"), captured.getValue().from());
+        assertEquals(Instant.parse("2026-12-23T00:00:00Z"), captured.getValue().to());
+        assertNull(captured.getValue().status());
     }
 
     @Test

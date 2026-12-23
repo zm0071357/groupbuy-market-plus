@@ -1,5 +1,7 @@
 package groupbuy.ops.api.activity.campaign.dto;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import groupbuy.ops.api.activity.VirtualGroupMinimumDeserializer;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -14,7 +16,13 @@ public final class ShopCampaignEnrollmentDTO {
     private ShopCampaignEnrollmentDTO() {}
 
     public record Tier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice,
-                       String strategy, BigDecimal amount, BigDecimal threshold) {}
+                       String strategy, BigDecimal amount, BigDecimal threshold,
+                       @JsonDeserialize(using = VirtualGroupMinimumDeserializer.class) Integer minimumRealPaidCount) {
+        public Tier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice,
+                    String strategy, BigDecimal amount, BigDecimal threshold) {
+            this(targetCount, memberPrice, leaderPrice, strategy, amount, threshold, null);
+        }
+    }
 
     public record Submit(Long version, String skuId, String playType, int validMinutes,
                          @Size(max = 10) List<@NotNull @Valid Tier> tiers, BigDecimal skipGroupPrice) {}
@@ -27,7 +35,7 @@ public final class ShopCampaignEnrollmentDTO {
                            Instant enrollEnd, Instant startAt, Instant endAt, List<String> plays,
                            List<String> strategies, int minPeople, int maxPeople, int minMinutes,
                            int maxMinutes, long submittedSkus, String requiredAudienceTagId,
-                           List<String> requiredAudienceTagIds, String audienceTagMatchMode) {}
+                           List<String> requiredAudienceTagIds, String audienceTagMatchMode, boolean virtualGroupEnabled) {}
 
     public record Offer(String skuId, String playType, int validMinutes, List<Tier> tiers, BigDecimal skipGroupPrice,
                         BigDecimal originalPrice, String goodsName, Instant submittedAt) {}

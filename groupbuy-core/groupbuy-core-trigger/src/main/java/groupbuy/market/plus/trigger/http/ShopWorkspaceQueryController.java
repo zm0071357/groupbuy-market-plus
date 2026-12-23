@@ -1,6 +1,7 @@
 package groupbuy.market.plus.trigger.http;
 
 import groupbuy.market.plus.api.dto.ShopWorkspaceDTO;
+import groupbuy.market.plus.api.dto.OperationsWorkbenchDTO;
 import groupbuy.market.plus.api.response.Response;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ShopWorkspaceVO;
@@ -53,9 +54,12 @@ public class ShopWorkspaceQueryController {
         var detail = service.activity(ActivityOwnerVO.merchant(mallId, merchantId), activityId,
                 new ShopWorkspaceVO.PageRequest(page, size));
         var activity = toActivity(detail.activity());
+        var statistics = detail.teamStatistics();
         return success(new ShopWorkspaceDTO.ActivityDetail(activity.activityId(), activity.activityName(),
                 activity.goodsNames(), activity.status(), activity.startTime(), activity.endTime(),
-                toPage(detail.teams(), ShopWorkspaceQueryController::toTeam)));
+                toPage(detail.teams(), ShopWorkspaceQueryController::toTeam),
+                new OperationsWorkbenchDTO.TeamStatistics(statistics.totalTeams(), statistics.completedTeams(),
+                        statistics.virtualCompletedTeams())));
     }
 
     /** 展示指定组队结果以及桥接商城查单所需的订单号和状态。 */
@@ -71,7 +75,8 @@ public class ShopWorkspaceQueryController {
         var team = toTeam(detail.team());
         return success(new ShopWorkspaceDTO.TeamDetail(team.teamId(), team.status(), team.targetCount(),
                 team.completeCount(), toPage(detail.orders(),
-                order -> new ShopWorkspaceDTO.Order(order.outTradeNo(), order.status().name()))));
+                order -> new ShopWorkspaceDTO.Order(order.outTradeNo(), order.status().name())),
+                team.virtualCompleted(), team.virtualCompletedCount()));
     }
 
     /** 参数或归属问题返回协议约定的状态。 */
@@ -118,7 +123,8 @@ public class ShopWorkspaceQueryController {
     }
 
     private static ShopWorkspaceDTO.Team toTeam(ShopWorkspaceVO.Team team) {
-        return new ShopWorkspaceDTO.Team(team.teamId(), team.status().name(), team.targetCount(), team.completeCount());
+        return new ShopWorkspaceDTO.Team(team.teamId(), team.status().name(), team.targetCount(), team.completeCount(),
+                team.virtualCompleted(), team.virtualCompletedCount());
     }
 
     private static <T, R> ShopWorkspaceDTO.Page<R> toPage(ShopWorkspaceVO.Page<T> page, Function<T, R> convert) {

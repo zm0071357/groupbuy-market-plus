@@ -166,7 +166,8 @@ Content-Type: application/json</code></pre>
         <h2 id="docs-webhooks">结果回调</h2>
         <p>团一团在成团成功或组队超时后，向开团时绑定的 HTTPS 地址推送整团结果。商城以 <code>eventId</code> 幂等处理，并返回 HTTP 2xx 和响应体 <code>success</code> 确认送达。</p>
         <dl class="docs-pairs">
-          <div><dt><code>TEAM_COMPLETED</code></dt><dd>按 <code>outTradeNos</code> 为团内已结算订单继续履约。</dd></div>
+          <div><dt><code>TEAM_COMPLETED</code></dt><dd>按 <code>outTradeNos</code> 为团内已结算订单继续履约。虚拟成团会同时提供 <code>completionMode</code>（<code>VIRTUAL</code>）、<code>realPaidCount</code>（实付人数）和 <code>virtualFilledCount</code>（补足人数）。</dd></div>
+          <div><dt><code>ORDER_CLOSE_REQUIRED</code></dt><dd>虚拟成团后，按 <code>outTradeNo</code> 核对未计入履约清单的锁单，未支付则关闭，已支付则退款。</dd></div>
           <div><dt><code>TEAM_TIMEOUT</code></dt><dd>逐笔核对实际支付状态，未支付的关闭订单，已支付的处理退款。</dd></div>
         </dl>
 

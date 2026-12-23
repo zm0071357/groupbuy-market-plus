@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.activity.model.valobj;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 
 import java.math.BigDecimal;
@@ -35,6 +36,12 @@ public record CampaignProductOfferVO(PlayType playType, List<Tier> tiers, Custom
 
     public enum PlayType { ORDINARY, LADDER, OLD_BRINGS_NEW, SKIP_GROUP }
 
-    /** 金额单位为元，折扣值以 0 到 1 之间的小数表示。 */
-    public record Tier(Integer targetCount, String strategy, BigDecimal value, BigDecimal threshold) {}
+    /** 金额单位为元，折扣值以 0 到 1 之间的小数表示。最低真实付款人数为空时关闭虚拟成团。 */
+    public record Tier(Integer targetCount, String strategy, BigDecimal value, BigDecimal threshold,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) Integer minimumRealPaidCount) {
+        /** 兼容未启用虚拟成团的档位。 */
+        public Tier(Integer targetCount, String strategy, BigDecimal value, BigDecimal threshold) {
+            this(targetCount, strategy, value, threshold, null);
+        }
+    }
 }

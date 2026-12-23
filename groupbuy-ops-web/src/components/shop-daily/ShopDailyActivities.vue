@@ -249,6 +249,7 @@ onUnmounted(() => request?.abort())
           <li v-for="tier in activity.tiers" :key="tier.targetCount">
             <span>{{ activity.playType === 'SKIP_GROUP' ? '免拼' : tier.targetCount + ' 人团' }}</span>
             <span>团员价 <strong>{{ money(tier.memberPrice) }}</strong></span>
+            <span v-if="tier.minimumRealPaidCount != null">虚拟成团 · 至少 {{ tier.minimumRealPaidCount }} 人实付</span>
             <span v-if="activity.playType !== 'SKIP_GROUP'">团长价 <strong>{{ money(tier.leaderPrice ?? tier.memberPrice) }}</strong></span>
           </li>
         </ul>

@@ -7,6 +7,8 @@ import jakarta.validation.constraints.Pattern;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import groupbuy.ops.api.workbench.dto.OperationsWorkbenchDTO.TeamStatistics;
+
 import java.util.List;
 
 /** 单店工作区首批只读接口。 */
@@ -40,13 +42,15 @@ public interface ShopWorkspaceQueryApi {
 
     /** 活动与组队列表。 */
     record ActivityDetail(String activityId, String activityName, List<String> goodsNames, String status,
-                          String startTime, String endTime, Page<Team> teams) {}
+                          String startTime, String endTime, Page<Team> teams, TeamStatistics teamStatistics) {}
 
     /** 组队进度。 */
-    record Team(String teamId, String status, int targetCount, int completeCount) {}
+    record Team(String teamId, String status, int targetCount, int completeCount,
+                boolean virtualCompleted, int virtualCompletedCount) {}
 
     /** 组队与拼团订单。 */
-    record TeamDetail(String teamId, String status, int targetCount, int completeCount, Page<Order> orders) {}
+    record TeamDetail(String teamId, String status, int targetCount, int completeCount, Page<Order> orders,
+                      boolean virtualCompleted, int virtualCompletedCount) {}
 
     /** 商城交易单号及拼团侧状态。 */
     record Order(String outTradeNo, String status) {}

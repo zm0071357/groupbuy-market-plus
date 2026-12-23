@@ -27,14 +27,14 @@ public class TierConfigurationUnitTest {
 
         assertTrue(repository.getSCSkuActivityByGoodsIdWithSC("9890001", "s01", "c01").getTiers().isEmpty());
         mapping.setTiersJson("""
-                [{"tierId":2,"targetCount":5,"memberPrice":69},
+                [{"tierId":2,"targetCount":5,"memberPrice":69,"minimumRealPaidCount":3},
                  {"tierId":1,"targetCount":3,"memberPrice":79}]
                 """);
         List<GroupBuyTierVO> tiers = repository.getSCSkuActivityByGoodsIdWithSC("9890001", "s01", "c01").getTiers();
 
         assertEquals(List.of(
                 new GroupBuyTierVO(1L, 3, new BigDecimal("79.00")),
-                new GroupBuyTierVO(2L, 5, new BigDecimal("69.00"))),
+                new GroupBuyTierVO(2L, 5, new BigDecimal("69.00"), null, 3)),
                 GroupBuyTierVO.validate(tiers, new BigDecimal("100")));
     }
 
