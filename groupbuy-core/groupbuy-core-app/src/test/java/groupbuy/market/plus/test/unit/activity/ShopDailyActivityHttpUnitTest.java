@@ -1,6 +1,7 @@
 package groupbuy.market.plus.test.unit.activity;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import groupbuy.market.plus.domain.activity.adapter.port.ActivitySkuVerificationPort;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.adapter.repository.ShopDailyActivityRepository;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
@@ -261,6 +262,11 @@ public class ShopDailyActivityHttpUnitTest {
     @Configuration
     @EnableWebMvc
     static class Config {
+        @Bean
+        ActivitySkuVerificationPort activitySkuVerificationPort() {
+            return mock(ActivitySkuVerificationPort.class);
+        }
+
         @Bean
         ActivityAdminAuthConfig activityAdminAuthConfig() {
             return new ActivityAdminAuthConfig(TOKEN, new ObjectMapper());

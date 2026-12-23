@@ -3,6 +3,7 @@ package groupbuy.ops.config;
 import groupbuy.ops.api.activity.enforcement.ActivityEnforcementApi;
 import groupbuy.ops.api.account.ops.configuration.OpsDccParameterApi;
 import groupbuy.ops.api.account.identity.OperatorEmailApi;
+import groupbuy.ops.api.mall.catalog.InternalActivitySkuApi;
 import groupbuy.ops.api.mall.catalog.InternalMallAudienceTagApi;
 import groupbuy.ops.api.mall.developer.OpsDeveloperMallRecoveryApi;
 import groupbuy.ops.api.mall.onboarding.MerchantMallApplicationApi;
@@ -47,6 +48,6 @@ public class OpsWebConfiguration implements WebMvcConfigurer {
                 .addPathPatterns(MerchantMallApplicationApi.BASE, MerchantMallApplicationApi.BASE + "/**");
         registry.addInterceptor(shopIntakeServiceInterceptor)
                 .addPathPatterns(MallShopApplicationApi.BASE, MallShopApplicationApi.BASE + "/**",
-                        ShopSsoApi.INTERNAL_LAUNCH, InternalMallAudienceTagApi.BASE);
+                        ShopSsoApi.INTERNAL_LAUNCH, InternalMallAudienceTagApi.BASE, InternalActivitySkuApi.BASE);
     }
 }

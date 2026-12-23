@@ -5,6 +5,7 @@ import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.model.valobj.CampaignProductOfferVO;
+import groupbuy.market.plus.domain.activity.model.valobj.VerifiedActivitySkuVO;
 import groupbuy.market.plus.domain.activity.service.admin.CampaignProductPricing;
 import groupbuy.market.plus.domain.activity.service.discount.impl.ZKServiceImpl;
 import groupbuy.market.plus.infrastructure.adapter.repository.ActivityAdminRepositoryImpl;
@@ -155,6 +156,56 @@ public class CampaignProductRepositoryUnitTest {
         verify(adminDao).insertMapping(eq(OWNER), argThat(mapping ->
                 new BigDecimal("90.00").equals(mapping.getCampaignOriginalPrice())
                         && mapping.getTiersJson().contains("81.00") && mapping.getTiersJson().contains("72.00")));
+    }
+
+    @Test
+    public void directMallPublicationStoresVerifiedPriceEvenIfDirectoryPriceDiffers() throws Exception {
+        when(adminDao.lockMallActivityPlayMask("mall-a")).thenReturn(1);
+        ManagedActivity row = new ManagedActivity();
+        row.setId(ACTIVITY_ID);
+        row.setState("DRAFT");
+        row.setDraftJson(mapper.writeValueAsString(DRAFT));
+        when(adminDao.find(OWNER, ACTIVITY_ID, true)).thenReturn(row);
+        Sku sku = Sku.builder().goodsId("internal-01").source("open").channel("default")
+                .originalPrice(new BigDecimal("50.00")).enabled(true).build();
+        when(adminDao.product(OWNER, "sku-1", "open", "default", false)).thenReturn(sku);
+        when(adminDao.product(OWNER, "sku-1", "open", "default", true)).thenReturn(sku);
+        when(activityDao.insertManaged(any())).thenReturn(1);
+        when(adminDao.findMappedActivity(eq(OWNER), any())).thenReturn(null);
+        when(adminDao.insertMapping(eq(OWNER), any())).thenReturn(1);
+        when(adminDao.changeState(eq(OWNER), any())).thenReturn(1);
+
+        assertEquals(ACTIVITY_ID, repository.publish(OWNER, ACTIVITY_ID, DRAFT,
+                new VerifiedActivitySkuVO("已复核商品", new BigDecimal("110.00"))));
+        verify(adminDao).insertMapping(eq(OWNER), argThat(mapping ->
+                new BigDecimal("110.00").equals(mapping.getCampaignOriginalPrice())));
+        verify(adminDao, never()).updateScopedProduct(eq(OWNER), any());
+    }
+
+    @Test
+    public void firstOrdinaryCampaignPublicationAlsoSnapshotsItsPrice() throws Exception {
+        when(adminDao.findCampaignProductForUpdate(SUBMISSION_ID)).thenReturn(new CampaignProduct());
+        when(adminDao.campaignMallEnabled("mall-a", true)).thenReturn(true);
+        ManagedActivity row = new ManagedActivity();
+        row.setId(ACTIVITY_ID);
+        row.setState("DRAFT");
+        row.setDraftJson(mapper.writeValueAsString(DRAFT));
+        when(adminDao.create(eq(OWNER), any())).thenAnswer(invocation -> {
+            invocation.<ManagedActivity>getArgument(1).setId(ACTIVITY_ID);
+            return 1;
+        });
+        when(adminDao.find(OWNER, ACTIVITY_ID, true)).thenReturn(row);
+        when(adminDao.product(OWNER, "sku-1", "open", "default", true))
+                .thenReturn(Sku.builder().goodsId("internal-01").originalPrice(new BigDecimal("100.00")).build());
+        when(activityDao.insertManaged(any())).thenReturn(1);
+        when(adminDao.findMappedActivity(eq(OWNER), any())).thenReturn(null);
+        when(adminDao.insertMapping(eq(OWNER), any())).thenReturn(1);
+        when(adminDao.changeState(eq(OWNER), any())).thenReturn(1);
+        when(adminDao.recordCampaignPublication(SUBMISSION_ID, OWNER, ACTIVITY_ID)).thenReturn(1);
+
+        assertEquals(ACTIVITY_ID, repository.publishCampaignProduct(SUBMISSION_ID, OWNER, DRAFT));
+        verify(adminDao).insertMapping(eq(OWNER), argThat(mapping ->
+                new BigDecimal("100.00").equals(mapping.getCampaignOriginalPrice())));
     }
 
     @Test

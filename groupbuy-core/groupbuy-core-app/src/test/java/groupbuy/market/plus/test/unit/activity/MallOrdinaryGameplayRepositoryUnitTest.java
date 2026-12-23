@@ -39,7 +39,7 @@ public class MallOrdinaryGameplayRepositoryUnitTest {
         when(dao.find(OWNER, 71L, true)).thenReturn(row);
         when(dao.lockMallActivityPlayMask("mall-a")).thenReturn(6);
 
-        assertEquals("E0057", assertThrows(AppException.class, () -> repository.publish(OWNER, 71L, null)).getCode());
+        assertEquals("E0057", assertThrows(AppException.class, () -> repository.publish(OWNER, 71L, null, null)).getCode());
     }
 
     @Test
@@ -51,6 +51,6 @@ public class MallOrdinaryGameplayRepositoryUnitTest {
         when(dao.find(OWNER, 71L, true)).thenReturn(row);
         when(dao.lockMallActivityPlayMask("mall-a")).thenReturn(0);
 
-        assertEquals(71L, repository.publish(OWNER, 71L, null));
+        assertEquals(71L, repository.publish(OWNER, 71L, null, null));
     }
 }

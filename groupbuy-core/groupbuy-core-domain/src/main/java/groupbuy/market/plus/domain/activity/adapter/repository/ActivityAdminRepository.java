@@ -4,6 +4,7 @@ import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.CampaignProductOfferVO;
+import groupbuy.market.plus.domain.activity.model.valobj.VerifiedActivitySkuVO;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -25,12 +26,6 @@ public interface ActivityAdminRepository {
     /** 获取指定来源渠道的商品。 */
     Product product(ActivityOwnerVO owner, ActivityDraftVO draft);
 
-    /** 同步商家商品，保留同一商品标识原有的中台映射。 */
-    void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice);
-
-    /** 同步商品及上架状态，省略状态时保留原状态。 */
-    void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice, Boolean enabled);
-
     /** 按草稿主键正序查询管理记录。 */
     List<ManagedActivityEntity> list(ActivityOwnerVO owner, long afterId, int limit);
 
@@ -43,8 +38,8 @@ public interface ActivityAdminRepository {
     /** 更新尚未发布的草稿。 */
     boolean update(ActivityOwnerVO owner, long id, ActivityDraftVO draft);
 
-    /** 发布当前草稿，若被修改或商品占用则拒绝。 */
-    long publish(ActivityOwnerVO owner, long id, ActivityDraftVO expectedDraft);
+    /** 发布当前草稿。商城活动使用已复核的商品原价，空归属运营活动使用本地目录。 */
+    long publish(ActivityOwnerVO owner, long id, ActivityDraftVO expectedDraft, VerifiedActivitySkuVO verifiedSku);
 
     /** 判断大促报名归属的商城是否处于启用状态。 */
     boolean campaignMallEnabled(ActivityOwnerVO owner);

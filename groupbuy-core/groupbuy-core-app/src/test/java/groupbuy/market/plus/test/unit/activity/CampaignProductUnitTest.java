@@ -1,6 +1,7 @@
 package groupbuy.market.plus.test.unit.activity;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import groupbuy.market.plus.domain.activity.adapter.port.ActivitySkuVerificationPort;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
@@ -186,6 +187,11 @@ public class CampaignProductUnitTest {
         @Bean("N")
         NServiceImpl fixedPrice() {
             return new NServiceImpl();
+        }
+
+        @Bean
+        ActivitySkuVerificationPort activitySkuVerificationPort() {
+            return mock(ActivitySkuVerificationPort.class);
         }
 
         @Bean

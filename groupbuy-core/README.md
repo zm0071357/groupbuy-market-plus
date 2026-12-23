@@ -242,8 +242,7 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
-| PUT | `/products/{goodsId}` | 同步商城商品名称和原价，传 `name`、`originalPrice` |
-| GET | `/products` | 分页查询商家已同步的商品 |
+| GET | `/products` | 分页查看店铺在团一团已登记的商品目录 |
 | GET | `/activities` | 分页查询商家活动 |
 | GET | `/activities/{id}` | 查询商家活动详情 |
 | POST | `/activities/preview` | 校验单档普通团参数 |
@@ -252,7 +251,7 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 | POST | `/activities/{id}/publish` | 发布活动 |
 | POST | `/activities/{id}/offline` | 下架活动 |
 
-先同步商品，再调用预览、创建或更新。活动使用商城的外部 `goodsId`，金额单位为元，活动起止时间使用带时区的 ISO 8601 字符串。成团人数支持 2 至 10000 人，团有效期默认 30 分钟，每位用户默认可参团 1 次。当前沿用原有团长价规则，预览同时返回团长价格。预览、创建和更新的请求示例如下。
+独立商品同步写入口已下线。预览、创建、更新和首次发布通过运营服务复核该店铺的 SKU。活动使用商城的外部 `goodsId`，金额单位为元，活动起止时间使用带时区的 ISO 8601 字符串。成团人数支持 2 至 10000 人，团有效期默认 30 分钟，每位用户默认可参团 1 次。当前沿用原有团长价规则，预览同时返回团长价格。预览、创建和更新的请求示例如下。
 
 ```json
 {
@@ -266,6 +265,10 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
   "userLimit": 1
 }
 ```
+
+核心通过 `GROUPBUY_SHOP_OPS_BASE_URL` 和 `GROUPBUY_SHOP_INTAKE_SERVICE_TOKEN` 使用运营服务的[商城 SKU 复核配置](../docs/mall-sku-service-contract.md)。复核确认商品在所选店铺可售后才允许发布。商品不可售返回 `E0040`，复核暂不可用返回 `E0060`。首次发布保存已复核的单件原价，交易试算以活动快照计价。
+
+已有库先暂停商品写入及活动发布，再执行[商城活动原价补齐](db/migration/2026-12-23-7-activity-original-price.sql)。迁移使用当前商品目录补齐早期活动缺失的原价快照。已有报价快照和已锁单的金额沿用原记录。依次升级运营服务和核心服务后恢复活动发布。
 
 越权查询活动与活动不存在使用同一业务错误 `E0039`。重复发布返回原活动编号，重复下架返回成功。旧运营入口仍负责空归属历史活动。正式交易使用上方登记的商城凭证，从商城服务端调用。
 

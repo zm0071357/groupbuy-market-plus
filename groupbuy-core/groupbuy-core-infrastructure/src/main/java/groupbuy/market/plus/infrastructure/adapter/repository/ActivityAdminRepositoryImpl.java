@@ -13,6 +13,7 @@ import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
 import groupbuy.market.plus.domain.activity.model.valobj.CampaignProductOfferVO;
+import groupbuy.market.plus.domain.activity.model.valobj.VerifiedActivitySkuVO;
 import groupbuy.market.plus.domain.activity.service.admin.CampaignProductPricing;
 import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.infrastructure.dao.ActivityAdminDao;
@@ -108,7 +109,7 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
 
     @Override
     @Transactional
-    public long publish(ActivityOwnerVO owner, long id, ActivityDraftVO expectedDraft) {
+    public long publish(ActivityOwnerVO owner, long id, ActivityDraftVO expectedDraft, VerifiedActivitySkuVO verifiedSku) {
         Integer gameplayMask = lockMallGameplayPolicy(owner);
         ManagedActivity row = adminDao.find(owner, id, true);
         if (row == null) {
@@ -118,7 +119,15 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
             return row.getActivityId();
         }
         requireOrdinaryGameplay(gameplayMask);
-        return publishDraft(owner, row, toEntity(row), expectedDraft);
+        ManagedActivityEntity current = toEntity(row);
+        if (owner.isLegacy()) {
+            return publishDraft(owner, row, current, expectedDraft);
+        }
+        if (verifiedSku == null) {
+            throw failure(ResponseCodeEnum.E0040);
+        }
+        Sku sku = lockVerifiedSku(owner, expectedDraft, verifiedSku.name(), verifiedSku.originalPrice());
+        return publishDraft(owner, row, current, expectedDraft, sku, verifiedSku.originalPrice());
     }
 
     private Integer lockMallGameplayPolicy(ActivityOwnerVO owner) {
@@ -252,7 +261,7 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
             throw failure(ResponseCodeEnum.E0043);
         }
         // 商品行锁与所有管理发布共用，已保存的原价只固定在本场活动上。
-        Sku sku = lockDailySku(owner, draft, goodsName, originalPrice);
+        Sku sku = lockVerifiedSku(owner, draft, goodsName, originalPrice);
         long id = createDraft(owner, draft);
         ManagedActivity row = adminDao.find(owner, id, true);
         long activityId = publishDraft(owner, row, toEntity(row), draft, sku, originalPrice);
@@ -300,9 +309,9 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
         return publication.getActivityId() != null;
     }
 
-    private Sku lockDailySku(ActivityOwnerVO owner, ActivityDraftVO draft, String goodsName, BigDecimal originalPrice) {
+    private Sku lockVerifiedSku(ActivityOwnerVO owner, ActivityDraftVO draft, String goodsName, BigDecimal originalPrice) {
         if (adminDao.product(owner, draft.goodsId(), draft.source(), draft.channel(), false) == null) {
-            // 相同商品可能刚由另一条业务同步，由唯一键保护并重新锁定。
+            // 并发发布可能已为该商品建档，使用唯一键协调并重新读取归属记录。
             try {
                 if (adminDao.insertScopedProduct(owner, scopedSku(draft.goodsId(), goodsName, originalPrice, true)) != 1) {
                     throw failure(ResponseCodeEnum.E0041);
@@ -374,7 +383,7 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
     private long publishDraft(ActivityOwnerVO owner, ManagedActivity row, ManagedActivityEntity current,
                               ActivityDraftVO expectedDraft) {
         Sku sku = adminDao.product(owner, expectedDraft.goodsId(), expectedDraft.source(), expectedDraft.channel(), true);
-        if (sku == null) {
+        if (sku == null || Boolean.FALSE.equals(sku.getEnabled())) {
             throw failure(ResponseCodeEnum.E0040);
         }
         return publishDraft(owner, row, current, expectedDraft, sku, null);
@@ -400,7 +409,7 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
                 .eligibilityShopId(expectedDraft.eligibilityShopId())
                 .customerNewDays(customerRule == null ? null : customerRule.newCustomerDays())
                 .customerMaxCompletedOrders(customerRule == null ? null : customerRule.maxCompletedOrders())
-                .campaignOriginalPrice(snapshotOriginalPrice).build();
+                .campaignOriginalPrice(owner.isLegacy() ? null : originalPrice).build();
 
         try {
             Activity activity = Activity.builder().activityId(id).activityName(expectedDraft.name())
@@ -499,35 +508,6 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
     private void blockVirtualCompletion(ActivityOwnerVO owner, Long activityId, boolean platformTakedown) {
         if (platformTakedown && activityId != null) {
             groupBuyTeamDao.blockActivityVirtualCompletion(owner, activityId);
-        }
-    }
-
-    @Override
-    @Transactional
-    public void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice) {
-        syncProduct(owner, goodsId, name, originalPrice, null);
-    }
-
-    @Override
-    @Transactional
-    public void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice, Boolean enabled) {
-        Sku sku = scopedSku(goodsId, name, originalPrice, enabled);
-        try {
-            if (adminDao.insertScopedProduct(owner, sku) != 1) {
-                throw failure(ResponseCodeEnum.E0041);
-            }
-        } catch (DuplicateKeyException e) {
-            // 作用域内已有同商品时才允许同步，不使用命中任意唯一键的更新语句。
-            Sku existing = adminDao.product(owner, goodsId, sku.getSource(), sku.getChannel(), true);
-            if (existing == null) {
-                throw failure(ResponseCodeEnum.E0042);
-            }
-            if (!name.equals(existing.getGoodsName()) || originalPrice.compareTo(existing.getOriginalPrice()) != 0
-                    || enabled != null && !enabled.equals(existing.getEnabled())) {
-                if (adminDao.updateScopedProduct(owner, sku) != 1) {
-                    throw failure(ResponseCodeEnum.E0041);
-                }
-            }
         }
     }
 

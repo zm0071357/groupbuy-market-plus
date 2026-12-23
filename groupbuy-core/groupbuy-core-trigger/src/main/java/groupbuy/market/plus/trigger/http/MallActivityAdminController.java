@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import javax.annotation.Resource;
 import java.util.List;
 
-/** 提供商城服务端选品同步、普通团配置和发布接口。 */
+/** 提供商城服务端的商品列表、普通团配置和发布接口。 */
 @RestController
 @RequestMapping({"/open/v1/group-buy/shop", "/open/v1/group-buy/merchants/{merchantId}"})
 public class MallActivityAdminController {
@@ -31,18 +31,7 @@ public class MallActivityAdminController {
     @Resource
     private ActivityAdminService service;
 
-    /** 新增或同步该商家名下商城商品。 */
-    @PutMapping("/products/{goodsId}")
-    public Response<Void> syncProduct(@RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,
-                                      @PathVariable(value = "merchantId", required = false) String pathMerchantId,
-                                      @RequestParam(value = "merchantId", required = false) String merchantId, @PathVariable String goodsId,
-                                      @RequestBody MallActivityAdminDTO.ProductRequest request) {
-        service.syncProduct(owner(mallId, pathMerchantId, merchantId), goodsId, request.name(),
-                request.originalPrice(), request.enabled());
-        return success(null);
-    }
-
-    /** 按主键游标查询该商家已同步商品。 */
+    /** 按主键游标查询该商家在团一团已有活动关联的商品。 */
     @GetMapping("/products")
     public Response<List<MallActivityAdminDTO.Product>> products(
             @RequestAttribute(MallAccessAuthConfig.MALL_ID_ATTRIBUTE) String mallId,

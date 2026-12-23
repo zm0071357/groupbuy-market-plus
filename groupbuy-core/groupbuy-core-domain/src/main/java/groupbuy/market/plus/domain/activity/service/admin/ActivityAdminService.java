@@ -1,11 +1,13 @@
 package groupbuy.market.plus.domain.activity.service.admin;
 
+import groupbuy.market.plus.domain.activity.adapter.port.ActivitySkuVerificationPort;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
+import groupbuy.market.plus.domain.activity.model.valobj.VerifiedActivitySkuVO;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import org.springframework.stereotype.Service;
@@ -14,15 +16,20 @@ import javax.annotation.Resource;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** 后台草稿、预览、发布和下架用例。 */
 @Service
 public class ActivityAdminService {
 
-    private static final BigDecimal MAX_SYNC_PRODUCT_PRICE = new BigDecimal("999999.99");
+    private static final Pattern MALL_SKU_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,31}");
+    private static final BigDecimal MAX_PRODUCT_PRICE = new BigDecimal("999999.99");
 
     @Resource
     private ActivityAdminRepository repository;
+
+    @Resource
+    private ActivitySkuVerificationPort skuVerification;
 
     /** 查询商品供运营选择。 */
     public List<ActivityAdminRepository.Product> products(long afterId, int limit) {
@@ -65,11 +72,19 @@ public class ActivityAdminService {
         return preview(ActivityOwnerVO.LEGACY, draft);
     }
 
-    /** 按归属内商品的原价校验草稿。 */
+    /** 按当前归属的商品原价校验草稿，商城草稿实时复核。 */
     public ActivityDraftVO preview(ActivityOwnerVO owner, ActivityDraftVO draft) {
+        if (owner.isLegacy()) {
+            return previewCatalogProduct(owner, draft);
+        }
+        validateDraftShape(draft);
+        return normalizeDraft(draft, verifySku(owner, draft.goodsId()).originalPrice());
+    }
+
+    ActivityDraftVO previewCatalogProduct(ActivityOwnerVO owner, ActivityDraftVO draft) {
         validateDraftShape(draft);
         ActivityAdminRepository.Product product = repository.product(owner, draft);
-        if (product == null) {
+        if (product == null || Boolean.FALSE.equals(product.enabled())) {
             throw failure(ResponseCodeEnum.E0040);
         }
         return normalizeDraft(draft, product.originalPrice());
@@ -78,7 +93,7 @@ public class ActivityAdminService {
     ActivityDraftVO normalizeCampaignDraft(ActivityDraftVO draft) {
         validateDraftShape(draft);
         // 幂等重试无需读取商品现价，首次发布时会用锁定的商品原价重新校验。
-        return normalizeDraft(draft, MAX_SYNC_PRODUCT_PRICE);
+        return normalizeDraft(draft, MAX_PRODUCT_PRICE);
     }
 
     private ActivityDraftVO normalizeDraft(ActivityDraftVO draft, BigDecimal originalPrice) {
@@ -154,8 +169,15 @@ public class ActivityAdminService {
         if (activity.state() != ManagedActivityEntity.State.DRAFT || !activity.draft().endTime().isAfter(Instant.now())) {
             throw failure(ResponseCodeEnum.E0041);
         }
-        preview(owner, activity.draft());
-        return repository.publish(owner, id, activity.draft());
+        ActivityDraftVO draft = activity.draft();
+        if (owner.isLegacy()) {
+            preview(owner, draft);
+            return repository.publish(owner, id, draft, null);
+        }
+        validateDraftShape(draft);
+        VerifiedActivitySkuVO verifiedSku = verifySku(owner, draft.goodsId());
+        normalizeDraft(draft, verifiedSku.originalPrice());
+        return repository.publish(owner, id, draft, verifiedSku);
     }
 
     /** 下架已发布活动。 */
@@ -177,24 +199,21 @@ public class ActivityAdminService {
         }
     }
 
-    /** 同步商家选中的商品及用于活动校验的原价。 */
-    public void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice) {
-        syncProduct(owner, goodsId, name, originalPrice, null);
-    }
-
-    /** 同步商城商品及可选的上架状态。 */
-    public void syncProduct(ActivityOwnerVO owner, String goodsId, String name, BigDecimal originalPrice, Boolean enabled) {
-        if (owner.isLegacy() || !text(goodsId, 32) || !text(name, 64)
-                || goodsId.codePoints().anyMatch(Character::isISOControl)
-                || name.codePoints().anyMatch(Character::isISOControl)
-                || !GroupBuyPrice.isValidOffer(originalPrice, MAX_SYNC_PRODUCT_PRICE)) {
+    private VerifiedActivitySkuVO verifySku(ActivityOwnerVO owner, String goodsId) {
+        if (!MALL_SKU_ID.matcher(goodsId).matches()) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
-        if (enabled == null) {
-            repository.syncProduct(owner, goodsId, name, originalPrice.setScale(2));
-        } else {
-            repository.syncProduct(owner, goodsId, name, originalPrice.setScale(2), enabled);
+        VerifiedActivitySkuVO sku = skuVerification.verifySellableSku(owner, goodsId);
+        if (sku == null) {
+            throw failure(ResponseCodeEnum.E0040);
         }
+        if (sku.name() == null || sku.name().isBlank()
+                || sku.name().codePointCount(0, sku.name().length()) > 128
+                || sku.name().codePoints().anyMatch(Character::isISOControl)
+                || !GroupBuyPrice.isValidOffer(sku.originalPrice(), MAX_PRODUCT_PRICE)) {
+            throw failure(ResponseCodeEnum.E0060);
+        }
+        return new VerifiedActivitySkuVO(sku.name(), sku.originalPrice().setScale(2));
     }
 
     private void validatePage(long afterId, int limit) {

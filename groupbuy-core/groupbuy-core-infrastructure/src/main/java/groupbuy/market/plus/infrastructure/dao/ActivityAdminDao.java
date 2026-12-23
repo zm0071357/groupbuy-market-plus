@@ -45,10 +45,10 @@ public interface ActivityAdminDao {
     /** 查询已锁商品的活动映射。 */
     Long findMappedActivity(@Param("owner") ActivityOwnerVO owner, @Param("mapping") SCSkuActivity mapping);
 
-    /** 写入首次同步的商家商品。 */
+    /** 在可信活动发布时为商家商品建立内部映射。 */
     int insertScopedProduct(@Param("owner") ActivityOwnerVO owner, @Param("sku") Sku sku);
 
-    /** 更新所归属商家的同一商品属性。 */
+    /** 按商家归属更新商品缓存。 */
     int updateScopedProduct(@Param("owner") ActivityOwnerVO owner, @Param("sku") Sku sku);
 
     /** 校验商城已启用，发布事务读取时同时锁定商城状态。 */

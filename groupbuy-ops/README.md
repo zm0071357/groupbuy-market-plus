@@ -105,7 +105,7 @@
 | `GET/PUT /merchant/api/v1/malls/{mallId}/campaign-grants` | 商城开通申请人查询或调整运营授权 |
 | `/merchant/api/v1/malls/{mallId}/campaigns` | 运营草稿、发布、结束以及商品审核和强制下架 |
 | `/merchant/api/v1/shops/{shopId}/campaigns` | 店铺查看大促、报名、撤回及下架本店商品 |
-| `GET /merchant/api/v1/shops/{shopId}/campaign-products` | 查询核心当前已同步的本店商品 |
+| `GET /merchant/api/v1/shops/{shopId}/campaign-products` | 查询核心已登记的本店商品目录 |
 
 报名按商品保存。开场后的商品发布、业务冲突和系统重试由任务分别处理，重复请求沿用同一报名编号。提前结束和单品下架先停止本地后续发布，再调用核心关闭新开团和参团入口。若暂时无法确认核心操作结果，后台继续重试。商家侧可刷新结果或以原请求重试。
 

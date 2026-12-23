@@ -8,14 +8,7 @@ public final class MallActivityAdminDTO {
 
     private MallActivityAdminDTO() {}
 
-    /** 同步商品名称及原价，金额单位为元。 */
-    public record ProductRequest(String name, BigDecimal originalPrice, Boolean enabled) {
-        public ProductRequest(String name, BigDecimal originalPrice) {
-            this(name, originalPrice, null);
-        }
-    }
-
-    /** 同步后的商品，其中 goodsId 为商城侧商品号。 */
+    /** 已关联的商品，其中 goodsId 为商城侧商品号。 */
     public record Product(Long id, String goodsId, String name, BigDecimal originalPrice) {}
 
     /** 普通团配置，活动时间带时区，成团有效期以分钟计。 */

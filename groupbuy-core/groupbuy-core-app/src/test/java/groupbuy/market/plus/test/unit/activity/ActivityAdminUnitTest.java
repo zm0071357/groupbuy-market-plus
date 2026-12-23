@@ -1,11 +1,13 @@
 package groupbuy.market.plus.test.unit.activity;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import groupbuy.market.plus.domain.activity.adapter.port.ActivitySkuVerificationPort;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
+import groupbuy.market.plus.domain.activity.model.valobj.VerifiedActivitySkuVO;
 import groupbuy.market.plus.domain.activity.service.admin.ActivityAdminService;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
 import groupbuy.market.plus.trigger.http.ActivityAdminController;
@@ -41,11 +43,13 @@ public class ActivityAdminUnitTest {
                       {"tierId":1,"targetCount":3,"memberPrice":79,"leaderPrice":1}]}
             """;
     private final ActivityAdminRepository repository = mock(ActivityAdminRepository.class);
+    private final ActivitySkuVerificationPort skuVerification = mock(ActivitySkuVerificationPort.class);
     private final ActivityAdminService service = new ActivityAdminService();
 
     @Before
     public void init() {
         ReflectionTestUtils.setField(service, "repository", repository);
+        ReflectionTestUtils.setField(service, "skuVerification", skuVerification);
         when(repository.product(eq(ActivityOwnerVO.LEGACY), any())).thenReturn(new ActivityAdminRepository.Product(
                 1L, "9890001", "示例商品", "s01", "c01", new BigDecimal("100")));
     }
@@ -69,12 +73,12 @@ public class ActivityAdminUnitTest {
     public void publishesAndAllowsSafeRetry() {
         ActivityDraftVO draft = service.preview(draft());
         when(repository.find(ActivityOwnerVO.LEGACY, 1L)).thenReturn(new ManagedActivityEntity(1L, null, ManagedActivityEntity.State.DRAFT, draft));
-        when(repository.publish(ActivityOwnerVO.LEGACY, 1L, draft)).thenReturn(100L);
+        when(repository.publish(ActivityOwnerVO.LEGACY, 1L, draft, null)).thenReturn(100L);
         assertEquals(100L, service.publish(1L));
 
         when(repository.find(ActivityOwnerVO.LEGACY, 1L)).thenReturn(new ManagedActivityEntity(1L, 100L, ManagedActivityEntity.State.PUBLISHED, draft));
         assertEquals(100L, service.publish(1L));
-        verify(repository, times(1)).publish(ActivityOwnerVO.LEGACY, 1L, draft);
+        verify(repository, times(1)).publish(ActivityOwnerVO.LEGACY, 1L, draft, null);
 
         when(repository.offline(ActivityOwnerVO.LEGACY, 1L)).thenReturn(true);
         service.offline(1L);
@@ -123,12 +127,12 @@ public class ActivityAdminUnitTest {
         ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "shop-1");
         ActivityOwnerVO anotherMerchant = ActivityOwnerVO.merchant("mall-a", "shop-2");
         ActivityOwnerVO anotherMall = ActivityOwnerVO.merchant("mall-b", "shop-1");
-        when(repository.product(eq(owner), any())).thenReturn(new ActivityAdminRepository.Product(
-                1L, "SKU-1", "示例商品", "open", "default", new BigDecimal("100")));
-        when(repository.product(eq(anotherMerchant), any())).thenReturn(new ActivityAdminRepository.Product(
-                2L, "SKU-1", "另一个商家的商品", "open", "default", new BigDecimal("50")));
-        when(repository.product(eq(anotherMall), any())).thenReturn(new ActivityAdminRepository.Product(
-                3L, "SKU-1", "另一个商城的商品", "open", "default", new BigDecimal("100")));
+        when(skuVerification.verifySellableSku(owner, "SKU-1"))
+                .thenReturn(new VerifiedActivitySkuVO("示例商品", new BigDecimal("100")));
+        when(skuVerification.verifySellableSku(anotherMerchant, "SKU-1"))
+                .thenReturn(new VerifiedActivitySkuVO("另一个商家的商品", new BigDecimal("50")));
+        when(skuVerification.verifySellableSku(anotherMall, "SKU-1"))
+                .thenReturn(new VerifiedActivitySkuVO("另一个商城的商品", new BigDecimal("100")));
         when(repository.find(owner, 99L)).thenReturn(new ManagedActivityEntity(99L, null, ManagedActivityEntity.State.DRAFT, draft()));
 
         MallActivityAdminController controller = new MallActivityAdminController();
@@ -158,6 +162,46 @@ public class ActivityAdminUnitTest {
         verify(repository).find(anotherMall, 99L);
         verify(repository).update(eq(anotherMall), eq(99L), any());
         verify(repository, never()).update(eq(owner), eq(99L), any());
+    }
+
+    @Test
+    public void usesThePublishTimeSkuPriceAndReplaysWithoutReverification() {
+        ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "shop-1");
+        ActivityDraftVO draft = ActivityDraftVO.merchantGroup("普通团", "SKU-1", Instant.now(),
+                Instant.now().plusSeconds(3600), 30, 1, 3, new BigDecimal("79"));
+        when(repository.find(owner, 25L))
+                .thenReturn(new ManagedActivityEntity(25L, null, ManagedActivityEntity.State.DRAFT, draft));
+        when(skuVerification.verifySellableSku(owner, "SKU-1"))
+                .thenReturn(new VerifiedActivitySkuVO("已复核商品", new BigDecimal("70.00")))
+                .thenReturn(new VerifiedActivitySkuVO("已复核商品", new BigDecimal("120")));
+        VerifiedActivitySkuVO verified = new VerifiedActivitySkuVO("已复核商品", new BigDecimal("120.00"));
+        when(repository.publish(owner, 25L, draft, verified)).thenReturn(25L);
+
+        assertEquals("E0036", assertThrows(AppException.class, () -> service.publish(owner, 25L)).getCode());
+        assertEquals(25L, service.publish(owner, 25L));
+        when(repository.find(owner, 25L))
+                .thenReturn(new ManagedActivityEntity(25L, 25L, ManagedActivityEntity.State.PUBLISHED, draft));
+        assertEquals(25L, service.publish(owner, 25L));
+
+        verify(repository).publish(owner, 25L, draft, verified);
+        verify(skuVerification, times(2)).verifySellableSku(owner, "SKU-1");
+    }
+
+    @Test
+    public void independentProductWriteIsUnavailableOnBothMallRoutes() throws Exception {
+        MallActivityAdminController controller = new MallActivityAdminController();
+        ReflectionTestUtils.setField(controller, "service", service);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        for (String path : List.of("/open/v1/group-buy/shop/products/SKU-1",
+                "/open/v1/group-buy/merchants/shop-1/products/SKU-1")) {
+            mvc.perform(put(path).requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                            .param("merchantId", "shop-1").contentType("application/json")
+                            .content("""
+                                    {"name":"示例商品","originalPrice":100}
+                                    """))
+                    .andExpect(status().isNotFound());
+        }
     }
 
     @Test

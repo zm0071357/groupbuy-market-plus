@@ -67,7 +67,7 @@ public class CampaignProductService {
         if (!repository.campaignMallEnabled(owner)) {
             throw failure(ResponseCodeEnum.E0043);
         }
-        ActivityDraftVO validated = activityService.preview(owner, draft);
+        ActivityDraftVO validated = activityService.previewCatalogProduct(owner, draft);
         if (!validated.endTime().isAfter(Instant.now())) {
             throw failure(ResponseCodeEnum.E0041);
         }

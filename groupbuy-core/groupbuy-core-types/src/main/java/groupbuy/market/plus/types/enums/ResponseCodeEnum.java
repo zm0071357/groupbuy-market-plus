@@ -79,6 +79,7 @@ public enum ResponseCodeEnum {
     E0057("E0057", "当前商城未开放普通拼团"),
     E0058("E0058", "未满足活动人群条件"),
     E0059("E0059", "暂时无法确认活动人群资格，请稍后重试"),
+    E0060("E0060", "商城商品复核暂不可用，请稍后重试"),
     ;
     private String code;
     private String info;
