@@ -517,6 +517,10 @@ WHERE table_schema = DATABASE()
 
 全部核心实例升级后再启用运营写入。滚动发布期间，旧实例可在重启时读取已保存的新值，已有的 `key,value` 内部消息仍可由新版订阅器处理。
 
+### 订单用户编号比较
+
+订单 `user_id` 按原始字符串精确比较。已有库先记录现有列排序规则，再执行 [订单用户编号迁移](db/migration/2026-12-23-6-order-user-id-collation.sql)。迁移保留原有编号、字段长度和索引列，需目标 MySQL 支持 `utf8mb4_0900_bin`。回滚时恢复迁移前记录的排序规则，并核对活动参与次数。
+
 ### 商城交易回调
 
 中台将成团成功或超时失败的结果发送到商城在开团时提供的 HTTPS 地址。每团生成一条结果事件，消息中的 `merchantId` 是接入商城自己的店铺编号。商城验证签名及时间窗口，核对事件头与消息体的 `eventId` 一致，按事件 ID 幂等接收，返回 HTTP 2xx 和响应体 `success` 确认送达。
@@ -526,6 +530,8 @@ WHERE table_schema = DATABASE()
 | `TEAM_COMPLETED` | 按 `outTradeNos` 为团内已结算订单继续履约 |
 | `TEAM_TIMEOUT` | 按 `outTradeNos` 逐笔核对实际支付状态，未支付的关单，已支付的退款 |
 | `ORDER_CLOSE_REQUIRED` | 虚拟成团后，核对单个未计入成团的 `outTradeNo`，未支付则关单，已支付则退款。按事件 ID 幂等处理 |
+
+不同事件可能因重试而乱序到达。商城收到成团通知时，应按本地订单当前状态推进履约，跳过退款中、已退款和已关闭的订单，并正常确认该事件。关单、退款和履约并发时，以同一订单的原状态作为更新条件。验收覆盖退款先处理、成团通知后重试的场景，确认已退款订单不会发货，其他符合条件的团员订单仍可履约。
 
 虚拟成团继续使用 `TEAM_COMPLETED` 和同一组队事件 ID，增加 `completionMode: "VIRTUAL"`、`realPaidCount`（真实付款人数）、`virtualFilledCount`（补足人数）。`outTradeNos` 仅含需要履约的真实订单。其余锁单以单笔关单事件通知，关单后收到有效支付上报时仍以 `refundRequired` 告知商城退款。
 
@@ -560,7 +566,13 @@ WHERE table_schema = DATABASE()
 | `test/unit` | 单元测试 | 基于 Mockito，不依赖 MySQL / Redis / RabbitMQ，可直接运行 |
 | `test/domain` | 集成测试 | 启动 Spring 上下文，需要先准备好外部服务与测试数据 |
 
-> `groupbuy-core-app/pom.xml` 中 surefire 配置了 `skipTests=true`，`mvn test` 默认不会执行测试，请在 IDE 中运行测试类。
+核心模块默认跳过测试。使用 JDK 17 在仓库根目录执行以下命令，可显式运行纯单元测试。
+
+```bash
+mvn -f groupbuy-core/pom.xml -DskipTests=false -Dtest='**/unit/**/*Test' -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+集成测试需要独立的 MySQL、Redis 和 RabbitMQ 环境，按测试类显式运行。
 
 ## 分支与提交规范
 
