@@ -1,3 +1,4 @@
+import type { ActivityCustomerRule } from './activity-customer-rule'
 import { STRATEGY_LABELS, type Strategy } from './campaign'
 import { requestShopWorkspace, ShopWorkspaceError, type WorkspacePage, type WorkspaceRequest } from './shop-workspace'
 
@@ -42,7 +43,7 @@ export interface DailyTier {
   leaderPrice?: Money | null
 }
 
-export interface DailyActivityInput {
+export interface DailyActivityInput extends ActivityCustomerRule {
   skuId: string
   name: string
   playType: DailyPlay

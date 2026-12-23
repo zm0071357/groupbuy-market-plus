@@ -236,6 +236,36 @@ class MallCampaignWorkflowIntegrationTest {
         verify(core, never()).publish(any(), any());
     }
 
+    @Test
+    void storesEditsAndFreezesTheCampaignCustomerRuleAtPublication() throws Exception {
+        var historical = new ObjectMapper().readValue("""
+                {"plays":["OLD_BRINGS_NEW"],"strategies":["N"],
+                 "minPeople":2,"maxPeople":8,"minMinutes":10,"maxMinutes":60}
+                """, Rules.class);
+        assertThat(historical.customerNewDays()).isEqualTo(7);
+        assertThat(historical.customerMaxCompletedOrders()).isEqualTo(3);
+        var original = draft();
+        long campaignId = service.create(OWNER, MALL, withCustomerRule(original, 14, 1)).id();
+        var saved = service.detailForMall(OWNER, MALL, campaignId).draft().rules();
+        assertThat(saved.customerNewDays()).isEqualTo(14);
+        assertThat(saved.customerMaxCompletedOrders()).isEqualTo(1);
+        assertThatThrownBy(() -> service.edit(OWNER, MALL, campaignId, withCustomerRule(original, 0, -1)))
+                .isInstanceOf(MerchantException.class).hasMessageContaining("注册天数");
+        service.edit(OWNER, MALL, campaignId, withCustomerRule(original, 10, 0));
+        service.publish(OWNER, MALL, campaignId);
+        assertThatThrownBy(() -> service.edit(OWNER, MALL, campaignId, withCustomerRule(original, 15, 2)))
+                .isInstanceOf(MerchantException.class).hasMessageContaining("发布后只能修改活动展示内容");
+        var published = service.detailForMall(OWNER, MALL, campaignId).draft().rules();
+        assertThat(published.customerNewDays()).isEqualTo(10);
+        assertThat(published.customerMaxCompletedOrders()).isZero();
+    }
+
+    private static Draft withCustomerRule(Draft template, int days, int orders) {
+        return new Draft(template.name(), template.description(), template.enrollStart(), template.enrollEnd(),
+                template.startAt(), template.endAt(),
+                new Rules(List.of(Play.OLD_BRINGS_NEW), List.of(Strategy.N), 2, 8, 10, 60, days, orders));
+    }
+
     private Draft draft() {
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         return new Draft("商城咖啡大促", "活动说明", now.minusSeconds(20), now.plusSeconds(120),

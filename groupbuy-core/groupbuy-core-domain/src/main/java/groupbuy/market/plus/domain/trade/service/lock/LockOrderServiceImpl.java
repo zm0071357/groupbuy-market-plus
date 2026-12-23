@@ -67,6 +67,7 @@ public class LockOrderServiceImpl implements LockOrderService{
                 .owner(groupBuyTeamEntity.getOwner())
                 .activityId(groupBuyTeamEntity.getActivityId())
                 .eligibilityShopId(groupBuyTeamEntity.getEligibilityShopId())
+                .activityCustomerRule(groupBuyTeamEntity.getCustomerRule())
                 .outTradeNo(orderDetailEntity.getOutTradeNo())
                 .goodsId(orderDetailEntity.getGoodsId())
                 .source(orderDetailEntity.getSource())

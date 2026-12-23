@@ -1,5 +1,7 @@
 package groupbuy.ops.domain.activity.campaign.model.valobj;
 
+import groupbuy.ops.domain.activity.model.valobj.ActivityCustomerRule;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -13,7 +15,25 @@ public final class CampaignModels {
     public enum CampaignStatus { DRAFT, PUBLISHED, ENDED }
     public enum SubmissionStatus { PENDING, REJECTED, APPROVED, AUDIT_TIMEOUT, WITHDRAWN, ACTIVE, NOT_EFFECTIVE, OFFLINE }
     public record Rules(List<Play> plays, List<Strategy> strategies, int minPeople, int maxPeople,
-                        int minMinutes, int maxMinutes) {}
+                        int minMinutes, int maxMinutes, Integer customerNewDays, Integer customerMaxCompletedOrders) {
+
+        /** 旧大促规则缺少门槛时，只为老带新玩法补齐默认值。 */
+        public Rules {
+            if (plays != null && plays.contains(Play.OLD_BRINGS_NEW)) {
+                var rule = ActivityCustomerRule.withDefaults(customerNewDays, customerMaxCompletedOrders);
+                customerNewDays = rule.newDays();
+                customerMaxCompletedOrders = rule.maxCompletedOrders();
+            } else {
+                customerNewDays = null;
+                customerMaxCompletedOrders = null;
+            }
+        }
+
+        public Rules(List<Play> plays, List<Strategy> strategies, int minPeople, int maxPeople,
+                     int minMinutes, int maxMinutes) {
+            this(plays, strategies, minPeople, maxPeople, minMinutes, maxMinutes, null, null);
+        }
+    }
     public record Draft(String name, String description, Instant enrollStart, Instant enrollEnd,
                         Instant startAt, Instant endAt, Rules rules) {}
     public record Campaign(long id, String mallId, Draft draft, CampaignStatus status) {}

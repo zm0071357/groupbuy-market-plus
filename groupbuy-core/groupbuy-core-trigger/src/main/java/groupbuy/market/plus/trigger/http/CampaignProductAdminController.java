@@ -87,7 +87,8 @@ public class CampaignProductAdminController {
     }
 
     private boolean extended(CampaignProductDTO.Product product) {
-        return product.playType() != null || product.tiers() != null;
+        return product.playType() != null || product.tiers() != null
+                || product.customerNewDays() != null || product.customerMaxCompletedOrders() != null;
     }
 
     private CampaignProductOfferVO offer(CampaignProductDTO.Product product) {
@@ -96,7 +97,9 @@ public class CampaignProductAdminController {
         var tiers = product.tiers() == null ? null : product.tiers().stream()
                 .map(tier -> tier == null ? null : new CampaignProductOfferVO.Tier(tier.targetCount(),
                         tier.strategy(), tier.value(), tier.threshold())).toList();
-        return new CampaignProductOfferVO(type, tiers);
+        return new CampaignProductOfferVO(type, tiers, ActivityDraftVO.resolveCustomerRule(
+                type == CampaignProductOfferVO.PlayType.OLD_BRINGS_NEW,
+                product.customerNewDays(), product.customerMaxCompletedOrders()));
     }
 
     private ActivityOwnerVO owner(CampaignProductDTO.Product product) {

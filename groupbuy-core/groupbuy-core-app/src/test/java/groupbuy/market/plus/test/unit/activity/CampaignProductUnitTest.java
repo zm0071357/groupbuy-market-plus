@@ -3,6 +3,7 @@ package groupbuy.market.plus.test.unit.activity;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
 import groupbuy.market.plus.domain.activity.service.discount.impl.MJServiceImpl;
 import groupbuy.market.plus.domain.activity.service.discount.impl.NServiceImpl;
@@ -22,8 +23,10 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -101,6 +104,29 @@ public class CampaignProductUnitTest {
             mvc.perform(put(BASE).header("Authorization", "Bearer " + TOKEN)
                             .contentType("application/json").content(PAYLOAD))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.activityId").value(800));
+        }
+    }
+
+    @Test
+    public void legacyCampaignEndpointPassesTheActivityCustomerRuleToPublication() throws Exception {
+        try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());
+            context.register(WebConfig.class);
+            context.refresh();
+            ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "store-1");
+            ActivityAdminRepository repository = context.getBean(ActivityAdminRepository.class);
+            when(repository.publishCampaignOffer(eq(101L), eq(owner), any(), any())).thenReturn(800L);
+            String configured = PAYLOAD.replace("\"targetCount\":3,\"memberPrice\":79",
+                    "\"playType\":\"OLD_BRINGS_NEW\",\"customerNewDays\":3,\"customerMaxCompletedOrders\":0,"
+                    + "\"tiers\":[{\"targetCount\":3,\"strategy\":\"N\",\"value\":79}]");
+
+            MockMvcBuilders.webAppContextSetup(context).build()
+                    .perform(put(BASE).header("Authorization", "Bearer " + TOKEN)
+                            .contentType("application/json").content(configured))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.activityId").value(800));
+
+            verify(repository).publishCampaignOffer(eq(101L), eq(owner), any(),
+                    argThat(offer -> new CustomerRuleVO(3, 0).equals(offer.customerRule())));
         }
     }
 

@@ -27,7 +27,7 @@ public class CustomerEligibilityFilter implements LogicHandler<CheckLockEntity, 
         // 参团以开团时保存的开关为准，兼容字段的历史店铺值只表示已启用。
         boolean oldBringsNewEnabled = (team == null ? request.getEligibilityShopId() : team.getEligibilityShopId()) != null;
         if (oldBringsNewEnabled) {
-            CustomerRuleVO rule = team == null ? customerEligibilityService.openingRule(request.getOwner())
+            CustomerRuleVO rule = team == null ? customerEligibilityService.openingRule(request.getOwner(), request.getActivityCustomerRule())
                     : Objects.requireNonNullElse(team.getCustomerRule(), CustomerRuleVO.DEFAULT);
             ResponseCodeEnum rejection = customerEligibilityService.assess(request.getOwner(), request.getUserId())
                     .qualify(rule).rejection(team != null);
@@ -35,7 +35,7 @@ public class CustomerEligibilityFilter implements LogicHandler<CheckLockEntity, 
                 throw new AppException(rejection.getCode(), rejection.getInfo());
             }
             if (team == null) {
-                // 持久化同一份已通过的门槛，避免资格查询期间商城修改配置导致新团规则不一致。
+                // 持久化同一份已通过的门槛，避免资格查询期间配置变化导致新团规则不一致。
                 context.setOpeningCustomerRule(rule);
             }
         }

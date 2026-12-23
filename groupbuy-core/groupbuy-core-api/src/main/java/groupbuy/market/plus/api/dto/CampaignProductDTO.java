@@ -11,7 +11,16 @@ public final class CampaignProductDTO {
     /** 商品按商城和店铺归属，使用带时区的时间，单团有效期单位为分钟。 */
     public record Product(String mallId, String merchantId, String goodsId, String name, Instant startTime,
                           Instant endTime, Integer targetCount, BigDecimal memberPrice, Integer validMinutes,
-                          PlayType playType, List<OfferTier> tiers) {
+                          PlayType playType, List<OfferTier> tiers, Integer customerNewDays,
+                          Integer customerMaxCompletedOrders) {
+        /** 兼容不传门槛的玩法报价。 */
+        public Product(String mallId, String merchantId, String goodsId, String name, Instant startTime,
+                       Instant endTime, Integer targetCount, BigDecimal memberPrice, Integer validMinutes,
+                       PlayType playType, List<OfferTier> tiers) {
+            this(mallId, merchantId, goodsId, name, startTime, endTime, targetCount, memberPrice, validMinutes,
+                    playType, tiers, null, null);
+        }
+
         /** 保留原有普通团报价构造方式。 */
         public Product(String mallId, String merchantId, String goodsId, String name, Instant startTime,
                        Instant endTime, Integer targetCount, BigDecimal memberPrice, Integer validMinutes) {

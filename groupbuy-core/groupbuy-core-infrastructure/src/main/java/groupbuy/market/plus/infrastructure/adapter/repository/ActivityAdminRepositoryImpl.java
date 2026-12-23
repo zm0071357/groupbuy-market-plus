@@ -1,7 +1,9 @@
 package groupbuy.market.plus.infrastructure.adapter.repository;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.adapter.repository.ShopDailyActivityRepository;
 import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
@@ -11,6 +13,7 @@ import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
 import groupbuy.market.plus.domain.activity.model.valobj.CampaignProductOfferVO;
 import groupbuy.market.plus.domain.activity.service.admin.CampaignProductPricing;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.infrastructure.dao.ActivityAdminDao;
 import groupbuy.market.plus.infrastructure.dao.ActivityDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
@@ -193,7 +196,7 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
                 draft.validMinutes(), offer));
         if (publication.getActivityId() != null) {
             if (!owner.getMallId().equals(publication.getMallId()) || !owner.getMerchantId().equals(publication.getMerchantId())
-                    || !request.equals(publication.getCampaignRequest())) {
+                    || !matchesPublicationRequest(publication.getCampaignRequest(), request, "offer")) {
                 throw failure(ResponseCodeEnum.E0041);
             }
             return publication.getActivityId();
@@ -233,7 +236,7 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
         }
         String request = encode(new ShopDailyPublicationIntent(goodsName, originalPrice, draft));
         if (publication.getActivityId() != null) {
-            if (!request.equals(publication.getRequest())) {
+            if (!matchesPublicationRequest(publication.getRequest(), request, "draft")) {
                 throw failure(ResponseCodeEnum.E0041);
             }
             return publication.getActivityId();
@@ -314,6 +317,29 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
         return locked;
     }
 
+    private boolean matchesPublicationRequest(String previous, String candidate, String section) {
+        if (candidate.equals(previous)) {
+            return true;
+        }
+        if (previous == null) {
+            return false;
+        }
+        try {
+            JsonNode saved = objectMapper.readTree(previous);
+            JsonNode current = objectMapper.readTree(candidate);
+            JsonNode rule = current.path(section).path("customerRule");
+            if (saved.path(section) instanceof ObjectNode oldTerms && !oldTerms.has("customerRule")
+                    && (rule.isNull() || rule.equals(objectMapper.valueToTree(CustomerRuleVO.DEFAULT)))) {
+                // 升级前的发布快照没有此字段，允许原请求按新默认值重放。
+                oldTerms.set("customerRule", rule);
+                return saved.equals(current);
+            }
+            return false;
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("无法读取活动发布参数", e);
+        }
+    }
+
     private record ShopDailyPublicationIntent(String goodsName, BigDecimal originalPrice, ActivityDraftVO draft) {}
 
     private record CampaignPublicationIntent(String goodsId, Instant startTime, Instant endTime, Integer validMinutes,
@@ -341,10 +367,14 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
                 && !GroupBuyPrice.isValidOffer(expectedDraft.skipGroupPrice(), originalPrice)) {
             throw failure(ResponseCodeEnum.E0044);
         }
+        CustomerRuleVO customerRule = expectedDraft.customerRule();
         SCSkuActivity mapping = SCSkuActivity.builder().activityId(id).goodsId(sku.getGoodsId())
                 .source(sku.getSource()).channel(sku.getChannel()).tiersJson(encode(tiers))
                 .skipGroupPrice(Boolean.TRUE.equals(expectedDraft.skipGroupEnabled()) ? expectedDraft.skipGroupPrice() : null)
-                .eligibilityShopId(expectedDraft.eligibilityShopId()).campaignOriginalPrice(snapshotOriginalPrice).build();
+                .eligibilityShopId(expectedDraft.eligibilityShopId())
+                .customerNewDays(customerRule == null ? null : customerRule.newCustomerDays())
+                .customerMaxCompletedOrders(customerRule == null ? null : customerRule.maxCompletedOrders())
+                .campaignOriginalPrice(snapshotOriginalPrice).build();
 
         try {
             Activity activity = Activity.builder().activityId(id).activityName(expectedDraft.name())

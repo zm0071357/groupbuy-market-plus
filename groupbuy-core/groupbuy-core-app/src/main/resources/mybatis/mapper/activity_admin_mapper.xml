@@ -79,6 +79,8 @@
         set m.activity_id = #{mapping.activityId}, m.tiers_json = #{mapping.tiersJson},
             m.skip_group_price = #{mapping.skipGroupPrice,jdbcType=DECIMAL},
             m.eligibility_shop_id = #{mapping.eligibilityShopId,jdbcType=VARCHAR},
+            m.customer_new_days = #{mapping.customerNewDays,jdbcType=INTEGER},
+            m.customer_max_completed_orders = #{mapping.customerMaxCompletedOrders,jdbcType=INTEGER},
             m.campaign_original_price = #{mapping.campaignOriginalPrice,jdbcType=DECIMAL}, m.update_time = now()
         where m.mall_id = #{owner.mallId} and m.merchant_id = #{owner.merchantId}
           and m.goods_id = #{mapping.goodsId} and m.source = #{mapping.source} and m.channel = #{mapping.channel}
@@ -86,10 +88,13 @@
     </update>
     <insert id="insertMapping">
         insert into sc_sku_activity (mall_id, merchant_id, activity_id, goods_id, source, channel, tiers_json,
-            skip_group_price, eligibility_shop_id, campaign_original_price, create_time, update_time)
+            skip_group_price, eligibility_shop_id, customer_new_days, customer_max_completed_orders,
+            campaign_original_price, create_time, update_time)
         values (#{owner.mallId}, #{owner.merchantId}, #{mapping.activityId}, #{mapping.goodsId}, #{mapping.source},
             #{mapping.channel}, #{mapping.tiersJson}, #{mapping.skipGroupPrice,jdbcType=DECIMAL},
-            #{mapping.eligibilityShopId,jdbcType=VARCHAR}, #{mapping.campaignOriginalPrice,jdbcType=DECIMAL}, now(), now())
+            #{mapping.eligibilityShopId,jdbcType=VARCHAR}, #{mapping.customerNewDays,jdbcType=INTEGER},
+            #{mapping.customerMaxCompletedOrders,jdbcType=INTEGER},
+            #{mapping.campaignOriginalPrice,jdbcType=DECIMAL}, now(), now())
     </insert>
     <update id="stopManagedOpening">
         update activity set opening_enabled = 0, update_time = now()

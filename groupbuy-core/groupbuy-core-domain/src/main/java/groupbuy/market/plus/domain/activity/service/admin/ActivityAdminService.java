@@ -93,7 +93,7 @@ public class ActivityAdminService {
         return new ActivityDraftVO(draft.name().strip(), draft.goodsId(), draft.source(), draft.channel(),
                 draft.startTime(), draft.endTime(), draft.validMinutes(), draft.userLimit(),
                 GroupBuyTierVO.validate(draft.tiers(), originalPrice), skipGroupEnabled,
-                skipGroupEnabled ? draft.skipGroupPrice().setScale(2) : null, draft.eligibilityShopId());
+                skipGroupEnabled ? draft.skipGroupPrice().setScale(2) : null, draft.eligibilityShopId(), draft.customerRule());
     }
 
     void validateCampaignOfferDraft(ActivityDraftVO draft) {

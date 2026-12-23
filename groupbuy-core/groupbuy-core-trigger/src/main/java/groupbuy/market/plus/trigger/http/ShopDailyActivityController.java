@@ -68,7 +68,8 @@ public class ShopDailyActivityController {
                         : new ShopDailyOfferVO.Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList();
         return new ShopDailyOfferVO(publication.skuId(), publication.goodsName(), publication.originalPrice(),
                 publication.name(), publication.playType(), publication.startTime(), publication.endTime(),
-                publication.validMinutes(), publication.userLimit(), tiers, publication.skipGroupPrice());
+                publication.validMinutes(), publication.userLimit(), tiers, publication.skipGroupPrice(),
+                publication.customerNewDays(), publication.customerMaxCompletedOrders());
     }
 
     /** 查询已确认的核心编号，允许运营服务对账超时的写入。 */

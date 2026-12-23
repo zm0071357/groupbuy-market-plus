@@ -1,5 +1,7 @@
 package groupbuy.ops.api.activity.daily;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import groupbuy.ops.api.activity.CustomerRuleIntegerDeserializer;
 import groupbuy.ops.api.response.Response;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -64,7 +66,9 @@ public interface ShopDailyActivityApi {
 
     /** 成功保存时全量替换，修改时必须提供当前版本。 */
     record Save(Long version, String skuId, String name, String playType, Instant startTime, Instant endTime,
-                int validMinutes, int userLimit, @Size(max = 10) List<Tier> tiers, BigDecimal skipGroupPrice) {}
+                int validMinutes, int userLimit, @Size(max = 10) List<Tier> tiers, BigDecimal skipGroupPrice,
+                @JsonDeserialize(using = CustomerRuleIntegerDeserializer.class) Integer customerNewDays,
+                @JsonDeserialize(using = CustomerRuleIntegerDeserializer.class) Integer customerMaxCompletedOrders) {}
 
     /** 经营操作必须使用当前版本。 */
     record Version(@Min(1) long version) {}
@@ -72,7 +76,8 @@ public interface ShopDailyActivityApi {
     /** 店铺活动配置、排期及核心活动编号。 */
     record Activity(String id, long version, String status, String skuId, String goodsName, BigDecimal originalPrice,
                     String name, String playType, Instant startTime, Instant endTime, int validMinutes, int userLimit,
-                    List<Tier> tiers, BigDecimal skipGroupPrice, String activityId, String reason) {}
+                    List<Tier> tiers, BigDecimal skipGroupPrice, String activityId, String reason,
+                    Integer customerNewDays, Integer customerMaxCompletedOrders) {}
 
     /** 日常活动列表，页码从 1 开始。 */
     record Page(List<Activity> items, int page, int size, boolean hasMore) {}

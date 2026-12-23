@@ -1,5 +1,6 @@
 package groupbuy.ops.infrastructure.gateway;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
@@ -96,8 +97,11 @@ public class CoreMallCampaignGateway implements ICampaignCorePort {
         String play = offer.play() == Play.TIERED ? "LADDER" : offer.play().name();
         List<PriceTier> tiers = offer.tiers().stream()
                 .map(tier -> new PriceTier(tier.people(), tier.strategy(), tier.amount(), tier.threshold())).toList();
+        var rules = campaign.draft().rules();
+        boolean oldBringsNew = offer.play() == Play.OLD_BRINGS_NEW;
         return new Publication(campaign.mallId(), merchantId, offer.goodsId(), campaign.draft().name(),
-                campaign.draft().startAt(), campaign.draft().endAt(), offer.validMinutes(), play, tiers);
+                campaign.draft().startAt(), campaign.draft().endAt(), offer.validMinutes(), play, tiers,
+                oldBringsNew ? rules.customerNewDays() : null, oldBringsNew ? rules.customerMaxCompletedOrders() : null);
     }
 
     private JsonNode call(String method, String path, Object payload) {
@@ -177,6 +181,8 @@ public class CoreMallCampaignGateway implements ICampaignCorePort {
     }
 
     private record Publication(String mallId, String merchantId, String goodsId, String name, Instant startTime,
-                               Instant endTime, int validMinutes, String playType, List<PriceTier> tiers) {}
+                               Instant endTime, int validMinutes, String playType, List<PriceTier> tiers,
+                               @JsonInclude(JsonInclude.Include.NON_NULL) Integer customerNewDays,
+                               @JsonInclude(JsonInclude.Include.NON_NULL) Integer customerMaxCompletedOrders) {}
     private record PriceTier(int targetCount, Strategy strategy, BigDecimal value, BigDecimal threshold) {}
 }

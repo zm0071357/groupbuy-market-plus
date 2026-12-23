@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { PLAY_LABELS, STRATEGY_LABELS, type Campaign, type CampaignDraft, type CampaignOptions, type Play, type Strategy } from '../../api/campaign'
+import { activityCustomerRuleDefaults, activityCustomerRuleError, readActivityCustomerRule } from '../../api/activity-customer-rule'
+import { PLAY_LABELS, STRATEGY_LABELS, type Campaign, type CampaignDraft, type CampaignOptions,
+  type CampaignSaveInput, type Play, type Strategy } from '../../api/campaign'
+import ActivityCustomerRuleFields from '../ActivityCustomerRuleFields.vue'
 import Button from '../ui/Button.vue'
 import { instantShanghai, localShanghai } from './campaignDisplay'
 
 const props = defineProps<{ campaign: Campaign | null; options: CampaignOptions | null; busy: boolean; issue: string }>()
-const emit = defineEmits<{ submit: [draft: CampaignDraft]; cancel: [] }>()
+const emit = defineEmits<{ submit: [draft: CampaignSaveInput]; cancel: [] }>()
 const locked = computed(() => props.campaign !== null && props.campaign.status !== 'DRAFT')
 const draft = reactive<CampaignDraft>({
   name: props.campaign?.name ?? '',
@@ -22,6 +25,9 @@ const draft = reactive<CampaignDraft>({
   maxMinutes: props.campaign?.maxMinutes ?? 1440,
 })
 const failure = ref('')
+const customerNewDays = ref<number | ''>(props.campaign?.customerNewDays ?? activityCustomerRuleDefaults.customerNewDays)
+const customerMaxCompletedOrders = ref<number | ''>(props.campaign?.customerMaxCompletedOrders ?? activityCustomerRuleDefaults.customerMaxCompletedOrders)
+const oldBringsNew = computed(() => draft.plays.includes('OLD_BRINGS_NEW'))
 const removedChoices = !locked.value && props.campaign !== null
   && (draft.plays.length < props.campaign.plays.length || draft.strategies.length < props.campaign.strategies.length)
 
@@ -33,44 +39,54 @@ function initialChoices<T>(saved: T[] | undefined, available: T[] | undefined, f
 function save() {
   if (props.busy) return
   failure.value = ''
-  const result: CampaignDraft = {
-    ...draft,
-    name: draft.name.trim(),
-    description: draft.description.trim(),
-    enrollStart: locked.value ? props.campaign!.enrollStart : instantShanghai(draft.enrollStart),
-    enrollEnd: locked.value ? props.campaign!.enrollEnd : instantShanghai(draft.enrollEnd),
-    startAt: locked.value ? props.campaign!.startAt : instantShanghai(draft.startAt),
-    endAt: locked.value ? props.campaign!.endAt : instantShanghai(draft.endAt),
-  }
-  if (!result.name) {
+  const name = draft.name.trim()
+  const description = draft.description.trim()
+  if (!name) {
     failure.value = '请填写活动名称。'
     return
   }
-  if (!locked.value) {
-    if (result.plays.length === 0 || result.strategies.length === 0) {
-      failure.value = '请选择至少一种拼团方式和优惠。'
-      return
-    }
-    const enrollStart = Date.parse(result.enrollStart)
-    const enrollEnd = Date.parse(result.enrollEnd)
-    const start = Date.parse(result.startAt)
-    const end = Date.parse(result.endAt)
-    if (!(enrollStart < enrollEnd && enrollEnd <= start && start < end)) {
-      failure.value = '请按报名开始、报名截止、活动开场、活动结束的顺序填写。'
-      return
-    }
-    if (result.minPeople > result.maxPeople || result.minMinutes > result.maxMinutes) {
-      failure.value = '人数或时长的最小值不能超过最大值。'
-      return
-    }
-    if (result.plays.includes('SKIP_GROUP') && result.minPeople > 1) {
-      failure.value = '开放免拼时，最小成团人数应为 1 人。'
-      return
-    }
-    if (result.plays.includes('TIERED') && result.maxPeople <= Math.max(result.minPeople, 2)) {
-      failure.value = '开放阶梯团时，人数范围内应至少有两个可选档位。'
-      return
-    }
+  if (locked.value) {
+    emit('submit', { name, description })
+    return
+  }
+  const customerRule = oldBringsNew.value ? readActivityCustomerRule(customerNewDays.value, customerMaxCompletedOrders.value) : null
+  if (oldBringsNew.value && !customerRule) {
+    failure.value = activityCustomerRuleError
+    return
+  }
+  const result: CampaignDraft = {
+    ...draft,
+    name,
+    description,
+    enrollStart: instantShanghai(draft.enrollStart),
+    enrollEnd: instantShanghai(draft.enrollEnd),
+    startAt: instantShanghai(draft.startAt),
+    endAt: instantShanghai(draft.endAt),
+    ...customerRule,
+  }
+  if (result.plays.length === 0 || result.strategies.length === 0) {
+    failure.value = '请选择至少一种拼团方式和优惠。'
+    return
+  }
+  const enrollStart = Date.parse(result.enrollStart)
+  const enrollEnd = Date.parse(result.enrollEnd)
+  const start = Date.parse(result.startAt)
+  const end = Date.parse(result.endAt)
+  if (!(enrollStart < enrollEnd && enrollEnd <= start && start < end)) {
+    failure.value = '请按报名开始、报名截止、活动开场、活动结束的顺序填写。'
+    return
+  }
+  if (result.minPeople > result.maxPeople || result.minMinutes > result.maxMinutes) {
+    failure.value = '人数或时长的最小值不能超过最大值。'
+    return
+  }
+  if (result.plays.includes('SKIP_GROUP') && result.minPeople > 1) {
+    failure.value = '开放免拼时，最小成团人数应为 1 人。'
+    return
+  }
+  if (result.plays.includes('TIERED') && result.maxPeople <= Math.max(result.minPeople, 2)) {
+    failure.value = '开放阶梯团时，人数范围内应至少有两个可选档位。'
+    return
   }
   emit('submit', result)
 }
@@ -104,6 +120,12 @@ function save() {
           </label>
         </div>
       </fieldset>
+    </template>
+    <fieldset v-if="oldBringsNew" class="campaign-fields" :disabled="busy || locked">
+      <legend>老带新门槛</legend>
+      <ActivityCustomerRuleFields v-model:new-days="customerNewDays" v-model:max-completed-orders="customerMaxCompletedOrders" />
+    </fieldset>
+    <template v-if="!locked">
       <fieldset class="campaign-fields" :disabled="busy">
         <legend>可选优惠</legend>
         <div class="campaign-choice-row">

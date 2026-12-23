@@ -5,7 +5,6 @@ import { ChevronLeft, RefreshCw } from 'lucide-vue-next'
 import BrandMark from '../../components/BrandMark.vue'
 import Button from '../../components/ui/Button.vue'
 import MallActivityPolicyPanel from '../../components/workbenches/MallActivityPolicyPanel.vue'
-import MallCustomerEligibilityRulePanel from '../../components/workbenches/MallCustomerEligibilityRulePanel.vue'
 import MallShopSelect from '../../components/workbenches/MallShopSelect.vue'
 import MallSkipGroupThresholdPanel from '../../components/workbenches/MallSkipGroupThresholdPanel.vue'
 import WorkbenchOrders from '../../components/workbenches/WorkbenchOrders.vue'
@@ -306,8 +305,6 @@ onUnmounted(() => request?.abort())
 
       <template v-else-if="pane === 'settings'">
         <MallActivityPolicyPanel :key="'activity-policy-' + session.mallId"
-          :token="session.workspaceToken" @session-failure="fail" />
-        <MallCustomerEligibilityRulePanel :key="'customer-' + session.mallId"
           :token="session.workspaceToken" @session-failure="fail" />
         <MallSkipGroupThresholdPanel :key="'skip-group-' + session.mallId"
           :token="session.workspaceToken" @session-failure="fail" />

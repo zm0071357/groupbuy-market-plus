@@ -106,7 +106,7 @@ public class ShopDailyActivityController implements ShopDailyActivityApi {
         return new ShopDailyActivity.Spec(request.skuId(), request.name(), request.playType(), request.startTime(),
                 request.endTime(), request.validMinutes(), request.userLimit(), request.tiers().stream()
                 .map(tier -> new ShopDailyActivity.Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList(),
-                request.skipGroupPrice());
+                request.skipGroupPrice(), request.customerNewDays(), request.customerMaxCompletedOrders());
     }
 
     private static Activity view(ShopDailyActivity row) {
@@ -114,6 +114,6 @@ public class ShopDailyActivityController implements ShopDailyActivityApi {
         return new Activity(row.id(), row.version(), row.status().name(), data.skuId(), row.goodsName(), row.originalPrice(),
                 data.name(), data.playType(), data.startTime(), data.endTime(), data.validMinutes(), data.userLimit(),
                 data.tiers().stream().map(tier -> new Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList(),
-                data.skipGroupPrice(), row.activityId(), row.reason());
+                data.skipGroupPrice(), row.activityId(), row.reason(), data.customerNewDays(), data.customerMaxCompletedOrders());
     }
 }

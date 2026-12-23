@@ -1,6 +1,7 @@
 package groupbuy.ops.domain.activity.daily.service;
 
 import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
+import groupbuy.ops.domain.activity.model.valobj.ActivityCustomerRule;
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 
 import java.math.BigDecimal;
@@ -26,6 +27,10 @@ public final class ShopDailyRules {
                 || spec.validMinutes() < 1 || spec.validMinutes() > 1440 || spec.userLimit() < 1 || spec.userLimit() > 100
                 || spec.tiers() == null || spec.tiers().isEmpty() || spec.tiers().size() > 10) {
             throw invalid("请核对商品、玩法、活动名称和时间");
+        }
+        if ("OLD_BRINGS_NEW".equals(spec.playType())
+                && !new ActivityCustomerRule(spec.customerNewDays(), spec.customerMaxCompletedOrders()).isValid()) {
+            throw invalid("注册天数须大于或等于 1，已完成订单数上限须大于或等于 0");
         }
         boolean ladder = "LADDER".equals(spec.playType());
         boolean skip = "SKIP_GROUP".equals(spec.playType());

@@ -70,7 +70,8 @@ public class IndexCaseService implements IIndexCaseService {
             skipGroup = new SkipGroup(activity.getSkipGroupPrice(), balance);
         }
         // 当前活动及在途组队可能使用不同门槛，但共享同一份实时用户资料。
-        CustomerRuleVO openingRule = eligible && oldBringsNewEnabled ? customerEligibilityService.openingRule(owner) : null;
+        CustomerRuleVO openingRule = eligible && oldBringsNewEnabled
+                ? customerEligibilityService.openingRule(owner, activity.getCustomerRule()) : null;
         Assessment assessment = eligible && (oldBringsNewEnabled || teams.stream().anyMatch(team -> team.getCustomerRule() != null))
                 ? customerEligibilityService.assess(owner, product.getUserId()) : null;
         CustomerEligibility customerEligibility = oldBringsNewEnabled

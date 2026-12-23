@@ -280,6 +280,24 @@ public class LockOrderLinkUnitTest {
     }
 
     @Test
+    public void newGroupUsesActivityRuleBeforeLegacyMallRule() throws Exception {
+        ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "shop");
+        ActivityEntity activity = tradeRepository.getActivityById(ACTIVITY_ID);
+        when(tradeRepository.getActivityById(owner, ACTIVITY_ID)).thenReturn(activity);
+        when(customerProfiles.findByMallIdAndUserId("mall-a", USER_ID))
+                .thenReturn(Optional.of(new CustomerProfile(NOW.minus(5, ChronoUnit.DAYS), 0)));
+        CheckLockEntity opening = buildCheckLock(null, null);
+        opening.setOwner(owner);
+        opening.setEligibilityShopId("shop");
+        opening.setActivityCustomerRule(new CustomerRuleVO(3, 0));
+
+        CheckLockResEntity result = lockOrderLink.apply(opening, new LockOrderLinkFactory.DynamicContext());
+
+        Assert.assertEquals(new CustomerRuleVO(3, 0), result.getOpeningCustomerRule());
+        verifyNoInteractions(customerRules);
+    }
+
+    @Test
     public void existingRuleDecidesTeamIdAndInviteJoinsUsingLiveProfile() throws Exception {
         GroupBuyTeamEntity team = buildTeam(ACTIVITY_ID, TeamStatusEnum.PROGRESS, 600_000);
         team.setEligibilityShopId("historical-shop");

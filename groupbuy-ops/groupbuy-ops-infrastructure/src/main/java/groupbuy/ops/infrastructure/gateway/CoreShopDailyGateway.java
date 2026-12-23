@@ -71,6 +71,10 @@ public class CoreShopDailyGateway implements ShopDailyCorePort {
         body.put("validMinutes", spec.validMinutes());
         body.put("userLimit", spec.userLimit());
         body.put("tiers", spec.tiers());
+        if ("OLD_BRINGS_NEW".equals(spec.playType())) {
+            body.put("customerNewDays", spec.customerNewDays());
+            body.put("customerMaxCompletedOrders", spec.customerMaxCompletedOrders());
+        }
         if (spec.skipGroupPrice() != null) {
             body.put("skipGroupPrice", spec.skipGroupPrice());
         }

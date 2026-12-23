@@ -1,6 +1,7 @@
 package groupbuy.ops.domain.activity.campaign.service;
 
 import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
+import groupbuy.ops.domain.activity.model.valobj.ActivityCustomerRule;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 
@@ -25,6 +26,10 @@ public final class CampaignRules {
                 || rules.minMinutes() < 1 || rules.minMinutes() > rules.maxMinutes() || rules.maxMinutes() > 43_200) {
             throw invalid("玩法、优惠或参数范围不合法");
         }
+        if (rules.plays().contains(Play.OLD_BRINGS_NEW)
+                && !new ActivityCustomerRule(rules.customerNewDays(), rules.customerMaxCompletedOrders()).isValid()) {
+            throw invalid("注册天数须大于或等于 1，已完成订单数上限须大于或等于 0");
+        }
         if (rules.plays().contains(Play.SKIP_GROUP) && rules.minPeople() != 1
                 || rules.plays().stream().anyMatch(play -> play != Play.SKIP_GROUP) && rules.maxPeople() < 2) {
             throw invalid("配置的人数范围与已选玩法不符");
@@ -32,7 +37,8 @@ public final class CampaignRules {
         return new Draft(text(draft.name(), 100, true, "活动名称"), text(draft.description(), 1000, false, "活动说明"),
                 draft.enrollStart(), draft.enrollEnd(), draft.startAt(), draft.endAt(),
                 new Rules(List.copyOf(rules.plays()), List.copyOf(rules.strategies()), rules.minPeople(),
-                        rules.maxPeople(), rules.minMinutes(), rules.maxMinutes()));
+                        rules.maxPeople(), rules.minMinutes(), rules.maxMinutes(),
+                        rules.customerNewDays(), rules.customerMaxCompletedOrders()));
     }
 
     public static Offer offer(Offer offer, Rules rules) {
