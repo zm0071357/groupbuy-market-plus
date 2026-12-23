@@ -33,6 +33,7 @@
         <result column="notify_type" property="notifyType"/>
         <result column="notify_url" property="notifyUrl"/>
         <result column="notify_mq" property="notifyMQ"/>
+        <result column="notify_exchange" property="notifyExchange"/>
         <result column="refund_notify_mq" property="refundNotifyMQ"/>
         <result column="header_refund_notify_url" property="headerRefundNotifyUrl"/>
         <result column="header_refund_notify_mq" property="headerRefundNotifyMQ"/>
@@ -46,7 +47,7 @@
 
     <select id="getScopedTeam" resultMap="dataMap">
         select team_id, mall_id, merchant_id, activity_id, goods_id, tier_id, source, channel, original_price,
-               pay_price, target_count, complete_count, lock_count, status, notify_type, notify_url,
+               pay_price, target_count, complete_count, lock_count, status, notify_type, notify_url, notify_mq, notify_exchange,
                refund_notify_mq, header_refund_notify_url, header_refund_notify_mq, skip_group,
                eligibility_shop_id, customer_new_days, customer_max_completed_orders, start_time, end_time,
                minimum_real_paid_count, virtual_completed, virtual_completed_count
@@ -56,7 +57,8 @@
 
     <select id="getScopedTeamForUpdate" resultMap="dataMap">
         select team_id, mall_id, merchant_id, activity_id, status, target_count, lock_count, complete_count,
-               start_time, end_time, payment_report_deadline, notify_type, notify_url, header_refund_notify_url, skip_group,
+               start_time, end_time, payment_report_deadline, notify_type, notify_url, notify_mq, notify_exchange,
+               header_refund_notify_url, skip_group,
                minimum_real_paid_count, virtual_completed, virtual_completed_count, virtual_completion_blocked
         from group_buy_team
         where <include refid="scopedTeamKey"/>
@@ -83,7 +85,7 @@
     </update>
 
     <select id="listVirtualTeamsReadyToComplete" resultMap="dataMap">
-        select team_id, activity_id, mall_id, merchant_id, notify_url
+        select team_id, activity_id, mall_id, merchant_id, notify_type, notify_url, notify_mq, notify_exchange
         from group_buy_team t
         where status = 0 and payment_report_deadline &lt;= now(3)
           and <include refid="timeoutTeamIds"/>
@@ -110,14 +112,14 @@
         insert into group_buy_team(
             team_id, activity_id, goods_id, tier_id, source, channel, original_price,
             deduction_price, pay_price, target_count, complete_count, lock_count,
-            status, start_time, end_time, notify_type, notify_url, notify_mq, skip_group, eligibility_shop_id,
+            status, start_time, end_time, notify_type, notify_url, notify_mq, notify_exchange, skip_group, eligibility_shop_id,
             customer_new_days, customer_max_completed_orders, minimum_real_paid_count,
             refund_notify_mq, header_refund_notify_url, header_refund_notify_mq, create_time, update_time,
             mall_id, merchant_id
         ) values(
                     #{teamId}, #{activityId}, #{goodsId}, #{tierId,jdbcType=BIGINT}, #{source}, #{channel}, #{originalPrice}, #{deductionPrice}, #{payPrice},
                     #{targetCount}, #{completeCount}, #{lockCount}, 0, #{startTime}, #{endTime}, #{notifyType}, #{notifyUrl},
-                    #{notifyMQ}, coalesce(#{skipGroup,jdbcType=TINYINT}, 0), #{eligibilityShopId,jdbcType=VARCHAR},
+                    #{notifyMQ}, #{notifyExchange,jdbcType=VARCHAR}, coalesce(#{skipGroup,jdbcType=TINYINT}, 0), #{eligibilityShopId,jdbcType=VARCHAR},
                     #{customerNewDays,jdbcType=INTEGER}, #{customerMaxCompletedOrders,jdbcType=INTEGER},
                     #{minimumRealPaidCount,jdbcType=INTEGER}, #{refundNotifyMQ}, #{headerRefundNotifyUrl}, #{headerRefundNotifyMQ}, now(), now(),
                     coalesce(#{mallId,jdbcType=VARCHAR}, ''), coalesce(#{merchantId,jdbcType=VARCHAR}, '')
@@ -266,7 +268,7 @@
     </sql>
 
     <select id="listScopedTeamsReadyToFail" resultMap="dataMap">
-        select t.team_id, t.activity_id, t.mall_id, t.merchant_id, t.notify_url
+        select t.team_id, t.activity_id, t.mall_id, t.merchant_id, t.notify_type, t.notify_url, t.notify_mq, t.notify_exchange
         from group_buy_team t
         where t.status = 0 and t.payment_report_deadline &lt;= now(3) and t.mall_id != '' and t.merchant_id != ''
           and <include refid="timeoutTeamIds"/>

@@ -16,6 +16,7 @@ import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
 import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
 import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
 import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImpl;
 import groupbuy.market.plus.infrastructure.adapter.repository.SkipGroupLedger;
@@ -26,7 +27,6 @@ import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
 import groupbuy.market.plus.infrastructure.dao.NotifyTaskDao;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeam;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder;
-import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import org.junit.Before;
 import org.junit.Test;
@@ -86,7 +86,7 @@ public class MallTradeRepositoryUnitTest {
     }
 
     @Test
-    public void openingPersistsExactlyTheRuleThatPassedQualification() {
+    public void openingPersistsQualificationRuleAndMallMqTarget() {
         MallAccessDao malls = mock(MallAccessDao.class);
         ReflectionTestUtils.setField(repository, "mallAccessDao", malls);
         when(malls.lockEnabledMall(OWNER.getMallId())).thenReturn(1);
@@ -95,15 +95,16 @@ public class MallTradeRepositoryUnitTest {
                 .userEntity(UserEntity.builder().userId("returning-customer").build())
                 .groupBuyTeamEntity(GroupBuyTeamEntity.builder().owner(OWNER).activityId(1L)
                         .goodsId("item").targetCount(2).validTime(15).eligibilityShopId("seller-a")
-                        .notifyConfigVO(NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.HTTP)
-                                .notifyUrl(CALLBACK_URL).build()).build())
+                        .notifyConfigVO(mqTarget()).build())
                 .orderDetailEntity(OrderDetailEntity.builder().originalPrice(LOCKED_AMOUNT).payPrice(LOCKED_AMOUNT)
                         .goodsId("item").outTradeNo(OUT_TRADE_NO).build())
                 .checkLockResEntity(CheckLockResEntity.builder().isHeader(true).openingCustomerRule(checked).build())
                 .build());
 
         verify(teams).insert(argThat(team -> Integer.valueOf(14).equals(team.getCustomerNewDays())
-                && Integer.valueOf(0).equals(team.getCustomerMaxCompletedOrders()) && OWNER.getMallId().equals(team.getMallId())));
+                && Integer.valueOf(0).equals(team.getCustomerMaxCompletedOrders()) && OWNER.getMallId().equals(team.getMallId())
+                && "MQ".equals(team.getNotifyType()) && "mall.trade".equals(team.getNotifyExchange())
+                && "mall-a.result".equals(team.getNotifyMQ()) && team.getNotifyUrl() == null));
     }
 
     @Test
@@ -157,16 +158,33 @@ public class MallTradeRepositoryUnitTest {
                 ORDER.equals(order.getOrderId()) && TEAM.equals(order.getTeamId()) && "mall-a".equals(order.getMallId())));
         sequence.verify(orders).updateScopedOrderStatusComplete(any());
         sequence.verify(teams).incrementScopedCompleteCount(any());
-        sequence.verify(notifications).enqueueTeamCompleted(OWNER, 1L, TEAM, List.of(OUT_TRADE_NO), CALLBACK_URL);
+        sequence.verify(notifications).enqueueTeamCompleted(OWNER, 1L, TEAM, List.of(OUT_TRADE_NO), httpTarget());
         verify(orders, times(1)).updateScopedOrderStatusComplete(any());
         verify(skipGroupLedger).earn(List.of(paid));
+    }
+
+    @Test
+    public void finalScopedPaymentUsesMqDestinationSavedOnTheTeam() {
+        GroupBuyTeam team = GroupBuyTeam.builder().teamId(TEAM).activityId(1L).status(0).endTime(DEADLINE)
+                .notifyType("MQ").notifyExchange("mall.trade").notifyMQ("mall-a.result").build();
+        GroupBuyTeamOrder paid = persisted(OrderStatusEnum.COMPLETE, PAID_AT);
+        when(teams.getScopedTeamForUpdate(any())).thenReturn(team);
+        when(orders.getScopedOrderForUpdate(any())).thenReturn(persisted(OrderStatusEnum.CREATE, null));
+        when(orders.updateScopedOrderStatusComplete(any())).thenReturn(1);
+        when(teams.incrementScopedCompleteCount(any())).thenReturn(1);
+        when(teams.completeScopedTeam(any())).thenReturn(1);
+        when(orders.getScopedCompleteTeamOrders(any())).thenReturn(List.of(paid));
+
+        assertNotNull(repository.settleOrder(confirmation(LOCKED_AMOUNT)));
+
+        verify(notifications).enqueueTeamCompleted(OWNER, 1L, TEAM, List.of(OUT_TRADE_NO), mqTarget());
     }
 
     @Test
     public void virtualCompletionCreditsOnlyPaidOrdersAndKeepsExistingTeamScope() {
         GroupBuyTeam team = GroupBuyTeam.builder().teamId(TEAM).activityId(1L).status(0)
                 .targetCount(5).minimumRealPaidCount(2).completeCount(2).lockCount(3).endTime(new Date(3000))
-                .paymentReportDeadline(new Date(4000)).notifyUrl(CALLBACK_URL).build();
+                .paymentReportDeadline(new Date(4000)).notifyType("MQ").notifyExchange("mall.trade").notifyMQ("mall-a.result").build();
         GroupBuyTeamOrder first = persisted(OrderStatusEnum.COMPLETE, PAID_AT);
         GroupBuyTeamOrder second = persisted(OrderStatusEnum.COMPLETE, PAID_AT);
         second.setOrderId("ORDER000000000002");
@@ -189,13 +207,13 @@ public class MallTradeRepositoryUnitTest {
         sequence.verify(teams, times(1)).getScopedTeamForUpdate(argThat(scoped -> TEAM.equals(scoped.getTeamId())));
         sequence.verify(orders).updateOrderStatusRefund(argThat(order ->
                 "ORDER000000000003".equals(order.getOrderId()) && OrderStatusEnum.CLOSE.getCode().equals(order.getTargetStatus())));
-        sequence.verify(notifications).enqueueOrderClose(OWNER, 1L, TEAM, "ORDER000000000003", "10003", CALLBACK_URL);
+        sequence.verify(notifications).enqueueOrderClose(OWNER, 1L, TEAM, "ORDER000000000003", "10003", mqTarget());
         sequence.verify(teams).completeVirtualTeam(argThat(scoped ->
                 TEAM.equals(scoped.getTeamId()) && Integer.valueOf(2).equals(scoped.getCompleteCount())));
         sequence.verify(invites).inviteExpire(List.of(TEAM));
         sequence.verify(skipGroupLedger).earn(List.of(first, second));
         sequence.verify(notifications).enqueueVirtuallyCompletedTeam(OWNER, 1L, TEAM,
-                List.of(OUT_TRADE_NO, "10002"), 3, CALLBACK_URL);
+                List.of(OUT_TRADE_NO, "10002"), 3, mqTarget());
         verify(teams, never()).completeScopedTeam(any());
     }
 
@@ -304,13 +322,13 @@ public class MallTradeRepositoryUnitTest {
     @Test
     public void timeoutCandidatesKeepTheTeamOwnerAndNotificationSnapshot() {
         GroupBuyTeam team = GroupBuyTeam.builder().mallId(OWNER.getMallId()).merchantId(OWNER.getMerchantId())
-                .activityId(1L).teamId(TEAM).notifyUrl(CALLBACK_URL).build();
+                .activityId(1L).teamId(TEAM).notifyType("MQ").notifyExchange("mall.trade").notifyMQ("mall-a.result").build();
         List<String> teamIds = List.of(TEAM);
         when(teams.listScopedTeamsReadyToFail(teamIds)).thenReturn(List.of(team));
         when(teams.updateTimeoutTeamFail(teamIds)).thenReturn(2);
 
         assertEquals(2, repository.failExpiredLegacyTeams(teamIds));
-        assertEquals(List.of(new TimedOutMallTeamVO(OWNER, 1L, TEAM, CALLBACK_URL)),
+        assertEquals(List.of(new TimedOutMallTeamVO(OWNER, 1L, TEAM, mqTarget())),
                 repository.findMallTeamsReadyToFail(teamIds));
         verifyNoInteractions(notifications);
     }
@@ -366,5 +384,13 @@ public class MallTradeRepositoryUnitTest {
     private GroupBuyTeamOrder persisted(OrderStatusEnum status, Date paidAt) {
         return GroupBuyTeamOrder.builder().teamId(TEAM).orderId(ORDER).outTradeNo(OUT_TRADE_NO)
                 .payPrice(LOCKED_AMOUNT).createTime(CREATED_AT).outTradeNoPayTime(paidAt).status(status.getCode()).build();
+    }
+    private static NotifyConfigVO httpTarget() {
+        return NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.HTTP).notifyUrl(CALLBACK_URL).build();
+    }
+
+    private static NotifyConfigVO mqTarget() {
+        return NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.MQ)
+                .notifyExchange("mall.trade").notifyMQ("mall-a.result").build();
     }
 }

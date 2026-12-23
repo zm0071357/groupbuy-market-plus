@@ -136,10 +136,11 @@ public class GroupBuyTeam {
      */
     private String notifyUrl;
 
-    /**
-     * 成团回调主题 - MQ
-     */
+    /** MQ 回调路由键。商城组队在开团时保存其交易结果通知路由。 */
     private String notifyMQ;
+
+    /** 商城交易结果通知的 MQ 交换机。历史组队和 HTTP 组队为空。 */
+    private String notifyExchange;
 
     /**
      * 退单回调主题 - MQ

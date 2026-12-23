@@ -199,9 +199,12 @@ public class TradeRepositoryImpl implements TradeRepository {
 
         // 团长 - 新建一个团，锁单量为1
         if (checkLockResEntity.getIsHeader() && StringUtils.isBlank(teamId)) {
-            if (scoped && (groupBuyTeamEntity.getNotifyConfigVO() == null
-                    || groupBuyTeamEntity.getNotifyConfigVO().getNotifyTypeEnum() != NotifyTypeEnum.HTTP
-                    || !WebhookAddress.isValid(groupBuyTeamEntity.getNotifyConfigVO().getNotifyUrl()))) {
+            NotifyConfigVO notifyConfig = groupBuyTeamEntity.getNotifyConfigVO();
+            NotifyTypeEnum notifyType = notifyConfig == null ? null : notifyConfig.getNotifyTypeEnum();
+            boolean http = notifyType == NotifyTypeEnum.HTTP;
+            boolean mq = notifyType == NotifyTypeEnum.MQ;
+            if (scoped && (notifyType == null || (http && !WebhookAddress.isValid(notifyConfig.getNotifyUrl()))
+                    || (mq && StringUtils.isAnyBlank(notifyConfig.getNotifyExchange(), notifyConfig.getNotifyMQ())))) {
                 throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
             }
             log.info("用户ID：{}为团长，新建一个团", userEntity.getUserId());
@@ -230,12 +233,13 @@ public class TradeRepositoryImpl implements TradeRepository {
                     .lockCount(1)
                     .startTime(currentTime)
                     .endTime(calender.getTime())
-                    .notifyType(groupBuyTeamEntity.getNotifyConfigVO().getNotifyTypeEnum().getType())
-                    .notifyUrl(groupBuyTeamEntity.getNotifyConfigVO().getNotifyTypeEnum().equals(NotifyTypeEnum.HTTP) ? groupBuyTeamEntity.getNotifyConfigVO().getNotifyUrl() : null)
-                    .notifyMQ(groupBuyTeamEntity.getNotifyConfigVO().getNotifyTypeEnum().equals(NotifyTypeEnum.MQ) ? teamSuccessTopic : null)
-                    .refundNotifyMQ(groupBuyTeamEntity.getNotifyConfigVO().getNotifyTypeEnum().equals(NotifyTypeEnum.MQ) ? orderRefundTopic : null)
-                    .headerRefundNotifyUrl(groupBuyTeamEntity.getNotifyConfigVO().getNotifyTypeEnum().equals(NotifyTypeEnum.HTTP) ? groupBuyTeamEntity.getNotifyConfigVO().getHeaderRefundNotifyUrl() : null)
-                    .headerRefundNotifyMQ(groupBuyTeamEntity.getNotifyConfigVO().getNotifyTypeEnum().equals(NotifyTypeEnum.MQ) ? headerRefundTopic : null)
+                    .notifyType(notifyType.getType())
+                    .notifyUrl(http ? notifyConfig.getNotifyUrl() : null)
+                    .notifyExchange(scoped && mq ? notifyConfig.getNotifyExchange() : null)
+                    .notifyMQ(mq ? (scoped ? notifyConfig.getNotifyMQ() : teamSuccessTopic) : null)
+                    .refundNotifyMQ(!scoped && mq ? orderRefundTopic : null)
+                    .headerRefundNotifyUrl(!scoped && http ? notifyConfig.getHeaderRefundNotifyUrl() : null)
+                    .headerRefundNotifyMQ(!scoped && mq ? headerRefundTopic : null)
                     .build());
         } else {
             // 团员 - 更新锁单量
@@ -445,7 +449,7 @@ public class TradeRepositoryImpl implements TradeRepository {
                 .completeCount(groupBuyTeam.getCompleteCount())
                 .lockCount(groupBuyTeam.getLockCount())
                 .teamStatusEnum(TeamStatusEnum.valueOf(groupBuyTeam.getStatus()))
-                .notifyConfigVO(NotifyConfigVO.builder()
+                .notifyConfigVO(scoped(owner) ? mallTeamNotifyTarget(groupBuyTeam) : NotifyConfigVO.builder()
                         .notifyTypeEnum(NotifyTypeEnum.getByType(groupBuyTeam.getNotifyType()))
                         .notifyUrl(groupBuyTeam.getNotifyUrl())
                         .notifyMQ(teamSuccessTopic)
@@ -652,7 +656,7 @@ public class TradeRepositoryImpl implements TradeRepository {
         }
         List<String> tradeNos = paidOrders.stream().map(GroupBuyTeamOrder::getOutTradeNo).toList();
         mallTradeNotificationService.enqueueTeamCompleted(owner, team.getActivityId(), team.getTeamId(), tradeNos,
-                team.getNotifyUrl());
+                mallTeamNotifyTarget(team));
         // 商城任务已写入独立投递队列，领域用返回值判断本笔结算促成成团。
         return NotifyTaskEntity.builder().teamId(team.getTeamId()).build();
     }
@@ -1143,7 +1147,7 @@ public class TradeRepositoryImpl implements TradeRepository {
         }
         return groupBuyTeamDao.listVirtualTeamsReadyToComplete(timeoutTeamIdList).stream()
                 .map(team -> new TimedOutMallTeamVO(ActivityOwnerVO.merchant(team.getMallId(), team.getMerchantId()),
-                        team.getActivityId(), team.getTeamId(), team.getNotifyUrl()))
+                        team.getActivityId(), team.getTeamId(), mallTeamNotifyTarget(team)))
                 .toList();
     }
 
@@ -1178,6 +1182,7 @@ public class TradeRepositoryImpl implements TradeRepository {
         if (paidOrders.size() != team.getCompleteCount()) {
             throw failure(ResponseCodeEnum.UPDATE_ZERO);
         }
+        NotifyConfigVO notifyTarget = mallTeamNotifyTarget(team);
         for (GroupBuyTeamOrder order : groupBuyTeamOrderDao.listScopedUnpaidTeamOrders(orderKey)) {
             RefundOrderEntity unpaid = RefundOrderEntity.builder().owner(owner)
                     .teamId(teamId).activityId(team.getActivityId()).orderId(order.getOrderId())
@@ -1185,7 +1190,7 @@ public class TradeRepositoryImpl implements TradeRepository {
             // 同一事务内复用关单和库存回补任务，保留已付款订单。
             closeUnpaidOrder(RefundOrderAggregate.buildTeamInCompleteUnPaidRefundAggregate(unpaid, -1), team);
             mallTradeNotificationService.enqueueOrderClose(owner, team.getActivityId(), teamId, order.getOrderId(),
-                    order.getOutTradeNo(), team.getNotifyUrl());
+                    order.getOutTradeNo(), notifyTarget);
         }
         teamKey.setCompleteCount(paidOrders.size());
         if (groupBuyTeamDao.completeVirtualTeam(teamKey) != 1) {
@@ -1195,13 +1200,23 @@ public class TradeRepositoryImpl implements TradeRepository {
         skipGroupLedger.earn(paidOrders);
         mallTradeNotificationService.enqueueVirtuallyCompletedTeam(owner, team.getActivityId(), teamId,
                 paidOrders.stream().map(GroupBuyTeamOrder::getOutTradeNo).toList(),
-                team.getTargetCount() - paidOrders.size(), team.getNotifyUrl());
+                team.getTargetCount() - paidOrders.size(), notifyTarget);
         return true;
     }
 
     @Override
     public int failExpiredLegacyTeams(List<String> timeoutTeamIdList) {
         return timeoutTeamIdList.isEmpty() ? 0 : groupBuyTeamDao.updateTimeoutTeamFail(timeoutTeamIdList);
+    }
+
+    private NotifyConfigVO mallTeamNotifyTarget(GroupBuyTeam team) {
+        String type = team.getNotifyType();
+        return NotifyConfigVO.builder()
+                .notifyTypeEnum(type == null ? NotifyTypeEnum.HTTP : NotifyTypeEnum.getByType(type))
+                .notifyUrl(team.getNotifyUrl())
+                .notifyExchange(team.getNotifyExchange())
+                .notifyMQ(team.getNotifyMQ())
+                .build();
     }
 
     @Override
@@ -1211,7 +1226,7 @@ public class TradeRepositoryImpl implements TradeRepository {
         }
         return groupBuyTeamDao.listScopedTeamsReadyToFail(timeoutTeamIdList).stream()
                 .map(team -> new TimedOutMallTeamVO(ActivityOwnerVO.merchant(team.getMallId(), team.getMerchantId()),
-                        team.getActivityId(), team.getTeamId(), team.getNotifyUrl()))
+                        team.getActivityId(), team.getTeamId(), mallTeamNotifyTarget(team)))
                 .toList();
     }
 

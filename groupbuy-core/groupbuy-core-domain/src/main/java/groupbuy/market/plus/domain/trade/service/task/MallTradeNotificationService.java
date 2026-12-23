@@ -6,6 +6,7 @@ import groupbuy.market.plus.domain.trade.adapter.repository.MallTradeNotificatio
 import groupbuy.market.plus.domain.trade.model.valobj.MallNotifyTaskVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallTradeEventVO;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import lombok.extern.slf4j.Slf4j;
@@ -35,36 +36,36 @@ public class MallTradeNotificationService {
 
     /** 在成团事务内登记可履约通知。 */
     public void enqueueTeamCompleted(ActivityOwnerVO owner, Long activityId, String teamId, List<String> outTradeNos,
-                                     String callbackUrl) {
-        enqueueTeamResult(owner, activityId, teamId, outTradeNos, callbackUrl, MallTradeEventVO.Type.TEAM_COMPLETED);
+                                     NotifyConfigVO target) {
+        enqueueTeamResult(owner, activityId, teamId, outTradeNos, target, MallTradeEventVO.Type.TEAM_COMPLETED);
     }
 
     /** 使用原成团事件编号登记虚拟成团，履约清单只包含真实付款订单。 */
     public void enqueueVirtuallyCompletedTeam(ActivityOwnerVO owner, Long activityId, String teamId,
-                                             List<String> outTradeNos, int virtualFilledCount, String callbackUrl) {
+                                             List<String> outTradeNos, int virtualFilledCount, NotifyConfigVO target) {
         repository.enqueue(new MallTradeEventVO("MALL_TEAM:" + teamId, MallTradeEventVO.Type.TEAM_COMPLETED,
                 owner.getMallId(), owner.getMerchantId(), activityId, teamId, null, null, List.copyOf(outTradeNos),
-                null, null, "VIRTUAL", outTradeNos.size(), virtualFilledCount), callbackUrl);
+                null, null, "VIRTUAL", outTradeNos.size(), virtualFilledCount), target);
     }
 
     /** 通知商城关闭虚拟成团后未进入履约清单的单笔锁单。 */
     public void enqueueOrderClose(ActivityOwnerVO owner, Long activityId, String teamId, String orderId,
-                                  String outTradeNo, String callbackUrl) {
+                                  String outTradeNo, NotifyConfigVO target) {
         repository.enqueue(new MallTradeEventVO("MALL_CLOSE:" + orderId, MallTradeEventVO.Type.ORDER_CLOSE_REQUIRED,
                 owner.getMallId(), owner.getMerchantId(), activityId, teamId, orderId, outTradeNo,
-                null, null, null, null, null, null), callbackUrl);
+                null, null, null, null, null, null), target);
     }
 
     /** 在超时组队转入失败的事务内登记整团超时通知。 */
     public void enqueueTeamTimeout(ActivityOwnerVO owner, Long activityId, String teamId, List<String> outTradeNos,
-                                   String callbackUrl) {
-        enqueueTeamResult(owner, activityId, teamId, outTradeNos, callbackUrl, MallTradeEventVO.Type.TEAM_TIMEOUT);
+                                   NotifyConfigVO target) {
+        enqueueTeamResult(owner, activityId, teamId, outTradeNos, target, MallTradeEventVO.Type.TEAM_TIMEOUT);
     }
 
     private void enqueueTeamResult(ActivityOwnerVO owner, Long activityId, String teamId, List<String> outTradeNos,
-                                   String callbackUrl, MallTradeEventVO.Type type) {
+                                   NotifyConfigVO target, MallTradeEventVO.Type type) {
         repository.enqueue(new MallTradeEventVO("MALL_TEAM:" + teamId, type, owner.getMallId(), owner.getMerchantId(),
-                activityId, teamId, null, null, List.copyOf(outTradeNos), null, null, null, null, null), callbackUrl);
+                activityId, teamId, null, null, List.copyOf(outTradeNos), null, null, null, null, null), target);
     }
 
     /** 分批投递商城通知，每个事件独立处理失败。 */

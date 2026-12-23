@@ -380,10 +380,10 @@ public class TradeController implements TradeService {
                     || (StringUtils.isNotBlank(request.getTeamId()) && !validId(request.getTeamId(), 32))
                     || (StringUtils.isNotBlank(request.getInviteId()) && !validId(request.getInviteId(), 32))
                     || Boolean.TRUE.equals(request.getSkipGroup()) && (StringUtils.isNotBlank(request.getTeamId())
-                        || StringUtils.isNotBlank(request.getInviteId()) || request.getTierId() != null)
-                    || request.getNotifyConfig() != null) {
+                        || StringUtils.isNotBlank(request.getInviteId()) || request.getTierId() != null)) {
                 throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
             }
+            validateMallNotifyConfig(request.getNotifyConfig());
             return;
         }
         LockOrderRequestDTO.NotifyConfig config = request.getNotifyConfig();
@@ -393,6 +393,19 @@ public class TradeController implements TradeService {
         Integer type = config.getNotifyType();
         if (!Integer.valueOf(2).equals(type)
                 && (!Integer.valueOf(1).equals(type) || StringUtils.isBlank(config.getNotifyUrl()))) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        }
+    }
+
+    private void validateMallNotifyConfig(LockOrderRequestDTO.NotifyConfig config) {
+        if (config == null) {
+            return;
+        }
+        Integer type = config.getNotifyType();
+        if ((!Integer.valueOf(1).equals(type) && !Integer.valueOf(2).equals(type))
+                || config.getNotifyUrl() != null || config.getNotifyMQ() != null
+                || config.getRefundNotifyMQ() != null || config.getHeaderRefundNotifyUrl() != null
+                || config.getHeaderRefundNotifyMQ() != null) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
     }

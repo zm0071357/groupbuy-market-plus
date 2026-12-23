@@ -3,6 +3,8 @@ package groupbuy.market.plus.test.unit.refund;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
 import groupbuy.market.plus.domain.trade.service.refund.RefundOrderService;
 import groupbuy.market.plus.domain.trade.service.refund.RefundOrderServiceImpl;
 import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
@@ -26,7 +28,6 @@ import static org.mockito.Mockito.*;
 public class TimedOutMallTeamUnitTest {
 
     private static final ActivityOwnerVO OWNER = ActivityOwnerVO.merchant("mall-a", "merchant-a");
-    private static final String CALLBACK_URL = "https://mall.example.com/groupbuy";
     private final TradeRepository repository = mock(TradeRepository.class);
     private final MallTradeNotificationService notifications = mock(MallTradeNotificationService.class);
     private final RefundOrderServiceImpl service = new RefundOrderServiceImpl();
@@ -48,8 +49,8 @@ public class TimedOutMallTeamUnitTest {
 
         assertEquals(Integer.valueOf(4), service.teamTimeoutFail(teamIds));
 
-        verify(notifications).enqueueTeamTimeout(OWNER, 1L, "expired", List.of("order-1", "order-2"), CALLBACK_URL);
-        verify(notifications).enqueueTeamTimeout(OWNER, 1L, "empty", List.of(), CALLBACK_URL);
+        verify(notifications).enqueueTeamTimeout(OWNER, 1L, "expired", List.of("order-1", "order-2"), target());
+        verify(notifications).enqueueTeamTimeout(OWNER, 1L, "empty", List.of(), target());
         verifyNoMoreInteractions(notifications);
     }
 
@@ -65,19 +66,24 @@ public class TimedOutMallTeamUnitTest {
         when(repository.findMallTeamsReadyToFail(teamIds)).thenReturn(List.of(team("expired")));
         when(repository.failTimedOutMallTeam(OWNER, "expired")).thenReturn(Optional.of(List.of("order-1")));
         doThrow(IllegalStateException.class).when(notifications)
-                .enqueueTeamTimeout(OWNER, 1L, "expired", List.of("order-1"), CALLBACK_URL);
+                .enqueueTeamTimeout(OWNER, 1L, "expired", List.of("order-1"), target());
 
         assertThrows(IllegalStateException.class, () -> transactionalService.teamTimeoutFail(teamIds));
 
         var transaction = inOrder(manager, repository, notifications);
         transaction.verify(manager).getTransaction(argThat(definition -> definition.getTimeout() == 500));
         transaction.verify(repository).failTimedOutMallTeam(OWNER, "expired");
-        transaction.verify(notifications).enqueueTeamTimeout(OWNER, 1L, "expired", List.of("order-1"), CALLBACK_URL);
+        transaction.verify(notifications).enqueueTeamTimeout(OWNER, 1L, "expired", List.of("order-1"), target());
         transaction.verify(manager).rollback(status);
         verify(manager, never()).commit(any());
     }
 
+    private NotifyConfigVO target() {
+        return NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.MQ)
+                .notifyExchange("mall.trade").notifyMQ("mall-a.result").build();
+    }
+
     private TimedOutMallTeamVO team(String teamId) {
-        return new TimedOutMallTeamVO(OWNER, 1L, teamId, CALLBACK_URL);
+        return new TimedOutMallTeamVO(OWNER, 1L, teamId, target());
     }
 }

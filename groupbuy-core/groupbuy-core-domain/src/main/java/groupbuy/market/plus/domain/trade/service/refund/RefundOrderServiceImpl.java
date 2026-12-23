@@ -125,7 +125,7 @@ public class RefundOrderServiceImpl implements RefundOrderService {
             }
             // 只有实际进入失败终态的商城组队才产生整团通知。
             mallTradeNotificationService.enqueueTeamTimeout(team.owner(), team.activityId(), team.teamId(),
-                    outTradeNos.get(), team.callbackUrl());
+                    outTradeNos.get(), team.notifyTarget());
             failedTeams++;
         }
         return failedTeams;

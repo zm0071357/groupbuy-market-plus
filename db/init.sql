@@ -128,6 +128,7 @@ CREATE TABLE group_buy_team (
     notify_type VARCHAR(8) NOT NULL COMMENT 'HTTP 或 MQ',
     notify_url VARCHAR(2048) NULL COMMENT '成团 HTTP 回调地址，未配置时为空',
     notify_mq VARCHAR(255) NULL COMMENT '成团 MQ 回调路由键，未配置时为空',
+    notify_exchange VARCHAR(255) NULL COMMENT '商城结果 MQ 交换机，历史任务及 HTTP 留空',
     refund_notify_mq VARCHAR(255) NULL COMMENT '退单 MQ 通知路由键，未配置时为空',
     header_refund_notify_url VARCHAR(2048) NULL COMMENT '团长退单 HTTP 回调地址，未配置时为空',
     header_refund_notify_mq VARCHAR(255) NULL COMMENT '团长退单 MQ 回调路由键，未配置时为空',
@@ -183,6 +184,7 @@ CREATE TABLE notify_task (
     notify_type VARCHAR(8) NOT NULL COMMENT 'HTTP 或 MQ',
     notify_url VARCHAR(2048) NULL COMMENT '任务的 HTTP 回调地址，未单独保存时为空',
     notify_mq VARCHAR(255) NULL COMMENT '任务的 MQ 路由键，非 MQ 任务时为空',
+    notify_exchange VARCHAR(255) NULL COMMENT '商城结果 MQ 交换机，历史任务及 HTTP 留空',
     notify_count INT NOT NULL DEFAULT 0 COMMENT '已执行通知次数',
     notify_status TINYINT NOT NULL DEFAULT 0 COMMENT '0 待通知，1 成功，2 待重试，3 失败',
     -- 商城通知重放比较原始字符串，保留 JSON 的键顺序和空白。

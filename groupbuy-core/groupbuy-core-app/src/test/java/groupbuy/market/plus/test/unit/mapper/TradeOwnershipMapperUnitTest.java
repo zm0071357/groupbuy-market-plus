@@ -34,6 +34,21 @@ public class TradeOwnershipMapperUnitTest {
     }
 
     @Test
+    public void savesMallMqDestinationAndLoadsItForTerminalEvents() {
+        String dao = MAPPER + "GroupBuyTeamDao.";
+        var insert = configuration.getMappedStatement(dao + "insert").getBoundSql(scope);
+        var fields = insert.getParameterMappings().stream().map(mapping -> mapping.getProperty()).toList();
+        int channel = fields.indexOf("notifyType");
+        assertEquals(java.util.List.of("notifyType", "notifyUrl", "notifyMQ", "notifyExchange"),
+                fields.subList(channel, channel + 4));
+        assertTrue(sql("GroupBuyTeamDao.getScopedTeamForUpdate", scope)
+                .contains("notify_type, notify_url, notify_mq, notify_exchange"));
+        assertTrue(sql("GroupBuyTeamDao.listScopedTeamsReadyToFail",
+                Map.of("timeoutTeamIdList", java.util.List.of("TEAM-1")))
+                .contains("t.notify_type, t.notify_url, t.notify_mq, t.notify_exchange"));
+    }
+
+    @Test
     public void scopedSettlementUsesInternalIdAndExpectedState() {
         String updated = sql("GroupBuyTeamOrderDao.updateScopedOrderStatusComplete", scope);
         assertTrue(updated.contains("order_id = ? and team_id = ? and mall_id = ? and merchant_id = ?"));

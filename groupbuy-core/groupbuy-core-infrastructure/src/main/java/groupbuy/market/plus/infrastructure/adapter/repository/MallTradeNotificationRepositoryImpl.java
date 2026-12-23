@@ -6,6 +6,8 @@ import groupbuy.market.plus.domain.trade.adapter.repository.MallTradeNotificatio
 import groupbuy.market.plus.domain.trade.model.valobj.MallNotifyTaskVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallTradeEventVO;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
 import groupbuy.market.plus.infrastructure.dao.MallNotifyTaskDao;
 import groupbuy.market.plus.infrastructure.dao.po.MallNotifyTask;
 import org.springframework.dao.DuplicateKeyException;
@@ -27,15 +29,26 @@ public class MallTradeNotificationRepositoryImpl implements MallTradeNotificatio
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void enqueue(MallTradeEventVO event, String callbackUrl) {
-        if (callbackUrl == null || callbackUrl.isBlank()) {
+    public void enqueue(MallTradeEventVO event, NotifyConfigVO callback) {
+        if (callback == null || callback.getNotifyTypeEnum() == null) {
+            throw new IllegalStateException("组队未绑定结果回调方式");
+        }
+        NotifyTypeEnum type = callback.getNotifyTypeEnum();
+        boolean http = type == NotifyTypeEnum.HTTP;
+        String callbackUrl = http ? callback.getNotifyUrl() : null;
+        String routingKey = http ? null : callback.getNotifyMQ();
+        String exchange = http ? null : callback.getNotifyExchange();
+        if (http && (callbackUrl == null || callbackUrl.isBlank())) {
             throw new IllegalStateException("组队未绑定结果回调地址");
+        }
+        if (!http && (exchange == null || exchange.isBlank() || routingKey == null || routingKey.isBlank())) {
+            throw new IllegalStateException("组队未绑定完整的 MQ 回调目标");
         }
         String payload = JSON.toJSONString(event);
         MallNotifyTask task = MallNotifyTask.builder().eventId(event.eventId()).mallId(event.mallId())
                 .merchantId(event.merchantId()).activityId(event.activityId()).teamId(event.teamId())
                 .outTradeNo(event.outTradeNo()).taskType(event.type().code()).parameterJson(payload)
-                .notifyUrl(callbackUrl)
+                .notifyType(type.getType()).notifyUrl(callbackUrl).notifyMQ(routingKey).notifyExchange(exchange)
                 .build();
         try {
             if (dao.enqueue(task) != 1) {
@@ -44,7 +57,10 @@ public class MallTradeNotificationRepositoryImpl implements MallTradeNotificatio
         } catch (DuplicateKeyException conflict) {
             MallNotifyTask existing = dao.findForUpdate(event.eventId());
             if (existing == null || !payload.equals(existing.getParameterJson())
-                    || !Objects.equals(callbackUrl, existing.getNotifyUrl())) {
+                    || !Objects.equals(task.getNotifyType(), existing.getNotifyType())
+                    || !Objects.equals(task.getNotifyUrl(), existing.getNotifyUrl())
+                    || !Objects.equals(task.getNotifyMQ(), existing.getNotifyMQ())
+                    || !Objects.equals(task.getNotifyExchange(), existing.getNotifyExchange())) {
                 throw conflict;
             }
         }

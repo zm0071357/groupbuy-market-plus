@@ -1,5 +1,6 @@
 package groupbuy.market.plus.test.unit.trade;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.market.plus.api.dto.LockOrderRequestDTO;
 import groupbuy.market.plus.cases.trade.TradeCaseService;
 import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
@@ -31,6 +32,7 @@ import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImp
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
 import groupbuy.market.plus.infrastructure.dao.MallAccessDao;
+import groupbuy.market.plus.infrastructure.gateway.ConfiguredMallMqRoutes;
 import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.design.framework.link.multition.chain.BusinessLinkedList;
@@ -224,6 +226,104 @@ public class MallTradeUseCaseUnitTest {
                                  "activityId":10,"outTradeNo":"new-out-no"}
                                 """))
                 .andExpect(jsonPath("$.code").value("0002"));
+    }
+
+    @Test
+    public void mqOpeningReplayUsesTheExistingOrderWithoutRequiringCurrentRoute() throws Exception {
+        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(locked("order-a", OWNER));
+        MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/lock_order")
+                        .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                        .contentType("application/json").content("""
+                                {"merchantId":"merchant-a","userId":"user","goodsId":"goods","activityId":10,
+                                 "outTradeNo":"same-out-no","notifyConfig":{"notifyType":2}}
+                                """))
+                .andExpect(jsonPath("$.code").value("0000"))
+                .andExpect(jsonPath("$.data.orderId").value("order-a"));
+    }
+
+    @Test
+    public void newMqOpeningPersistsTheAuthenticatedMallsRouteAndNoLegacyDestination() throws Exception {
+        TradeRepositoryImpl writes = new TradeRepositoryImpl();
+        MallAccessDao malls = mock(MallAccessDao.class);
+        GroupBuyTeamDao teams = mock(GroupBuyTeamDao.class);
+        GroupBuyTeamOrderDao orders = mock(GroupBuyTeamOrderDao.class);
+        ReflectionTestUtils.setField(writes, "mallAccessDao", malls);
+        ReflectionTestUtils.setField(writes, "groupBuyTeamDao", teams);
+        ReflectionTestUtils.setField(writes, "groupBuyTeamOrderDao", orders);
+        ReflectionTestUtils.setField(writes, "teamSuccessTopic", "legacy.success");
+        ReflectionTestUtils.setField(writes, "orderRefundTopic", "legacy.refund");
+        ReflectionTestUtils.setField(writes, "headerRefundTopic", "legacy.header");
+        when(malls.lockEnabledMall("mall-a")).thenReturn(1);
+
+        IndexGroupBuyMarketService trial = mock(IndexGroupBuyMarketService.class);
+        LockOrderService locks = mock(LockOrderService.class);
+        when(trial.indexMarketTrial(any())).thenReturn(TrialBalanceEntity.builder()
+                .activityVO(ActivityVO.builder().activityId(10L).target(3).validTime(15).build())
+                .goodsId("internal-goods").originalPrice(new BigDecimal("5.00"))
+                .payPrice(LOCKED_PRICE).isEnable(true).build());
+        when(locks.lockOrder(any(), any(), any())).thenAnswer(call -> writes.lockOrder(LockOrderAggregate.builder()
+                .userEntity(call.getArgument(0)).groupBuyTeamEntity(call.getArgument(1))
+                .orderDetailEntity(call.getArgument(2)).checkLockResEntity(CheckLockResEntity.builder().isHeader(true).build())
+                .build()));
+        ReflectionTestUtils.setField(tradeCaseService, "indexGroupBuyMarketService", trial);
+        ReflectionTestUtils.setField(tradeCaseService, "lockOrderService", locks);
+        ReflectionTestUtils.setField(tradeCaseService, "mallMqRoutePort", new ConfiguredMallMqRoutes(new ObjectMapper(), """
+                {"mall-a":{"exchange":"mall.events","routingKey":"mall-a.trade"},
+                 "mall-b":{"exchange":"mall.events","routingKey":"mall-b.trade"}}
+                """, "legacy.exchange"));
+
+        MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/lock_order")
+                        .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                        .contentType("application/json").content("""
+                                {"mallId":"mall-b","merchantId":"merchant-a","userId":"user","goodsId":"goods",
+                                 "activityId":10,"outTradeNo":"new-out-no","notifyConfig":{"notifyType":2}}
+                                """))
+                .andExpect(jsonPath("$.code").value("0000"));
+
+        var sequence = inOrder(teams, orders);
+        sequence.verify(teams).insert(argThat(team -> "MQ".equals(team.getNotifyType())
+                && "mall.events".equals(team.getNotifyExchange()) && "mall-a.trade".equals(team.getNotifyMQ())
+                && team.getNotifyUrl() == null && team.getRefundNotifyMQ() == null
+                && team.getHeaderRefundNotifyUrl() == null && team.getHeaderRefundNotifyMQ() == null));
+        sequence.verify(orders).insert(any());
+    }
+
+    @Test
+    public void missingMqRouteCannotOpenTeam() {
+        IndexGroupBuyMarketService trial = mock(IndexGroupBuyMarketService.class);
+        ReflectionTestUtils.setField(tradeCaseService, "indexGroupBuyMarketService", trial);
+        ReflectionTestUtils.setField(tradeCaseService, "mallMqRoutePort", new ConfiguredMallMqRoutes(new ObjectMapper(), "", "legacy.exchange"));
+        LockOrderRequestDTO request = mallLockRequest();
+        request.setTeamResultCallbackUrl(null);
+        request.setNotifyMQ();
+
+        assertEquals("0002", controller.lockMallOrder("mall-a", request).getCode());
+        verifyNoInteractions(trial);
+    }
+
+    @Test
+    public void mallRequestCannotChooseAnMqRouteOrOverrideTheJoinedTeamMode() {
+        LockOrderRequestDTO request = mallLockRequest();
+        request.setNotifyMQ();
+        assertEquals("0002", controller.lockMallOrder("mall-a", request).getCode());
+
+        request.setTeamResultCallbackUrl(null);
+        request.getNotifyConfig().setNotifyMQ("mall-b.trade");
+        assertEquals("0002", controller.lockMallOrder("mall-a", request).getCode());
+
+        request.getNotifyConfig().setNotifyMQ(null);
+        request.setTeamId("existing-team");
+        assertEquals("0002", controller.lockMallOrder("mall-a", request).getCode());
+    }
+
+    @Test
+    public void mqRouteConfigurationRejectsWildcardsAndInternalExchange() {
+        assertThrows(IllegalArgumentException.class, () -> new ConfiguredMallMqRoutes(new ObjectMapper(), """
+                {"mall-a":{"exchange":"mall.events","routingKey":"mall-a.#"}}
+                """, "legacy.exchange"));
+        assertThrows(IllegalArgumentException.class, () -> new ConfiguredMallMqRoutes(new ObjectMapper(), """
+                {"mall-a":{"exchange":"legacy.exchange","routingKey":"mall-a.trade"}}
+                """, "legacy.exchange"));
     }
 
     @Test

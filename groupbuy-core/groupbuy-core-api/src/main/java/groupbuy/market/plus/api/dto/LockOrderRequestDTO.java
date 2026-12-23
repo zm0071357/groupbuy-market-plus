@@ -13,7 +13,7 @@ public class LockOrderRequestDTO {
     /** 订单或组队所属的商城内商家标识。 */
     private String merchantId;
 
-    /** 商城开团时必填的 HTTPS 团结果回调地址。 */
+    /** 商城选择 HTTP 开团时必填的 HTTPS 团结果回调地址。 */
     private String teamResultCallbackUrl;
 
 
@@ -63,9 +63,7 @@ public class LockOrderRequestDTO {
      */
     private String outTradeNo;
 
-    /**
-     * 回调配置
-     */
+    /** 商城开团可选的通知方式，省略时使用 HTTP。参团沿用开团时的配置。 */
     private NotifyConfig notifyConfig;
 
     @Data
@@ -77,12 +75,12 @@ public class LockOrderRequestDTO {
         private Integer notifyType;
 
         /**
-         * 成团回调地址 - HTTP
+         * 历史交易的 HTTP 成团回调地址。
          */
         private String notifyUrl;
 
         /**
-         * 成团回调主题 - MQ
+         * 历史交易的 MQ 成团回调主题。商城 MQ 路由由平台配置。
          */
         private String notifyMQ;
 

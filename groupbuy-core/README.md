@@ -363,7 +363,11 @@ WHERE table_schema = DATABASE()
 {"merchantId":"merchant-a","userId":"user01","goodsId":"sku-01","activityId":100123,"outTradeNo":"mall-order-001","teamResultCallbackUrl":"https://mall.example.com/webhooks/groupbuy"}
 ```
 
-开团时省略 `teamId` 和 `inviteId`。参团可传其一，同时传入时须指向同一组队。普通单档团开团可省略 `tierId`。开团必传 `teamResultCallbackUrl`，地址以 HTTPS 开头，包含主机且不得含用户信息、查询参数或片段，最长 2048 字符。平台在首笔锁单中将地址保存到团。后续参团、重放和结算沿用团上地址。锁单同步返回。商城开放请求省略旧链路使用的 `notifyConfig`。
+开团时省略 `teamId` 和 `inviteId`。参团可传其一，同时传入时须指向同一组队。普通单档团开团可省略 `tierId`。锁单同步返回。
+
+- **HTTPS 通知**：省略 `notifyConfig` 或传 `{"notifyType":1}`。开团必传 `teamResultCallbackUrl`，地址以 HTTPS 开头，包含主机且不得含用户信息、查询参数或片段，最长 2048 字符。
+- **MQ 通知**：开团传 `"notifyConfig":{"notifyType":2}`，省略 `teamResultCallbackUrl`。平台须先为该商城登记 MQ 目标。交换机和路由键由平台读取，锁单请求只传通知类型。商城未登记 MQ 目标时，MQ 开团返回 `0002`。
+- **参团和重放**：参团省略 `notifyConfig`，结果沿用开团时保存的投递目标。同一单号的合法重放沿用已存的团和通知设置。
 
 返回 `teamId`、`orderId`、`payPrice` 和 `payDeadline`。`deductionPrice` 为原价与实付价之差，包含团长优惠。商城订单号须为 1 至 64 个 ASCII 字符，以字母或数字开头，后续允许字母、数字、点、下划线和连字符。后续请求需保留原单号的大小写。同一商城内单号和下单意图一致时回放原锁单及当前状态，关键参数不同返回 `E0051`。商城只为仍可支付的订单创建支付。归属外商品、团或邀请码按对应资源的不存在口径处理。
 
@@ -526,7 +530,11 @@ WHERE table_schema = DATABASE()
 
 ### 商城交易回调
 
-中台将成团成功或超时失败的结果发送到商城在开团时提供的 HTTPS 地址。每团生成一条结果事件，消息中的 `merchantId` 是接入商城自己的店铺编号。商城验证签名及时间窗口，核对事件头与消息体的 `eventId` 一致，按事件 ID 幂等接收，返回 HTTP 2xx 和响应体 `success` 确认送达。
+中台使用开团时保存的投递目标发送成团、超时及虚拟成团余单关单通知。HTTPS 与 MQ 使用相同的事件内容和事件编号。消息中的 `mallId` 为平台商城编号，`merchantId` 为该商城自己的店铺编号。
+
+- **HTTPS**：商城验证签名及时间窗口，核对事件头与消息体的 `eventId` 一致，按事件 ID 幂等接收，返回 HTTP 2xx 和响应体 `success` 确认送达。
+- **MQ**：商城订阅平台分配的交换机和路由键，按消息体中的 `eventId` 幂等处理。消息持久化发送，RabbitMQ 确认且消息成功路由后，平台记为已投递。部署侧配置 `GROUPBUY_MALL_MQ_ROUTES`，例如 `{"mall-a":{"exchange":"mall.trade.results","routingKey":"mall-a.result"}}`。上线前配置交换机、队列绑定和商城账号权限，使各商城只能消费自己的业务事件。
+- **升级**：已有库先执行 [商城 MQ 通知迁移](db/migration/2026-12-23-8-mall-team-notify-mq.sql)，全部核心实例升级后再开放 MQ 开团。回滚前暂停新增 MQ 团，并处理在途 MQ 组队和通知。
 
 | 事件 `type` | 商城处理 |
 | --- | --- |
@@ -546,7 +554,7 @@ WHERE table_schema = DATABASE()
 
 签名头为 `X-GroupBuy-Timestamp`（Unix 秒）、`X-GroupBuy-Event-Id` 和 `X-GroupBuy-Signature`。签名使用商城独立密钥对「时间戳、换行、原始 HTTP 请求体」计算 HMAC-SHA256，输出十六进制。密钥由部署侧通过 `GROUPBUY_MALL_WEBHOOK_SIGNING_KEYS` 注入，格式为商城 ID 到 Base64 编码密钥的 JSON 对象，解码后至少 32 字节。内网商城可以由部署侧通过 `GROUPBUY_MALL_WEBHOOK_PINNED_IPS` 登记主机名到固定 IP 的映射。
 
-组队终态和通知任务同事务入库，投递失败时使用任务里的原地址、事件 ID 和内容重试。超时关单及资金退款由商城跟踪，无需回传最终结果。旧交易链路沿用原 HTTP 或 MQ 约定，拼团内部退单 MQ 继续用于库存补偿。
+组队终态和通知任务同事务入库，投递失败时使用任务里的原投递目标、事件 ID 和内容重试。超时关单及资金退款由商城跟踪，无需回传最终结果。旧交易链路沿用原 HTTP 或 MQ 约定，拼团内部退单 MQ 继续用于库存补偿。
 
 ## 定时任务
 

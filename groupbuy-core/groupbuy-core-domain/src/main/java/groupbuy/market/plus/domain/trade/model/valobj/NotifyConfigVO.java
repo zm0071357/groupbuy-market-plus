@@ -29,6 +29,9 @@ public class NotifyConfigVO {
      */
     private String notifyMQ;
 
+    /** 商城交易结果的 MQ 交换机，开团时保存。 */
+    private String notifyExchange;
+
     /**
      * 退单回调主题 - MQ
      */

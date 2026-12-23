@@ -12,7 +12,10 @@
         <result column="notify_status" property="notifyStatus"/>
         <result column="notify_count" property="notifyCount"/>
         <result column="parameter_json" property="parameterJson"/>
+        <result column="notify_type" property="notifyType"/>
         <result column="notify_url" property="notifyUrl"/>
+        <result column="notify_mq" property="notifyMQ"/>
+        <result column="notify_exchange" property="notifyExchange"/>
         <result column="refund_result_status" property="refundStatus"/>
         <result column="refund_result_no" property="outRefundNo"/>
         <result column="refund_result_time" property="completedAt"/>
@@ -25,15 +28,17 @@
 
     <insert id="enqueue">
         INSERT INTO notify_task (task_id, mall_event_id, mall_id, merchant_id, activity_id, team_id, mall_out_trade_no,
-                                 task_type, notify_type, notify_url, notify_count, notify_status, parameter_json, refund_result_status,
-                                 create_time, update_time)
+                                 task_type, notify_type, notify_url, notify_mq, notify_exchange,
+                                 notify_count, notify_status, parameter_json, refund_result_status, create_time, update_time)
         VALUES (#{eventId}, #{eventId}, #{mallId}, #{merchantId}, #{activityId}, #{teamId}, #{outTradeNo,jdbcType=VARCHAR},
-                #{taskType}, 'HTTP', #{notifyUrl}, 0, 0, #{parameterJson}, #{refundStatus,jdbcType=VARCHAR}, now(), now())
+                #{taskType}, #{notifyType}, #{notifyUrl,jdbcType=VARCHAR}, #{notifyMQ,jdbcType=VARCHAR},
+                #{notifyExchange,jdbcType=VARCHAR},
+                0, 0, #{parameterJson}, #{refundStatus,jdbcType=VARCHAR}, now(), now())
     </insert>
 
     <!-- 锁定读可见竞争事务刚提交的任务，避免唯一键冲突时用旧快照判断。 -->
     <select id="findForUpdate" resultMap="mallTask">
-        select mall_event_id, parameter_json, notify_url
+        select mall_event_id, parameter_json, notify_type, notify_url, notify_mq, notify_exchange
         from notify_task
         where mall_event_id = #{eventId}
         for update
@@ -49,7 +54,7 @@
     </select>
 
     <select id="findPending" resultMap="mallTask">
-        select mall_event_id, mall_id, notify_count, parameter_json, notify_url
+        select mall_event_id, mall_id, notify_count, parameter_json, notify_type, notify_url, notify_mq, notify_exchange
         from notify_task
         where mall_event_id = #{eventId} and notify_status in (0, 2) and <include refid="deliverableMallEventTypes"/>
     </select>

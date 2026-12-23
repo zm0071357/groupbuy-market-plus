@@ -24,8 +24,14 @@ public class MallNotifyTask {
     private Integer notifyStatus;
     private Integer notifyCount;
     private String parameterJson;
-    /** 创建任务时固定的组队回调地址。 */
+    /** 创建任务时固定的投递方式，取值 HTTP 或 MQ。 */
+    private String notifyType;
+    /** 创建任务时固定的 HTTPS 地址，MQ 任务为空。 */
     private String notifyUrl;
+    /** 创建任务时固定的 RabbitMQ 路由键，HTTP 任务为空。 */
+    private String notifyMQ;
+    /** 创建任务时固定的 RabbitMQ 交换机，HTTP 任务为空。 */
+    private String notifyExchange;
     private String refundStatus;
     private String outRefundNo;
     private Date completedAt;

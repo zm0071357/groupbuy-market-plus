@@ -6,6 +6,7 @@ import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
 import groupbuy.market.plus.domain.activity.service.IndexGroupBuyMarketService;
+import groupbuy.market.plus.domain.trade.adapter.port.MallMqRoutePort;
 import groupbuy.market.plus.domain.trade.model.entity.GroupBuyTeamEntity;
 import groupbuy.market.plus.domain.trade.model.entity.LockOrderEntity;
 import groupbuy.market.plus.domain.trade.model.entity.OrderDetailEntity;
@@ -50,10 +51,17 @@ public class TradeCaseService implements ITradeCaseService {
     @Resource
     private MallTradeNotificationService mallTradeNotificationService;
 
+    @Resource
+    private MallMqRoutePort mallMqRoutePort;
+
     @Override
     public LockOrderEntity lockOrder(LockOrderCommand command) throws Exception {
         ActivityOwnerVO owner = command.owner();
         MallTradeQueryService.LockIntent intent = owner == null ? null : lockIntent(command);
+        boolean openingMallTeam = intent != null && intent.teamId() == null && intent.inviteId() == null;
+        if (intent != null && !openingMallTeam && command.notifyConfig() != null) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        }
         try {
             LockOrderEntity existing = owner == null
                     ? lockOrderService.getNoPayLockOrderByOutTradeNo(command.userId(), command.outTradeNo())
@@ -61,7 +69,7 @@ public class TradeCaseService implements ITradeCaseService {
             if (existing != null) {
                 return existing;
             }
-            return lockNewOrder(command, intent);
+            return lockNewOrder(command, intent, openingMallTeam);
         } catch (AppException exception) {
             // 并发锁单触发唯一约束时，重新读取订单并核对首次锁单意图。
             if (owner != null && (ResponseCodeEnum.INDEX_EXCEPTION.getCode().equals(exception.getCode())
@@ -79,12 +87,12 @@ public class TradeCaseService implements ITradeCaseService {
         }
     }
 
-    private LockOrderEntity lockNewOrder(LockOrderCommand command, MallTradeQueryService.LockIntent intent) throws Exception {
+    private LockOrderEntity lockNewOrder(LockOrderCommand command, MallTradeQueryService.LockIntent intent,
+                                         boolean openingMallTeam) throws Exception {
         ActivityOwnerVO owner = command.owner();
-        boolean openingMallTeam = owner != null && StringUtils.isBlank(command.teamId())
-                && StringUtils.isBlank(command.inviteId());
-        if (openingMallTeam && !WebhookAddress.isValid(command.teamResultCallbackUrl())) {
-            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        NotifyConfigVO notifyConfig = command.notifyConfig();
+        if (openingMallTeam) {
+            notifyConfig = mallOpeningNotifyConfig(command);
         }
 
         checkTeamProgress(command);
@@ -138,10 +146,7 @@ public class TradeCaseService implements ITradeCaseService {
                         .endTime(activity.getEndTime())
                         .validTime(activity.getValidTime())
                         .targetCount(activity.getTarget())
-                        .notifyConfigVO(owner == null ? command.notifyConfig() : NotifyConfigVO.builder()
-                                .notifyTypeEnum(NotifyTypeEnum.HTTP)
-                                .notifyUrl(openingMallTeam ? command.teamResultCallbackUrl() : null)
-                                .build())
+                        .notifyConfigVO(notifyConfig)
                         .build(),
                 OrderDetailEntity.builder()
                         .owner(owner)
@@ -160,6 +165,21 @@ public class TradeCaseService implements ITradeCaseService {
                         .deductionPrice(trial.getDeductionPrice())
                         .payPrice(trial.getPayPrice())
                         .build());
+    }
+
+    private NotifyConfigVO mallOpeningNotifyConfig(LockOrderCommand command) {
+        NotifyTypeEnum type = command.notifyConfig() == null ? NotifyTypeEnum.HTTP : command.notifyConfig().getNotifyTypeEnum();
+        if (type == NotifyTypeEnum.HTTP && WebhookAddress.isValid(command.teamResultCallbackUrl())) {
+            return NotifyConfigVO.builder().notifyTypeEnum(type).notifyUrl(command.teamResultCallbackUrl()).build();
+        }
+        if (type == NotifyTypeEnum.MQ && command.teamResultCallbackUrl() == null) {
+            MallMqRoutePort.Route route = mallMqRoutePort.findMallRoute(command.owner().getMallId());
+            if (route != null) {
+                return NotifyConfigVO.builder().notifyTypeEnum(type)
+                        .notifyExchange(route.exchange()).notifyMQ(route.routingKey()).build();
+            }
+        }
+        throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
     }
 
     private void checkTeamProgress(LockOrderCommand command) {

@@ -1,11 +1,13 @@
 package groupbuy.market.plus.test.unit.notify;
 
 import groupbuy.market.plus.test.unit.mapper.MapperTestSupport;
+import org.apache.ibatis.mapping.ParameterMapping;
 import org.apache.ibatis.session.Configuration;
 import org.junit.Test;
 
 import java.util.Map;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /** 验证商城外部回调的隔离、投递和退款结果条件。 */
@@ -33,6 +35,20 @@ public class MallNotifyMapperUnitTest {
         assertTrue(pending.contains("notify_status in (0, 2)"));
         String retry = MapperTestSupport.sql(mapper, DAO + "retry", Map.of("mallId", "mall-b", "eventId", "evt"));
         assertTrue(retry.contains("mall_id = ? and mall_event_id = ? and notify_status = 3"));
+    }
+
+    @Test
+    public void savesAndReadsTheOriginalNotificationDestination() throws Exception {
+        Configuration mapper = MapperTestSupport.parse("mybatis/mapper/mall_notify_task_mapper.xml");
+        var insert = mapper.getMappedStatement(DAO + "enqueue").getBoundSql(Map.of(
+                "notifyType", "MQ", "notifyExchange", "mall-a.events", "notifyMQ", "team.result"));
+        assertEquals(java.util.List.of("notifyType", "notifyUrl", "notifyMQ", "notifyExchange"),
+                insert.getParameterMappings().stream().map(ParameterMapping::getProperty)
+                        .filter(property -> property.startsWith("notify")).toList());
+        for (String statement : new String[]{"findForUpdate", "findPending"}) {
+            String sql = MapperTestSupport.sql(mapper, DAO + statement, "MALL_TEAM:TEAM1");
+            assertTrue(sql, sql.contains("notify_type, notify_url, notify_mq, notify_exchange"));
+        }
     }
 
     @Test

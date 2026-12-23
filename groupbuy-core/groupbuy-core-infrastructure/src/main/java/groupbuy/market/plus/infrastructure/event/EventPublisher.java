@@ -28,8 +28,14 @@ public class EventPublisher {
     /** 按任务标识发布持久化消息，确认已路由后返回成功。 */
     public boolean publish(String taskId, String routingKey, String message)
             throws InterruptedException, ExecutionException, TimeoutException {
+        return publish(taskId, exchangeName, routingKey, message);
+    }
+
+    /** 向指定交换机和路由键发送持久化消息，确认已路由后返回成功。 */
+    public boolean publish(String taskId, String exchange, String routingKey, String message)
+            throws InterruptedException, ExecutionException, TimeoutException {
         CorrelationData correlation = new CorrelationData();
-        rabbitTemplate.convertAndSend(exchangeName, routingKey, message, outgoing -> {
+        rabbitTemplate.convertAndSend(exchange, routingKey, message, outgoing -> {
             outgoing.getMessageProperties().setDeliveryMode(MessageDeliveryMode.PERSISTENT);
             outgoing.getMessageProperties().setMessageId(taskId);
             return outgoing;
