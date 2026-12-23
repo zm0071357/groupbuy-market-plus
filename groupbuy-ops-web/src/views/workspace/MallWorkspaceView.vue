@@ -8,6 +8,7 @@ import MallActivityPolicyPanel from '../../components/workbenches/MallActivityPo
 import MallAudienceTagsPanel from '../../components/workbenches/MallAudienceTagsPanel.vue'
 import MallShopSelect from '../../components/workbenches/MallShopSelect.vue'
 import MallSkipGroupThresholdPanel from '../../components/workbenches/MallSkipGroupThresholdPanel.vue'
+import TeamStatisticsSummary from '../../components/workbenches/TeamStatisticsSummary.vue'
 import WorkbenchOrders from '../../components/workbenches/WorkbenchOrders.vue'
 import WorkbenchPagination from '../../components/workbenches/WorkbenchPagination.vue'
 import {
@@ -16,10 +17,10 @@ import {
   type WorkbenchSubmission, type WorkbenchTeam,
 } from '../../api/operations-workbench'
 import { dailyPlayLabels, dailyStatusLabels } from '../../api/shop-daily'
-import { ShopWorkspaceError, type WorkspacePage } from '../../api/shop-workspace'
+import { ShopWorkspaceError, type TeamStatistics, type WorkspacePage } from '../../api/shop-workspace'
 import {
   campaignStatuses, dayAfter, dayStart, formatOperationsTime, isScopeExpired, operationsError,
-  orderMoney, shopEligibilityLabels, submissionStatuses, teamStatuses,
+  orderMoney, shopEligibilityLabels, submissionStatuses, teamStatuses, teamProgress,
 } from '../../components/workbenches/operations-display'
 import '../../components/workbenches/workbenches.css'
 
@@ -37,6 +38,7 @@ const selectedCampaign = shallowRef<WorkbenchCampaign>()
 const submissions = shallowRef<WorkspacePage<WorkbenchSubmission>>()
 const shops = shallowRef<WorkspacePage<WorkbenchShop>>()
 const teams = shallowRef<WorkspacePage<WorkbenchTeam>>()
+const teamStatistics = shallowRef<TeamStatistics>()
 const merchantFilter = ref('')
 const teamStatus = ref('')
 const fromDate = ref('')
@@ -84,6 +86,7 @@ function resetRows() {
   submissions.value = undefined
   shops.value = undefined
   teams.value = undefined
+  teamStatistics.value = undefined
 }
 
 function fail(failure: unknown, exchange = false) {
@@ -139,8 +142,15 @@ async function load(pageNumber = 1, interactive = false) {
       const data = await operationsWorkbench.shops({ page: pageNumber }, options)
       if (!current.signal.aborted) shops.value = data
     } else {
-      const data = await operationsWorkbench.teams({ ...common, activityId: activityId.value, teamId: teamId.value }, options)
-      if (!current.signal.aborted) teams.value = data
+      const scope = { ...common, activityId: activityId.value }
+      const [data, statistics] = await Promise.all([
+        operationsWorkbench.teams({ ...scope, teamId: teamId.value }, options),
+        teamId.value ? undefined : operationsWorkbench.teamStatistics(scope, { ...options, interactive: false }),
+      ])
+      if (!current.signal.aborted) {
+        teams.value = data
+        teamStatistics.value = statistics
+      }
     }
   } catch (failure) {
     if (!current.signal.aborted) fail(failure)
@@ -184,7 +194,10 @@ function filter() {
   }
   if (pane.value === 'daily') daily.value = undefined
   else if (pane.value === 'campaigns') submissions.value = undefined
-  else teams.value = undefined
+  else {
+    teams.value = undefined
+    teamStatistics.value = undefined
+  }
   void load(1, true)
 }
 
@@ -328,12 +341,13 @@ onUnmounted(() => request?.abort())
             </dl>
             <table class="wb-table">
               <caption class="sr-only">活动档位价格</caption>
-              <thead><tr><th scope="col">成团人数</th><th scope="col">团员价</th><th scope="col">团长价</th></tr></thead>
+              <thead><tr><th scope="col">成团人数</th><th scope="col">团员价</th><th scope="col">团长价</th><th scope="col">最低真实付款人数</th></tr></thead>
               <tbody>
                 <tr v-for="tier in dailyDetail.tiers" :key="tier.targetCount">
                   <th scope="row">{{ tier.targetCount }} 人</th>
                   <td><span class="wb-mobile-label">团员价</span>{{ orderMoney(tier.memberPrice) }}</td>
                   <td><span class="wb-mobile-label">团长价</span>{{ orderMoney(tier.leaderPrice ?? tier.memberPrice) }}</td>
+                  <td><span class="wb-mobile-label">最低真实付款人数</span>{{ tier.minimumRealPaidCount ?? '关闭' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -351,6 +365,7 @@ onUnmounted(() => request?.abort())
             : pane === 'shops' ? '已参与拼团的店铺' : teamId ? '组队详情' : '拼团组队' }}</h2>
           <span v-if="pane === 'teams' && !teamId && !applied.from && !applied.to" class="wb-count">按开团时间 · 最近 7 天</span>
         </header>
+        <TeamStatisticsSummary v-if="pane === 'teams' && !teamId && teamStatistics" :statistics="teamStatistics" />
         <p v-if="busy && !page" class="wb-state" role="status">正在加载记录…</p>
         <p v-else-if="page && !page.items.length" class="wb-state">暂无符合条件的记录</p>
 
@@ -426,7 +441,8 @@ onUnmounted(() => request?.abort())
           <div><dt>组队编号</dt><dd class="technical-id">{{ team.teamId }}</dd></div>
           <div><dt>店铺</dt><dd>{{ shopLabel(team) }}</dd></div>
           <div><dt>活动</dt><dd>{{ team.activityName || team.activityId }}</dd></div>
-          <div><dt>成团进度</dt><dd>{{ team.completeCount }} / {{ team.targetCount }} 人</dd></div>
+          <div><dt>{{ team.virtualCompleted ? '成团人数' : '成团进度' }}</dt><dd>{{ teamProgress(team) }}</dd></div>
+          <div v-if="team.virtualCompleted"><dt>成团方式</dt><dd>虚拟成团</dd></div>
           <div><dt>组队状态</dt><dd>{{ teamStatuses[team.status] ?? '状态待确认' }}</dd></div>
           <div><dt>开团时间</dt><dd>{{ formatOperationsTime(team.startedAt) }}</dd></div>
           <div><dt>组队有效期至</dt><dd>{{ formatOperationsTime(team.endTime) }}</dd></div>
@@ -439,9 +455,11 @@ onUnmounted(() => request?.abort())
               <th scope="row"><RouterLink class="wb-link technical-id" :to="location('teams', { merchant: item.merchantId, activity: item.activityId, team: item.teamId })">{{ item.teamId }}</RouterLink></th>
               <td><span class="wb-mobile-label">店铺</span>{{ shopLabel(item) }}</td>
               <td><span class="wb-mobile-label">活动</span>{{ item.activityName || item.activityId }}</td>
-              <td><span class="wb-mobile-label">成团进度</span>{{ item.completeCount }} / {{ item.targetCount }} 人</td>
+              <td><span class="wb-mobile-label">成团进度</span>{{ teamProgress(item) }}</td>
               <td><span class="wb-mobile-label">开团时间</span>{{ formatOperationsTime(item.startedAt) }}</td>
-              <td><span class="wb-mobile-label">状态</span>{{ teamStatuses[item.status] ?? '状态待确认' }}</td>
+              <td><span class="wb-mobile-label">状态</span>
+                <span>{{ teamStatuses[item.status] ?? '状态待确认' }}<span v-if="item.virtualCompleted" class="wb-muted"> · 虚拟成团</span></span>
+              </td>
             </tr>
           </tbody>
         </table>

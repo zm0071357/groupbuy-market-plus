@@ -3,6 +3,7 @@ package groupbuy.market.plus.infrastructure.adapter.repository;
 import groupbuy.market.plus.domain.trade.adapter.repository.OperationsWorkbenchRepository;
 import groupbuy.market.plus.domain.trade.model.valobj.OperationsWorkbenchVO;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
+import groupbuy.market.plus.domain.trade.model.valobj.TeamCompletionStatisticsVO;
 import groupbuy.market.plus.infrastructure.dao.OperationsWorkbenchDao;
 import groupbuy.market.plus.infrastructure.dao.po.OperationsWorkbenchRows;
 import org.springframework.stereotype.Repository;
@@ -34,7 +35,13 @@ public class OperationsWorkbenchRepositoryImpl implements OperationsWorkbenchRep
         return dao.teams(query, now).stream().map(row -> new OperationsWorkbenchVO.Team(row.getTeamId(),
                 row.getMerchantId(), row.getActivityId(), row.getActivityName(),
                 OperationsWorkbenchVO.TeamState.ofQueryCode(row.getStatus()), row.getTargetCount(), row.getCompleteCount(),
-                row.getStartedAt(), row.getEndTime())).toList();
+                row.getStartedAt(), row.getEndTime(), row.isVirtualCompleted(), row.getVirtualCompletedCount())).toList();
+    }
+
+    @Override
+    public TeamCompletionStatisticsVO teamStatistics(OperationsWorkbenchVO.Query query) {
+        var row = dao.teamStatistics(query);
+        return new TeamCompletionStatisticsVO(row.getTotalTeams(), row.getCompletedTeams(), row.getVirtualCompletedTeams());
     }
 
     @Override

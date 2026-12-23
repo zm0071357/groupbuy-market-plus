@@ -39,14 +39,17 @@ public class ShopWorkspaceQueryController implements ShopWorkspaceQueryApi {
         var result = queries.activity(token(), interactive(), activityId, page, size);
         return response(new ActivityDetail(result.activityId(), result.activityName(), result.goodsNames(),
                 result.status(), result.startTime(), result.endTime(), convert(result.teams(),
-                row -> new Team(row.teamId(), row.status(), row.targetCount(), row.completeCount()))));
+                row -> new Team(row.teamId(), row.status(), row.targetCount(), row.completeCount(),
+                        row.virtualCompleted(), row.virtualCompletedCount())),
+                result.teamStatistics() == null ? null : WorkbenchDtoAssembler.teamStatistics(result.teamStatistics())));
     }
 
     @Override
     public ResponseEntity<Response<TeamDetail>> team(long activityId, String teamId, int page, int size) {
         var result = queries.team(token(), interactive(), activityId, teamId, page, size);
         return response(new TeamDetail(result.teamId(), result.status(), result.targetCount(), result.completeCount(),
-                convert(result.orders(), row -> new Order(row.outTradeNo(), row.status()))));
+                convert(result.orders(), row -> new Order(row.outTradeNo(), row.status())),
+                result.virtualCompleted(), result.virtualCompletedCount()));
     }
 
     private String token() {

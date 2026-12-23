@@ -146,8 +146,14 @@ public class CommerceWorkbenchCase {
         var names = displayNames(mallId, rows.items().stream().map(Team::merchantId).distinct().toList());
         return new Page<>(rows.items().stream().map(team -> new Team(team.teamId(), team.merchantId(),
                 fallback(names.get(team.merchantId()), team.merchantId()), team.activityId(), team.activityName(),
-                team.status(), team.targetCount(), team.completeCount(), team.startedAt(), team.endTime())).toList(),
+                team.status(), team.targetCount(), team.completeCount(), team.startedAt(), team.endTime(),
+                team.virtualCompleted(), team.virtualCompletedCount())).toList(),
                 rows.page(), rows.size(), rows.hasMore());
+    }
+
+    /** 在当前商城的组队范围内返回所有状态的统计。 */
+    public TeamStatistics teamStatistics(String mallId, WorkbenchFilter filter) {
+        return core.teamStatistics(mallId, filter);
     }
 
     private Map<String, MallShopDirectoryPort.ShopMetadata> metadata(String mallId, List<Shop> visible) {

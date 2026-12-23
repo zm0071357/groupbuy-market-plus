@@ -8,6 +8,7 @@ import groupbuy.market.plus.domain.activity.service.admin.ShopWorkspaceQueryServ
 import groupbuy.market.plus.domain.trade.model.valobj.ActivityStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamStatusEnum;
+import groupbuy.market.plus.domain.trade.model.valobj.TeamCompletionStatisticsVO;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
 import groupbuy.market.plus.trigger.http.ShopWorkspaceQueryController;
 import org.junit.After;
@@ -87,12 +88,14 @@ public class ShopWorkspaceHttpUnitTest {
     @Test
     public void checksBothOwnersAndActivityBeforeExposingOrderSummary() throws Exception {
         when(repository.team(OWNER, 101L, "team-1"))
-                .thenReturn(new ShopWorkspaceVO.Team("team-1", TeamStatusEnum.COMPLETE, 2, 2));
+                .thenReturn(new ShopWorkspaceVO.Team("team-1", TeamStatusEnum.COMPLETE, 5, 3, true, 2));
         when(repository.orders(OWNER, 101L, "team-1", DEFAULT_PAGE))
                 .thenReturn(List.of(new ShopWorkspaceVO.Order("mall-order-1", OrderStatusEnum.COMPLETE)));
 
         mvc.perform(get(BASE + "/101/teams/team-1").param("merchantId", SHOP_ID).header("Authorization", "Bearer " + TOKEN))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.orders.items[0].outTradeNo").value("mall-order-1"))
+                .andExpect(jsonPath("$.data.virtualCompleted").value(true))
+                .andExpect(jsonPath("$.data.virtualCompletedCount").value(2))
                 .andExpect(jsonPath("$.data.orders.items[0].status").value("COMPLETE"))
                 .andExpect(jsonPath("$.data.orders.items[0].userId").doesNotExist());
 
@@ -104,6 +107,23 @@ public class ShopWorkspaceHttpUnitTest {
         mvc.perform(get(BASE + "/101/teams/team-1").param("merchantId", "shop-2")
                         .header("Authorization", "Bearer " + TOKEN))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("SHOP_RESOURCE_NOT_FOUND"));
+    }
+
+    @Test
+    public void activityDetailSummarizesTheEntireActivityBeforePaging() throws Exception {
+        var record = new ShopWorkspaceVO.ActivityRecord(101L, "青禾活动", ActivityStatusEnum.EFFECTIVE,
+                true, Instant.EPOCH, Instant.EPOCH.plusSeconds(600));
+        when(repository.activity(OWNER, 101L)).thenReturn(record);
+        when(repository.products(OWNER, List.of(101L))).thenReturn(Map.of());
+        when(repository.teamStatistics(OWNER, 101L)).thenReturn(new TeamCompletionStatisticsVO(10, 8, 2));
+
+        mvc.perform(get(BASE + "/101").param("merchantId", SHOP_ID).param("page", "2")
+                        .header("Authorization", "Bearer " + TOKEN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.teams.page").value(2))
+                .andExpect(jsonPath("$.data.teamStatistics.totalTeams").value(10))
+                .andExpect(jsonPath("$.data.teamStatistics.completedTeams").value(8))
+                .andExpect(jsonPath("$.data.teamStatistics.virtualCompletedTeams").value(2));
     }
 
     @Test

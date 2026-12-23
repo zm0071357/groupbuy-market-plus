@@ -1,3 +1,4 @@
+import type { TeamStatistics } from './shop-workspace'
 import type { Strategy } from './campaign'
 import { isDiscountStrategy, type DailyActivity, type Money } from './shop-daily'
 import { requestShopWorkspace, ShopWorkspaceError, type WorkspacePage, type WorkspaceRequest } from './shop-workspace'
@@ -75,6 +76,8 @@ export interface WorkbenchTeam {
   status: string
   targetCount: number
   completeCount: number
+  virtualCompleted: boolean
+  virtualCompletedCount: number
   startedAt: string
   endTime: string
 }
@@ -184,6 +187,13 @@ export const operationsWorkbench = {
     page<WorkbenchSubmission>(`/mall/campaigns/${encodeURIComponent(id)}/submissions`, query, options),
   shops: (query: PageQuery, options: Options) => page<WorkbenchShop>('/mall/shops', query, options),
   teams: (query: PageQuery, options: Options) => page<WorkbenchTeam>('/mall/teams', query, options),
+  teamStatistics: (query: Pick<PageQuery, 'merchantId' | 'activityId' | 'from' | 'to'>, options: Options) => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(query)) {
+      if (value) params.set(key, value)
+    }
+    return requestShopWorkspace<TeamStatistics>(`/mall/team-statistics?${params}`, options)
+  },
   mallOrders: (query: PageQuery, options: Options) => page<WorkbenchOrder>('/mall/orders', query, options),
   shopHome: (options: Options) => requestShopWorkspace<ShopHome>('/shop/home', options),
   shopOrders: (query: Omit<PageQuery, 'merchantId'>, options: Options) => page<WorkbenchOrder>('/shop/orders', query, options),

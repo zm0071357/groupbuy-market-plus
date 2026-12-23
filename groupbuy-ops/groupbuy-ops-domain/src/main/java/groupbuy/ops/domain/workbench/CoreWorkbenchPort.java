@@ -10,5 +10,8 @@ public interface CoreWorkbenchPort {
 
     Page<Team> teams(String mallId, WorkbenchFilter filter);
 
+    /** 汇总商城范围内组队，不受分页及状态筛选限制。 */
+    TeamStatistics teamStatistics(String mallId, WorkbenchFilter filter);
+
     List<ShopCounts> shopCounts(String mallId, List<String> merchantIds);
 }

@@ -31,8 +31,18 @@ public final class OperationsWorkbenchRows {
         private int status;
         private int targetCount;
         private int completeCount;
+        private boolean virtualCompleted;
+        private int virtualCompletedCount;
         private Instant startedAt;
         private Instant endTime;
+    }
+
+    /** 组队汇总结果，空范围时各计数为零。 */
+    @Data
+    public static class TeamStatistics {
+        private long totalTeams;
+        private long completedTeams;
+        private long virtualCompletedTeams;
     }
 
     @Data

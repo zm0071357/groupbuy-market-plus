@@ -45,6 +45,17 @@ public class CoreOperationsWorkbenchGateway implements CoreWorkbenchPort {
     }
 
     @Override
+    public TeamStatistics teamStatistics(String mallId, WorkbenchFilter filter) {
+        var params = new StringJoiner("&");
+        put(params, "merchantId", filter.merchantId());
+        put(params, "activityId", filter.activityId());
+        put(params, "teamId", filter.teamId());
+        put(params, "from", filter.from());
+        put(params, "to", filter.to());
+        return request(mallId, "team-statistics?" + params, null, mapper.constructType(TeamStatistics.class));
+    }
+
+    @Override
     public List<ShopCounts> shopCounts(String mallId, List<String> merchantIds) {
         if (merchantIds.isEmpty()) {
             return List.of();

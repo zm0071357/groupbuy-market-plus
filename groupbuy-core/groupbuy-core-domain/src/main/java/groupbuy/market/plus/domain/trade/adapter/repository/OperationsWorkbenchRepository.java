@@ -1,6 +1,8 @@
 package groupbuy.market.plus.domain.trade.adapter.repository;
 
 import groupbuy.market.plus.domain.trade.model.valobj.OperationsWorkbenchVO;
+import groupbuy.market.plus.domain.trade.model.valobj.TeamCompletionStatisticsVO;
+
 import java.time.Instant;
 import java.util.List;
 
@@ -11,6 +13,9 @@ public interface OperationsWorkbenchRepository {
 
     /** 组队列表按开团时间排序，可筛选当前运营视图中的状态。 */
     List<OperationsWorkbenchVO.Team> teams(OperationsWorkbenchVO.Query query, Instant now);
+
+    /** 汇总同一查询范围的全部组队及成团结果。 */
+    TeamCompletionStatisticsVO teamStatistics(OperationsWorkbenchVO.Query query);
 
     /** 返回本商城当前页店铺在指定时点的计数，包含没有记录的店铺。 */
     List<OperationsWorkbenchVO.ShopCounts> shopCounts(String mallId, List<String> merchantIds, Instant now);

@@ -14,7 +14,7 @@ final class WorkbenchDtoAssembler {
         return new Daily(row.id(), row.merchantId(), row.shopName(), row.version(), row.status(), spec.skuId(),
                 row.goodsName(), row.originalPrice(), spec.name(), spec.playType(), spec.startTime(), spec.endTime(),
                 spec.validMinutes(), spec.userLimit(), spec.tiers().stream()
-                    .map(tier -> new Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList(),
+                    .map(tier -> new Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice(), tier.minimumRealPaidCount())).toList(),
                 spec.skipGroupPrice(), row.activityId(), row.reason());
     }
 
@@ -41,9 +41,14 @@ final class WorkbenchDtoAssembler {
                 row.teamId(), row.payPrice(), row.lockedAt(), row.status(), row.teamStatus());
     }
 
+    static TeamStatistics teamStatistics(WorkbenchViews.TeamStatistics row) {
+        return new TeamStatistics(row.totalTeams(), row.completedTeams(), row.virtualCompletedTeams());
+    }
+
     static Team team(WorkbenchViews.Team row) {
         return new Team(row.teamId(), row.merchantId(), row.shopName(), row.activityId(), row.activityName(),
-                row.status(), row.targetCount(), row.completeCount(), row.startedAt(), row.endTime());
+                row.status(), row.targetCount(), row.completeCount(), row.startedAt(), row.endTime(),
+                row.virtualCompleted(), row.virtualCompletedCount());
     }
 
     static <R,T> Page<T> page(WorkbenchViews.Page<R> rows, Function<R,T> map) {

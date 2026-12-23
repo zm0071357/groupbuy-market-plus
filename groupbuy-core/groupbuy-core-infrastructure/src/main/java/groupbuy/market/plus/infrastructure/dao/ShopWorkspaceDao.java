@@ -2,6 +2,7 @@ package groupbuy.market.plus.infrastructure.dao;
 
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.infrastructure.dao.po.ShopWorkspaceRows;
+import groupbuy.market.plus.infrastructure.dao.po.OperationsWorkbenchRows;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -23,6 +24,10 @@ public interface ShopWorkspaceDao {
     /** 倒序读取该活动的组队摘要。 */
     List<ShopWorkspaceRows.Team> teams(@Param("owner") ActivityOwnerVO owner, @Param("activityId") long activityId,
                                        @Param("offset") long offset, @Param("limit") int limit);
+
+    /** 汇总该店活动的所有组队。 */
+    OperationsWorkbenchRows.TeamStatistics teamStatistics(@Param("owner") ActivityOwnerVO owner,
+                                                          @Param("activityId") long activityId);
 
     /** 读取属于目标店铺和活动的组队。 */
     ShopWorkspaceRows.Team team(@Param("owner") ActivityOwnerVO owner, @Param("activityId") long activityId,

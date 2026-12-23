@@ -49,4 +49,22 @@ public class OperationsWorkbenchMapperUnitTest {
         assertTrue(activities.contains("opening_enabled"));
         assertTrue(activities.contains("start_time <= ? and end_time > ?"));
     }
+
+    @Test
+    public void teamStatisticsCountVirtualCompletionsAcrossTheScopedRangeWithoutPagination() throws Exception {
+        var configuration = MapperTestSupport.parse("mybatis/mapper/operations_workbench_mapper.xml");
+        var query = Map.of("mallId", "mall-a", "merchantId", "shop-1", "activityId", 10L, "teamId", "team-1",
+                "status", 1, "from", Instant.EPOCH, "to", Instant.EPOCH.plusSeconds(60), "limit", 10, "offset", 10L);
+        var sql = MapperTestSupport.sql(configuration, MAPPER + "teamStatistics", Map.of("query", query));
+        assertTrue(sql.contains("t.mall_id = ?"));
+        assertTrue(sql.contains("t.merchant_id = ?"));
+        assertTrue(sql.contains("t.activity_id = ?"));
+        assertTrue(sql.contains("t.team_id = ?"));
+        assertTrue(sql.contains("t.start_time >= ?"));
+        assertTrue(sql.contains("t.start_time < ?"));
+        assertTrue(sql.contains("t.status in (1, 3)"));
+        assertTrue(sql.contains("t.virtual_completed = 1"));
+        assertFalse(sql.contains("and t.status = ?"));
+        assertFalse(sql.contains("limit"));
+    }
 }

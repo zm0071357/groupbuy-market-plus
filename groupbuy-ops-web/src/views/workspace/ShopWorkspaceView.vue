@@ -7,6 +7,8 @@ import Button from '../../components/ui/Button.vue'
 import ShopDailyActivities from '../../components/shop-daily/ShopDailyActivities.vue'
 import ShopHome from '../../components/workbenches/ShopHome.vue'
 import ShopCampaignEnrollment from '../../components/campaign-enrollment/ShopCampaignEnrollment.vue'
+import TeamStatisticsSummary from '../../components/workbenches/TeamStatisticsSummary.vue'
+import { teamProgress } from '../../components/workbenches/operations-display'
 import WorkbenchOrders from '../../components/workbenches/WorkbenchOrders.vue'
 import {
   restoreWorkspaceSession, ShopWorkspaceError, shopWorkspaceApi, storeWorkspaceSession,
@@ -267,7 +269,8 @@ onUnmounted(() => request?.abort())
           </p>
           <p v-if="team" class="shop-meta">
             <span class="technical-id">{{ team.teamId }}</span>
-            <span>成团进度 {{ team.completeCount }}/{{ team.targetCount }} 人</span>
+            <span v-if="team.virtualCompleted">虚拟成团 · {{ teamProgress(team) }}</span>
+            <span v-else>成团进度 {{ teamProgress(team) }}</span>
             <span>{{ teamLabels[team.status] ?? '状态待确认' }}</span>
           </p>
         </div>
@@ -316,6 +319,7 @@ onUnmounted(() => request?.abort())
         <div v-if="busy && !page" class="shop-state" role="status">正在加载…</div>
         <template v-if="page">
           <h2 v-if="activityId" class="shop-panel-title">{{ teamId ? '参与订单' : '组队记录' }}</h2>
+          <TeamStatisticsSummary v-if="activity?.teamStatistics" :statistics="activity.teamStatistics" />
           <p v-if="page.items.length === 0" class="shop-state">
             {{ teamId ? '暂无参与订单' : activityId ? '暂无组队记录' : '本店暂未有拼团活动' }}
           </p>
@@ -347,8 +351,10 @@ onUnmounted(() => request?.abort())
                 <th scope="row">
                   <RouterLink :to="{ name: 'shop-workspace', query: { activity: activityId, team: item.teamId } }" class="shop-open technical-id" @click="markNavigation">{{ item.teamId }}</RouterLink>
                 </th>
-                <td><span class="shop-cell-label">成团进度</span><span class="shop-count">{{ item.completeCount }}/{{ item.targetCount }} 人</span></td>
-                <td><span class="shop-cell-label">状态</span><span class="shop-status" :data-status="item.status">{{ teamLabels[item.status] ?? '状态待确认' }}</span></td>
+                <td><span class="shop-cell-label">成团进度</span><span class="shop-count">{{ teamProgress(item) }}</span></td>
+                <td><span class="shop-cell-label">状态</span>
+                  <span><span class="shop-status" :data-status="item.status">{{ teamLabels[item.status] ?? '状态待确认' }}</span><span v-if="item.virtualCompleted" class="shop-virtual-group"> · 虚拟成团</span></span>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -417,6 +423,7 @@ onUnmounted(() => request?.abort())
 .shop-open { display: inline-flex; align-items: center; min-height: var(--control-height); color: var(--foreground); text-decoration: underline; text-decoration-color: var(--border); }
 .shop-open:hover { text-decoration-color: var(--primary); color: var(--primary); }
 .shop-dates, .shop-count { font-variant-numeric: tabular-nums; }
+.shop-virtual-group { white-space: nowrap; }
 .shop-dates time { display: inline-block; }
 .shop-status { display: inline-flex; align-items: center; gap: .375rem; }
 .shop-status::before { content: ''; width: .375rem; height: .375rem; flex: 0 0 .375rem; border-radius: 50%; background: currentColor; }

@@ -18,6 +18,8 @@
         <result column="status" property="status"/>
         <result column="target_count" property="targetCount"/>
         <result column="complete_count" property="completeCount"/>
+        <result column="virtual_completed" property="virtualCompleted"/>
+        <result column="virtual_completed_count" property="virtualCompletedCount"/>
     </resultMap>
     <resultMap id="orderRow" type="groupbuy.market.plus.infrastructure.dao.po.ShopWorkspaceRows$Order">
         <id column="out_trade_no" property="outTradeNo"/>
@@ -35,7 +37,7 @@
         <foreach collection="activityIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </sql>
     <sql id="teamColumns">
-        team_id, status, target_count, complete_count
+        team_id, status, target_count, complete_count, virtual_completed, virtual_completed_count
     </sql>
 
     <select id="activities" resultMap="activityRow">
@@ -70,6 +72,15 @@
         select <include refid="teamColumns"/> from group_buy_team
         where <include refid="owner"/> and activity_id = #{activityId}
         order by id desc limit #{limit} offset #{offset}
+    </select>
+
+    <!-- 同时纳入成团后有退单的组队。 -->
+    <select id="teamStatistics" resultType="groupbuy.market.plus.infrastructure.dao.po.OperationsWorkbenchRows$TeamStatistics">
+        select count(*) as totalTeams,
+               count(case when t.status in (1, 3) then 1 end) as completedTeams,
+               count(case when t.status in (1, 3) and t.virtual_completed = 1 then 1 end) as virtualCompletedTeams
+        from group_buy_team t
+        where <include refid="owner"/> and t.activity_id = #{activityId}
     </select>
 
     <select id="team" resultMap="teamRow">

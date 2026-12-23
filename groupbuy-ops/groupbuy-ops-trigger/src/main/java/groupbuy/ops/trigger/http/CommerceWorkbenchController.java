@@ -83,6 +83,13 @@ public class CommerceWorkbenchController {
         return mall(mallId -> page(workbench.teams(mallId, filter(query, query.merchantId())), WorkbenchDtoAssembler::team));
     }
 
+    /** 返回当前筛选范围内各成团结果的计数。 */
+    @GetMapping("/mall/team-statistics")
+    public ResponseEntity<Response<TeamStatistics>> mallTeamStatistics(@ModelAttribute TradeQuery query) {
+        return mall(mallId -> WorkbenchDtoAssembler.teamStatistics(
+                workbench.teamStatistics(mallId, filter(query, query.merchantId()))));
+    }
+
     @GetMapping("/mall/orders")
     public ResponseEntity<Response<Page<Order>>> mallOrders(@ModelAttribute TradeQuery query) {
         return mall(mallId -> page(workbench.orders(mallId, filter(query, query.merchantId())), WorkbenchDtoAssembler::order));

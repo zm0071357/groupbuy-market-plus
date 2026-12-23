@@ -12,11 +12,13 @@ public final class ShopWorkspaceDTO {
                            String startTime, String endTime) {}
 
     public record ActivityDetail(String activityId, String activityName, List<String> goodsNames, String status,
-                                 String startTime, String endTime, Page<Team> teams) {}
+                                 String startTime, String endTime, Page<Team> teams, OperationsWorkbenchDTO.TeamStatistics teamStatistics) {}
 
-    public record Team(String teamId, String status, int targetCount, int completeCount) {}
+    public record Team(String teamId, String status, int targetCount, int completeCount,
+                       boolean virtualCompleted, int virtualCompletedCount) {}
 
-    public record TeamDetail(String teamId, String status, int targetCount, int completeCount, Page<Order> orders) {}
+    public record TeamDetail(String teamId, String status, int targetCount, int completeCount, Page<Order> orders,
+                             boolean virtualCompleted, int virtualCompletedCount) {}
 
     public record Order(String outTradeNo, String status) {}
 }

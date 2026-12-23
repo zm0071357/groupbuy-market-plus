@@ -16,6 +16,9 @@ public interface OperationsWorkbenchDao {
     /** 分页读取组队记录。 */
     List<OperationsWorkbenchRows.Team> teams(@Param("query") OperationsWorkbenchVO.Query query, @Param("now") Instant now);
 
+    /** 汇总指定范围的组队总数、成团数与虚拟成团数。 */
+    OperationsWorkbenchRows.TeamStatistics teamStatistics(@Param("query") OperationsWorkbenchVO.Query query);
+
     /** 按店铺分组汇总当前在售活动。 */
     List<OperationsWorkbenchRows.Count> activeActivities(@Param("mallId") String mallId,
                                                         @Param("merchantIds") List<String> merchantIds,
