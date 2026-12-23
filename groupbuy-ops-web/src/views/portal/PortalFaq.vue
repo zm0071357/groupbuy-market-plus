@@ -17,7 +17,7 @@ import { RouterLink } from 'vue-router'
     <details>
       <summary>商城审核通过后要配置什么？ <ChevronDown aria-hidden="true" /></summary>
       <div class="faq-answer">
-        <p>先到「我的商城 → 管理接入」签发接口密钥，再按使用场景填写店铺授权核验、店铺资料服务、商品服务和老带新资格查询的地址及凭证。接口密钥只展示一次，请保存到商城服务端。</p>
+        <p>先到「我的商城 → 管理接入」签发接口密钥，再按使用场景填写店铺授权核验、店铺资料服务、商品服务和用户资格查询的地址及凭证。接口密钥只展示一次，请保存到商城服务端。</p>
         <RouterLink :to="{ name: 'portal-docs', hash: '#quickstart' }">查看快速接入</RouterLink>
       </div>
     </details>

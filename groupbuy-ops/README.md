@@ -183,9 +183,9 @@ HTTP 回归使用 H2 的 MySQL 兼容模式和独立内存会话适配，覆盖�
 应用 [SKU 服务配置迁移](db/migration/2026-12-21-3-mall-sku-service.sql)、[日常活动排期迁移](db/migration/2026-12-21-4-shop-daily-activities.sql)及[核心日常活动生效迁移](../groupbuy-core/db/migration/2026-12-21-2-shop-daily-publication.sql)。回退应用前关闭新的日常活动写入口和排期任务，保留已生效活动、订单、核心生效记录和店铺排期。商城对接字段及错误处理见 [商城 SKU 服务协议](../docs/mall-sku-service-contract.md)。
 
 
-## 老带新资格查询配置
+## 用户资格查询配置
 
-有接入配置权限的开发者在「我的商城 → 商城接入 → 老带新资格查询」维护本商城接口。首次配置和变更地址须提交 32 至 512 个字符的 Bearer 凭证，原地址可提交新凭证轮换。查询和保存响应只返回地址及是否配置凭证。
+有接入配置权限的开发者在「我的商城 → 商城接入 → 用户资格查询」维护本商城接口。首次配置和变更地址须提交 32 至 512 个字符的 Bearer 凭证，原地址可提交新凭证轮换。查询和保存响应只返回地址及是否配置凭证。
 
 配置接口为 `GET /merchant/api/v1/developer-malls/{mallId}/customer-profile-service` 和同路径的 PUT。请求的 `profileUrl` 为完整 HTTPS 地址，最多 1024 个字符，不含用户信息、查询参数及片段。PUT 的 `credential` 只用于保存或轮换。成功响应包含 `profileUrl` 和 `credentialConfigured`。
 
@@ -196,8 +196,14 @@ HTTP 回归使用 H2 的 MySQL 兼容模式和独立内存会话适配，覆盖�
 
 已有库执行 [商城资格查询迁移](db/migration/2026-12-22-3-mall-customer-profile.sql)，新库使用根目录的初始化脚本。升级时先准备数据库和部署配置，再部署 OPS、录入已有商城的查询地址和凭证，随后切换核心服务。功能启用后，原全局配置仅供无商城归属的历史接口使用。旧版核心仍按全局地址查询，回退前应先暂停受影响商城的老带新入口，保留新增配置表以便恢复。
 
-请求与响应字段见[商城账号信息查询契约](../groupbuy-core/README.md#商城账号信息查询契约)。
+请求与响应字段见[商城用户资格查询契约](../groupbuy-core/README.md#商城用户资格查询契约)。
 
+
+## 商城人群标签
+
+商城运营人员在「商城运营工作台 → 经营设置 → 人群标签」登记标签 ID 与名称，配置启用状态和店铺使用范围。管理接口沿用商城运营工作台会话。商城维护实际用户的标签归属。商城运营可在大促草稿选择多个标签，报名店铺继承。店铺日常活动同样可选择多个店铺可用标签。标签选择不设数量上限，默认满足任一标签，也可切换为满足全部标签。未选择标签时不限人群。活动生效后固定标签和匹配方式，人群资格在新增锁单时实时查询。
+
+部署时应用 [OPS 标签目录迁移](db/migration/2026-12-23-2-mall-audience-tags.sql)、[核心活动标签迁移](../groupbuy-core/db/migration/2026-12-23-2-activity-audience-tag.sql)及[多标签匹配迁移](../groupbuy-core/db/migration/2026-12-23-3-activity-audience-match.sql)。随后应用 [OPS 规则存储迁移](db/migration/2026-12-23-3-mall-campaign-audience-size.sql)和[核心活动及发布快照迁移](../groupbuy-core/db/migration/2026-12-23-4-activity-audience-size.sql)。先升级所有核心实例和执行开场任务的 OPS 实例，再启用多标签活动配置。回滚前须停止多标签活动的新增开团和参团。商城可通过[人群标签开放接口](../groupbuy-core/README.md#商城查询已登记的人群标签)查询自己在团一团登记的标签。
 
 ## 老带新门槛
 

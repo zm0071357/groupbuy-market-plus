@@ -419,15 +419,42 @@ WHERE table_schema = DATABASE()
 - `/index/calc` 的 `data.customerEligibility` 返回 `canOpen`、`canJoin`、`openRejectCode`、`joinRejectCode`，按活动门槛计算。已有组队的资格看 `data.teamList` 中对应团的 `canJoin` 和 `joinRejectCode`，按该团的门槛快照计算。锁单仍会检查活动状态、名额和用户参与限制。
 - `/trade/lock_order` 在开团、按组队 ID 参团和凭邀请码参团时使用相同规则。重复请求已有的未支付订单时直接沿用锁单结果。新客开团返回 `E0047`，老客参团返回 `E0048`，账号资料不可用返回 `E0049`。拒绝后不会占用团员名额。
 
-#### 商城账号信息查询契约
+#### 商城用户资格查询契约
 
-有接入配置权限的商城开发者在「我的商城 → 商城接入 → 老带新资格查询」保存本商城的完整 HTTPS 查询地址和 Bearer 凭证。团一团在试算和锁单时根据已鉴权的商城凭证识别 `mallId`，向本商城的配置地址发起 GET，请求查询参数为 `userId`。商城调用试算、锁单仍沿用原有参数。
+团一团在需要判断老带新资格或活动人群标签时，向该商城配置的 HTTPS 地址发起带 Bearer 凭证的 GET 请求，查询参数为 `userId`。资格规则由对应活动决定。单次试算或新增锁单最多查询一次，超时为 2 秒，响应体上限为 512 KiB。
 
-商城返回 HTTP 2xx 和 `{"accountCreatedAt":"2026-11-30T18:00:00+08:00","completedOrderCount":3}`。创建时间为带时区偏移的 ISO 8601 时间，已完成订单数为非负整数，由该商城按当前订单状态在全商城范围统计。请求总超时为 2 秒。团一团当次使用这两项数据判定资格。
+```json
+{
+  "accountCreatedAt": "2026-11-30T18:00:00+08:00",
+  "completedOrderCount": 3,
+  "audienceTagIds": ["gold-member"]
+}
+```
 
-未配置或查询失败时，该商城的老带新资格不可用（`E0049`），普通拼团照常处理。带商城归属的请求仅使用本商城的配置。无商城归属的历史接口继续使用原 `GROUPBUY_CUSTOMER_PROFILE_URL` 和 `GROUPBUY_CUSTOMER_PROFILE_TOKEN`。
+三个字段都可省略。老带新校验使用前两项，创建时间为带时区偏移的 ISO 8601 时间，已完成订单数为商城范围内的非负整数，`0` 表示零笔。人群校验读取完整的标签列表，ID 规则为 `[A-Za-z0-9][A-Za-z0-9._:-]{0,63}`，区分大小写。支持标签查询但用户没有标签时返回 `[]`。响应体超过上限时按资格查询不可用处理，商城应完整返回适用的标签。使用 Jackson 时，可通过 `@JsonInclude(JsonInclude.Include.NON_NULL)` 省略字段的 null 值。
 
-核心与 OPS 共用 [按商城的资格查询配置](../groupbuy-ops/README.md#老带新资格查询配置)。上线前应用迁移，为已有老带新活动的商城分别完成配置及试算、锁单验证。
+- 老带新所需字段缺失、非法或查询失败沿用 `E0049`。
+- 活动配置多个标签时，默认要求命中任一标签，也可要求命中全部标签。人群数组有效但未达到活动人群规则返回 `E0058`，需要标签但字段缺失、非法或查询失败返回 `E0059`。
+- 普通且不限人群的活动无需配置或访问该接口。无商城归属的历史老带新接口继续使用原 `GROUPBUY_CUSTOMER_PROFILE_URL` 和 `GROUPBUY_CUSTOMER_PROFILE_TOKEN`。
+
+核心与 OPS 共用 [按商城的资格查询配置](../groupbuy-ops/README.md#用户资格查询配置)。
+
+#### 商城查询已登记的人群标签
+
+商城服务端持现有接入凭证调用 `GET /open/v1/group-buy/audience-tags`。团一团根据凭证读取该商城自己的标签。支持可选的 `keyword`（最多 128 字符）、`cursor` 和 `limit`（默认 20，范围 1–100）。使用返回的 `nextCursor` 请求下一页，值为 null 表示已经到末页。
+
+```json
+{
+  "code": "0000",
+  "info": "成功",
+  "data": {
+    "items": [{"tagId":"gold-member","tagName":"金卡会员","enabled":true,"availableToShops":true}],
+    "nextCursor": null
+  }
+}
+```
+
+`tagId` 与商城用户资格查询响应的 `audienceTagIds` 对应。无结果返回空列表。凭证无效返回 HTTP 401，参数非法返回 HTTP 400，标签目录暂时不可用返回 HTTP 503 和 `MALL_AUDIENCE_TAGS_UNAVAILABLE`，商城可稍后重试。开放查询复用核心到 OPS 的现有内部地址和工作区服务凭证。
 
 ### 完成订单赚免拼
 
