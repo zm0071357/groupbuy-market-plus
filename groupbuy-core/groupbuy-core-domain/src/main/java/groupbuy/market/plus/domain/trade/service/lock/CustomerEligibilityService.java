@@ -44,8 +44,11 @@ public class CustomerEligibilityService {
         }
     }
 
-    /** 仅开新团使用现行规则，历史入口及未配置商城使用默认门槛。 */
-    public CustomerRuleVO openingRule(ActivityOwnerVO owner) {
+    /** 新团优先使用活动门槛，存量活动继续读取原商城配置。 */
+    public CustomerRuleVO openingRule(ActivityOwnerVO owner, CustomerRuleVO activityRule) {
+        if (activityRule != null) {
+            return activityRule;
+        }
         if (owner == null || owner.isLegacy()) {
             return CustomerRuleVO.DEFAULT;
         }

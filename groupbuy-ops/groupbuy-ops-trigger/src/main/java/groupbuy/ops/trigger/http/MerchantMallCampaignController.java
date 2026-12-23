@@ -162,9 +162,11 @@ public class MerchantMallCampaignController {
 
     private static Draft draft(CampaignRequestDTO request) {
         boolean hasRules = request.plays() != null || request.strategies() != null || request.minPeople() != null
-                || request.maxPeople() != null || request.minMinutes() != null || request.maxMinutes() != null;
+                || request.maxPeople() != null || request.minMinutes() != null || request.maxMinutes() != null
+                || request.customerNewDays() != null || request.customerMaxCompletedOrders() != null;
         Rules rules = hasRules ? new Rules(enumList(Play.class, request.plays()), enumList(Strategy.class, request.strategies()),
-                integer(request.minPeople()), integer(request.maxPeople()), integer(request.minMinutes()), integer(request.maxMinutes())) : null;
+                integer(request.minPeople()), integer(request.maxPeople()), integer(request.minMinutes()), integer(request.maxMinutes()),
+                request.customerNewDays(), request.customerMaxCompletedOrders()) : null;
         return new Draft(request.name(), request.description(), request.enrollStart(), request.enrollEnd(), request.startAt(), request.endAt(), rules);
     }
 
@@ -187,7 +189,8 @@ public class MerchantMallCampaignController {
         return new CampaignResponseDTO(Long.toString(campaign.id()), campaign.mallId(), d.name(), d.description(),
                 d.enrollStart(), d.enrollEnd(), d.startAt(), d.endAt(), rules.plays().stream().map(Enum::name).toList(),
                 rules.strategies().stream().map(Enum::name).toList(), rules.minPeople(), rules.maxPeople(),
-                rules.minMinutes(), rules.maxMinutes(), campaign.status().name());
+                rules.minMinutes(), rules.maxMinutes(), campaign.status().name(),
+                rules.customerNewDays(), rules.customerMaxCompletedOrders());
     }
 
     private static SubmissionResponseDTO submission(Submission row) {

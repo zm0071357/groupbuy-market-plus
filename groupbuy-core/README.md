@@ -124,7 +124,7 @@ sequenceDiagram
 13. [运营工作台交易查询索引](db/migration/2026-12-21-3-operations-workbench-queries.sql)
 14. [老带新组队门槛快照](db/migration/2026-12-22-1-team-customer-rule.sql)
 
-启动新版核心服务前，共享库还需应用 [OPS 商城老带新门槛迁移](../groupbuy-ops/db/migration/2026-12-22-4-mall-customer-rule.sql)。
+启动新版核心服务前，共享库还需应用[历史商城老带新门槛迁移](../groupbuy-ops/db/migration/2026-12-22-4-mall-customer-rule.sql)和[活动老带新门槛迁移](db/migration/2026-12-23-1-activity-customer-rule.sql)。
 
 MySQL DDL 分步提交。迁移中断时先核对已创建的表、字段和索引，再补齐剩余语句，必要时从备份恢复。
 
@@ -412,11 +412,11 @@ WHERE table_schema = DATABASE()
 | 新客 | 账号注册时长严格小于配置天数，且本商城已完成订单数小于等于配置上限 | 参团 |
 | 老客 | 注册时长达到配置天数，或本商城已完成订单数超过配置上限 | 开团 |
 
-每家商城一套规则，日常拼团和大促共用。未配置时使用 7 天、3 笔，一天按 24 小时计算。新开团使用商城当前门槛，并将同一份门槛随锁单保存到组队。参团使用目标组队的门槛，升级前没有快照的团沿用默认值。每次资格判断仍向商城实时查询用户资料。
+日常拼团和商城大促可以分别配置活动门槛，默认 7 天、3 笔，一天按 24 小时计算。新开团使用活动门槛，并将同一份门槛随锁单保存到组队。已生效的历史活动缺少活动门槛时沿用该商城的历史配置。参团使用目标组队的门槛，升级前没有快照的团沿用默认值。每次资格判断仍向商城实时查询用户资料。
 
 仅统计当前状态为「已完成」的订单。按默认规则，账号创建 3 天且已有 3 笔已完成订单的用户，仍可在第 4 笔订单锁单时以新客身份参团。第 4 笔订单状态变为「已完成」后，下次资格校验判为老客。团长退单后的转任沿用原流程，老客限制只约束发起开团。
 
-- `/index/calc` 的 `data.customerEligibility` 返回 `canOpen`、`canJoin`、`openRejectCode`、`joinRejectCode`，按商城当前门槛计算。已有组队的资格看 `data.teamList` 中对应团的 `canJoin` 和 `joinRejectCode`，按该团的门槛快照计算。锁单仍会检查活动状态、名额和用户参与限制。
+- `/index/calc` 的 `data.customerEligibility` 返回 `canOpen`、`canJoin`、`openRejectCode`、`joinRejectCode`，按活动门槛计算。已有组队的资格看 `data.teamList` 中对应团的 `canJoin` 和 `joinRejectCode`，按该团的门槛快照计算。锁单仍会检查活动状态、名额和用户参与限制。
 - `/trade/lock_order` 在开团、按组队 ID 参团和凭邀请码参团时使用相同规则。重复请求已有的未支付订单时直接沿用锁单结果。新客开团返回 `E0047`，老客参团返回 `E0048`，账号资料不可用返回 `E0049`。拒绝后不会占用团员名额。
 
 #### 商城账号信息查询契约

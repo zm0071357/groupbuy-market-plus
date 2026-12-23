@@ -1,5 +1,8 @@
 package groupbuy.ops.api.activity.campaign.dto;
 
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import groupbuy.ops.api.activity.CustomerRuleIntegerDeserializer;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -10,11 +13,14 @@ public final class MallCampaignDTO {
 
     public record CampaignRequestDTO(String name, String description, Instant enrollStart, Instant enrollEnd,
                                      Instant startAt, Instant endAt, List<String> plays, List<String> strategies,
-                                     Integer minPeople, Integer maxPeople, Integer minMinutes, Integer maxMinutes) {}
+                                     Integer minPeople, Integer maxPeople, Integer minMinutes, Integer maxMinutes,
+                                     @JsonDeserialize(using = CustomerRuleIntegerDeserializer.class) Integer customerNewDays,
+                                     @JsonDeserialize(using = CustomerRuleIntegerDeserializer.class) Integer customerMaxCompletedOrders) {}
     public record CampaignResponseDTO(String id, String mallId, String name, String description, Instant enrollStart,
                                       Instant enrollEnd, Instant startAt, Instant endAt, List<String> plays,
                                       List<String> strategies, int minPeople, int maxPeople, int minMinutes,
-                                      int maxMinutes, String status) {}
+                                      int maxMinutes, String status, Integer customerNewDays,
+                                      Integer customerMaxCompletedOrders) {}
     /** 商城运营创建或编辑草稿时可选的玩法及优惠方式。 */
     public record CampaignOptionsDTO(List<String> plays, List<String> strategies) {}
     public record TierDTO(int people, String strategy, BigDecimal amount, BigDecimal threshold) {}

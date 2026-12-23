@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue'
 import { Plus, Trash2 } from 'lucide-vue-next'
+import { activityCustomerRuleDefaults, activityCustomerRuleError, readActivityCustomerRule } from '../../api/activity-customer-rule'
 import { dailyPlayLabels, shopDailyApi, type DailyActivity, type DailyActivityInput, type DailyPlay,
   type DailyTier, type ShopDailyActivityPolicy, type ShopSku } from '../../api/shop-daily'
 import Button from '../ui/Button.vue'
+import ActivityCustomerRuleFields from '../ActivityCustomerRuleFields.vue'
 import ShopDailyPriceHelper from './ShopDailyPriceHelper.vue'
 import ShopDailySkuPicker from './ShopDailySkuPicker.vue'
 import { dailyFailure, fromBeijingInput, isPrice, isWorkspaceSessionFailure, maxTiers, toBeijingInput } from './daily-activity-fields'
@@ -46,6 +48,8 @@ const draft = reactive({
   tiers: initial?.tiers.map(tier => tierInput(tier)) ?? [tierInput()],
 })
 const error = ref('')
+const customerNewDays = ref<number | ''>(initial?.customerNewDays ?? activityCustomerRuleDefaults.customerNewDays)
+const customerMaxCompletedOrders = ref<number | ''>(initial?.customerMaxCompletedOrders ?? activityCustomerRuleDefaults.customerMaxCompletedOrders)
 const policyError = ref('')
 const loadingPolicy = ref(true)
 const policy = shallowRef<ShopDailyActivityPolicy>()
@@ -54,6 +58,7 @@ const playAllowed = computed(() => allowedPlays.value.includes(draft.playType))
 let policyRequest: AbortController | undefined
 const ladder = computed(() => draft.playType === 'LADDER')
 const skip = computed(() => draft.playType === 'SKIP_GROUP')
+const oldBringsNew = computed(() => draft.playType === 'OLD_BRINGS_NEW')
 
 async function loadPolicy(interactive = false) {
   policyRequest?.abort()
@@ -116,6 +121,11 @@ function validInteger(value: number | '', min: number, max: number): value is nu
 function submit() {
   error.value = ''
   if (loadingPolicy.value || !playAllowed.value) return
+  const customerRule = oldBringsNew.value ? readActivityCustomerRule(customerNewDays.value, customerMaxCompletedOrders.value) : null
+  if (oldBringsNew.value && !customerRule) {
+    error.value = activityCustomerRuleError
+    return
+  }
   const sku = selected.value
   const name = draft.name.trim()
   const startTime = fromBeijingInput(draft.start)
@@ -157,6 +167,7 @@ function submit() {
   emit('save', {
     name, skuId: sku.skuId, playType: draft.playType, startTime, endTime,
     validMinutes: draft.validMinutes, userLimit: draft.userLimit, tiers,
+    ...customerRule,
     ...(initial ? { version: initial.version } : {}),
   })
 }
@@ -213,6 +224,11 @@ onUnmounted(() => policyRequest?.abort())
             <input v-model.number="draft.userLimit" class="field-input" type="number" required min="1" max="100" step="1" />
           </label>
         </div>
+      </section>
+
+      <section v-if="oldBringsNew" class="daily-editor-section" aria-labelledby="daily-customer-rule-heading">
+        <h3 id="daily-customer-rule-heading">老带新门槛</h3>
+        <ActivityCustomerRuleFields v-model:new-days="customerNewDays" v-model:max-completed-orders="customerMaxCompletedOrders" />
       </section>
 
       <section class="daily-editor-section" aria-labelledby="daily-price-heading">

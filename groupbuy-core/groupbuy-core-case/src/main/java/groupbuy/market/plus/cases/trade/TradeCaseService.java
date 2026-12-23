@@ -130,6 +130,7 @@ public class TradeCaseService implements ITradeCaseService {
                         .tierId(intent == null ? command.tierId() : Boolean.TRUE.equals(command.skipGroup()) ? null : intent.tierId())
                         .skipGroup(command.skipGroup())
                         .eligibilityShopId(activity.getEligibilityShopId())
+                        .customerRule(activity.getCustomerRule())
                         .openingEnabled(activity.getOpeningEnabled())
                         .activityId(command.activityId())
                         .goodsId(owner == null ? command.goodsId() : trial.getGoodsId())

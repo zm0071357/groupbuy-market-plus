@@ -5,6 +5,7 @@ import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ShopDailyOfferVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ShopDailyOfferVO.Tier;
 import groupbuy.market.plus.domain.activity.service.admin.ShopDailyActivityService;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.types.exception.AppException;
 import org.junit.Test;
 
@@ -48,10 +49,34 @@ public class ShopDailyActivityUnitTest {
         service.publish("daily-1", OWNER, offer("OLD_BRINGS_NEW", List.of(tier(3, "69", null)), null));
         service.publish("daily-2", OWNER, offer("SKIP_GROUP", List.of(tier(1, "79", null)), null));
         verify(repository).publish(eq("daily-1"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
-                org.mockito.ArgumentMatchers.argThat(draft -> "shop-1".equals(draft.eligibilityShopId())));
+                org.mockito.ArgumentMatchers.argThat(draft -> "shop-1".equals(draft.eligibilityShopId())
+                        && CustomerRuleVO.DEFAULT.equals(draft.customerRule())));
         verify(repository).publish(eq("daily-2"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
                 org.mockito.ArgumentMatchers.argThat(draft -> draft.tiers().isEmpty() && draft.skipGroupEnabled()
                         && new BigDecimal("79.00").equals(draft.skipGroupPrice())));
+    }
+
+    @Test
+    public void fixedPriceCampaignPublishesItsOwnCustomerRule() {
+        ShopDailyOfferVO trend = offer("OLD_BRINGS_NEW", List.of(tier(3, "69", null)), null);
+        var configured = new ShopDailyOfferVO(trend.skuId(), trend.goodsName(), trend.originalPrice(),
+                trend.name(), trend.playType(), trend.startTime(), trend.endTime(), trend.validMinutes(),
+                trend.userLimit(), trend.tiers(), trend.skipGroupPrice(), 3, 0);
+        service.publishCampaign("offer-1", OWNER, configured);
+
+        verify(repository).publish(eq("campaign:offer-1"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
+                org.mockito.ArgumentMatchers.argThat(draft -> new CustomerRuleVO(3, 0).equals(draft.customerRule())));
+    }
+
+    @Test
+    public void rejectsIncompleteCustomerRuleBeforeTouchingStorage() {
+        ShopDailyOfferVO trend = offer("OLD_BRINGS_NEW", List.of(tier(3, "69", null)), null);
+        var invalid = new ShopDailyOfferVO(trend.skuId(), trend.goodsName(), trend.originalPrice(),
+                trend.name(), trend.playType(), trend.startTime(), trend.endTime(), trend.validMinutes(),
+                trend.userLimit(), trend.tiers(), trend.skipGroupPrice(), null, 0);
+
+        assertThrows(AppException.class, () -> service.publish("daily-1", OWNER, invalid));
+        verifyNoInteractions(repository);
     }
 
     @Test

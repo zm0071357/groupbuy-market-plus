@@ -1,3 +1,4 @@
+import type { ActivityCustomerRule } from './activity-customer-rule'
 import { requestMerchant } from './merchant'
 
 export const PLAY_LABELS = {
@@ -30,7 +31,7 @@ export type Play = keyof typeof PLAY_LABELS
 export type Strategy = keyof typeof STRATEGY_LABELS
 export type SubmissionStatus = keyof typeof SUBMISSION_LABELS
 
-export interface CampaignDraft {
+export interface CampaignDraft extends ActivityCustomerRule {
   name: string
   description: string
   enrollStart: string
@@ -44,6 +45,8 @@ export interface CampaignDraft {
   minMinutes: number
   maxMinutes: number
 }
+
+export type CampaignSaveInput = CampaignDraft | Pick<CampaignDraft, 'name' | 'description'>
 
 export interface Campaign extends CampaignDraft {
   id: string
@@ -125,7 +128,7 @@ export const campaignApi = {
   options(mallId: string, signal?: AbortSignal) {
     return requestMerchant<CampaignOptions>(`${campaignPath(mallPath(mallId))}/options`, { signal })
   },
-  save(mallId: string, draft: CampaignDraft, id?: string) {
+  save(mallId: string, draft: CampaignSaveInput, id?: string) {
     return requestMerchant<Campaign>(campaignPath(mallPath(mallId), id), {
       method: id ? 'PUT' : 'POST', body: draft,
     })

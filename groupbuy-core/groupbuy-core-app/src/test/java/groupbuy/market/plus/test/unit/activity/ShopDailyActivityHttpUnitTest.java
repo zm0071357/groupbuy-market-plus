@@ -6,6 +6,7 @@ import groupbuy.market.plus.domain.activity.adapter.repository.ShopDailyActivity
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.service.admin.ActivityAdminService;
 import groupbuy.market.plus.domain.activity.service.admin.ShopDailyActivityService;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
 import groupbuy.market.plus.trigger.http.ShopDailyActivityController;
 import org.junit.After;
@@ -101,6 +102,25 @@ public class ShopDailyActivityHttpUnitTest {
                 .andExpect(jsonPath("$.data.activityId").value(Long.toString(activityId)));
         mvc.perform(get(BASE).header("Authorization", "Bearer " + TOKEN).param("mallId", "mall-a").param("merchantId", "shop-1"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.activityId").value(Long.toString(activityId)));
+    }
+
+    @Test
+    public void acceptsTheActivityCustomerRuleOnBothFixedPriceEndpoints() throws Exception {
+        String payload = """
+                {"mallId":"mall-a","merchantId":"shop-1","skuId":"sku-a","goodsName":"礼盒","name":"新客礼盒",
+                 "playType":"OLD_BRINGS_NEW","customerNewDays":3,"customerMaxCompletedOrders":0,
+                 "originalPrice":100,"startTime":"2026-12-20T00:00:00Z","endTime":"2099-01-01T00:00:00Z",
+                 "validMinutes":30,"userLimit":1,"tiers":[{"targetCount":3,"memberPrice":79}]}
+                """;
+        for (String path : new String[]{BASE, CAMPAIGN_BASE}) {
+            mvc.perform(put(path).header("Authorization", "Bearer " + TOKEN)
+                            .contentType("application/json").content(payload))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"));
+        }
+        verify(repository).publish(eq(DAILY_ID), eq(OWNER), any(), any(),
+                argThat(draft -> new CustomerRuleVO(3, 0).equals(draft.customerRule())));
+        verify(repository).publish(eq(CAMPAIGN_KEY), eq(OWNER), any(), any(),
+                argThat(draft -> new CustomerRuleVO(3, 0).equals(draft.customerRule())));
     }
 
     @Test

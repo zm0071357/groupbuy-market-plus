@@ -37,8 +37,8 @@ class CoreShopDailyGatewayTest {
             var mapper = new ObjectMapper();
             var gateway = new CoreShopDailyGateway("http://127.0.0.1:" + server.getAddress().getPort(), "a".repeat(32), mapper);
             var start = Instant.parse("2027-01-01T10:00:00Z");
-            var spec = new ShopDailyActivity.Spec("green-tea", "周末团", "ORDINARY", start, start.plusSeconds(3600), 60, 2,
-                    List.of(new ShopDailyActivity.Tier(3, new BigDecimal("79.00"), new BigDecimal("75.00"))), null);
+            var spec = new ShopDailyActivity.Spec("green-tea", "周末团", "OLD_BRINGS_NEW", start, start.plusSeconds(3600), 60, 2,
+                    List.of(new ShopDailyActivity.Tier(3, new BigDecimal("79.00"), new BigDecimal("75.00"))), null, 14, 1);
             var activity = new ShopDailyActivity("daily-business", "mall", "shop", "external", 1,
                     ShopDailyActivity.Status.ACTIVATING, spec, "双罐", new BigDecimal("100"),
                     "publish-attempt", null, null, start);
@@ -46,6 +46,8 @@ class CoreShopDailyGatewayTest {
             assertTrue(query.get().contains("mallId=mall&merchantId=shop&skuId=green-tea"));
             assertEquals("99881", gateway.open(activity));
             assertTrue(path.get().endsWith("/publish-attempt"));
+            assertEquals(14, mapper.readTree(body.get()).path("customerNewDays").intValue());
+            assertEquals(1, mapper.readTree(body.get()).path("customerMaxCompletedOrders").intValue());
             assertEquals(0, new BigDecimal("79.00").compareTo(mapper.readTree(body.get())
                     .path("tiers").get(0).path("memberPrice").decimalValue()));
         } finally {

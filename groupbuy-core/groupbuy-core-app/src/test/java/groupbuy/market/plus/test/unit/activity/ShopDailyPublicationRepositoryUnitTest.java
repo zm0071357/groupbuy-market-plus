@@ -1,9 +1,11 @@
 package groupbuy.market.plus.test.unit.activity;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.infrastructure.adapter.repository.ActivityAdminRepositoryImpl;
 import groupbuy.market.plus.infrastructure.dao.ActivityAdminDao;
 import groupbuy.market.plus.infrastructure.dao.ActivityDao;
@@ -93,15 +95,50 @@ public class ShopDailyPublicationRepositoryUnitTest {
         });
         when(publications.findActivityId(OWNER, DAILY_ID)).thenReturn(ACTIVITY_ID);
 
-        assertEquals(ACTIVITY_ID, repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE, DRAFT));
-        assertEquals(ACTIVITY_ID, repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE, DRAFT));
+        ActivityDraftVO configuredDraft = oldBringsNewDraft(new CustomerRuleVO(3, 0));
+        assertEquals(ACTIVITY_ID, repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE, configuredDraft));
+        assertEquals(ACTIVITY_ID, repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE, configuredDraft));
         assertEquals(Long.valueOf(ACTIVITY_ID), repository.findActivityId(DAILY_ID, OWNER));
         assertEquals("E0041", assertThrows(AppException.class,
                 () -> repository.publish(DAILY_ID, OWNER, "不同商品名", SNAPSHOT_PRICE, DRAFT)).getCode());
         verify(activityAdminDao).product(OWNER, "AB-001", "open", "default", true);
         verify(activityAdminDao).insertMapping(eq(OWNER), argThat((SCSkuActivity mapping) ->
-                SNAPSHOT_PRICE.equals(mapping.getCampaignOriginalPrice()) && mapping.getTiersJson().contains("75.00")));
+                SNAPSHOT_PRICE.equals(mapping.getCampaignOriginalPrice()) && mapping.getTiersJson().contains("75.00")
+                        && Integer.valueOf(3).equals(mapping.getCustomerNewDays())
+                        && Integer.valueOf(0).equals(mapping.getCustomerMaxCompletedOrders())));
         verify(activityDao).insertManaged(any());
+    }
+
+    @Test
+    public void replaysPreUpgradePublicationButRejectsChangingThePublishedThreshold() throws Exception {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        var stored = mapper.createObjectNode();
+        stored.put("goodsName", "礼盒");
+        stored.put("originalPrice", SNAPSHOT_PRICE);
+        ObjectNode previousDraft = (ObjectNode) mapper.readTree(mapper.writeValueAsString(oldBringsNewDraft(null)));
+        previousDraft.remove("customerRule");
+        stored.set("draft", previousDraft);
+        publication.setRequest(mapper.writeValueAsString(stored));
+        publication.setActivityId(ACTIVITY_ID);
+
+        assertEquals(ACTIVITY_ID, repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE,
+                oldBringsNewDraft(CustomerRuleVO.DEFAULT)));
+        assertEquals("E0041", assertThrows(AppException.class, () -> repository.publish(DAILY_ID, OWNER, "礼盒",
+                SNAPSHOT_PRICE, oldBringsNewDraft(new CustomerRuleVO(3, 0)))).getCode());
+
+        publication.setRequest(mapper.writeValueAsString(
+                new PublicationSnapshot("礼盒", SNAPSHOT_PRICE, oldBringsNewDraft(new CustomerRuleVO(3, 0)))));
+        assertEquals(ACTIVITY_ID, repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE,
+                oldBringsNewDraft(new CustomerRuleVO(3, 0))));
+        assertEquals("E0041", assertThrows(AppException.class, () -> repository.publish(DAILY_ID, OWNER, "礼盒",
+                SNAPSHOT_PRICE, oldBringsNewDraft(CustomerRuleVO.DEFAULT))).getCode());
+    }
+
+    private record PublicationSnapshot(String goodsName, BigDecimal originalPrice, ActivityDraftVO draft) {}
+
+    private ActivityDraftVO oldBringsNewDraft(CustomerRuleVO rule) {
+        return new ActivityDraftVO(DRAFT.name(), DRAFT.goodsId(), DRAFT.source(), DRAFT.channel(), DRAFT.startTime(),
+                DRAFT.endTime(), DRAFT.validMinutes(), DRAFT.userLimit(), DRAFT.tiers(), false, null, "shop-1", rule);
     }
 
     @Test

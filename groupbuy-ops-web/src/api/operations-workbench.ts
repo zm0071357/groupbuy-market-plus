@@ -9,18 +9,6 @@ export interface MallWorkspaceSession {
   idleTimeoutSeconds: number
 }
 
-export interface CustomerEligibilityRule {
-  newCustomerDays: number
-  maxCompletedOrders: number
-}
-
-export const maxCustomerEligibilityRuleValue = 2_147_483_647
-
-export function isCustomerEligibilityRuleValue(value: unknown, minimum: number): value is number {
-  return typeof value === 'number' && Number.isInteger(value)
-    && value >= minimum && value <= maxCustomerEligibilityRuleValue
-}
-
 export const maxSkipGroupThreshold = 2_147_483_647
 
 export function isSkipGroupThreshold(value: unknown): value is number {
@@ -157,16 +145,6 @@ function page<T>(path: string, query: PageQuery, options: Options) {
   return requestShopWorkspace<WorkspacePage<T>>(`${path}?${params}`, options)
 }
 
-async function customerEligibilityRule(options: Options, body?: CustomerEligibilityRule): Promise<CustomerEligibilityRule> {
-  const data = await requestShopWorkspace<Partial<CustomerEligibilityRule>>('/mall/customer-eligibility-rule',
-    body === undefined ? options : { ...options, method: 'PUT', body })
-  const { newCustomerDays, maxCompletedOrders } = data
-  if (!isCustomerEligibilityRuleValue(newCustomerDays, 1) || !isCustomerEligibilityRuleValue(maxCompletedOrders, 0)) {
-    throw new ShopWorkspaceError(200, 'INVALID_RESPONSE')
-  }
-  return { newCustomerDays, maxCompletedOrders }
-}
-
 async function skipGroupThreshold(options: Options, body?: MallSkipGroupRule): Promise<MallSkipGroupRule> {
   const data = await requestShopWorkspace<Partial<MallSkipGroupRule>>('/mall/skip-group-threshold',
     body === undefined ? options : { ...options, method: 'PUT', body })
@@ -194,8 +172,6 @@ export const operationsWorkbench = {
     if (!isMallSession(data)) throw new ShopWorkspaceError(200, 'INVALID_RESPONSE')
     return data
   },
-  getCustomerEligibilityRule: (options: Options) => customerEligibilityRule(options),
-  saveCustomerEligibilityRule: (body: CustomerEligibilityRule, options: Options) => customerEligibilityRule(options, body),
   getSkipGroupThreshold: (options: Options) => skipGroupThreshold(options),
   saveSkipGroupThreshold: (body: MallSkipGroupRule, options: Options) => skipGroupThreshold(options, body),
   getMallActivityPolicy: (options: Options) => mallActivityPolicy(options),

@@ -146,7 +146,9 @@ public class ShopDailyActivityService {
                                   String eligibilityShopId) {
         return new ActivityDraftVO(offer.name(), offer.skuId(), ActivityOwnerVO.OPEN_SOURCE,
                 ActivityOwnerVO.OPEN_CHANNEL, offer.startTime(), offer.endTime(), offer.validMinutes(),
-                offer.userLimit(), tiers, skipPrice != null, skipPrice, eligibilityShopId);
+                offer.userLimit(), tiers, skipPrice != null, skipPrice, eligibilityShopId,
+                ActivityDraftVO.resolveCustomerRule(eligibilityShopId != null,
+                        offer.customerNewDays(), offer.customerMaxCompletedOrders()));
     }
 
     private PlayType parseType(String type) {

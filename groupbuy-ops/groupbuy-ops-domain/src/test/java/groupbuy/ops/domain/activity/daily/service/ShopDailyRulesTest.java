@@ -47,6 +47,21 @@ class ShopDailyRulesTest {
         assertThrows(ShopSsoException.class, () -> ShopDailyRules.validate(draft, money("100"), null, null, null));
     }
 
+    @Test
+    void defaultsAndValidatesActivityCustomerThresholdsOnlyForOldBringsNew() {
+        var tiers = List.of(new ShopDailyActivity.Tier(3, money("80"), null));
+        var defaults = new ShopDailyActivity.Spec("sku-1", "绿茶", "OLD_BRINGS_NEW", start, end, 30, 2, tiers, null);
+        assertEquals(7, defaults.customerNewDays());
+        assertEquals(3, defaults.customerMaxCompletedOrders());
+        var custom = new ShopDailyActivity.Spec("sku-1", "绿茶", "OLD_BRINGS_NEW", start, end, 30, 2, tiers, null, 1, 0);
+        assertDoesNotThrow(() -> ShopDailyRules.validateShape(custom));
+        var invalid = new ShopDailyActivity.Spec("sku-1", "绿茶", "OLD_BRINGS_NEW", start, end, 30, 2, tiers, null, 0, -1);
+        assertThrows(ShopSsoException.class, () -> ShopDailyRules.validateShape(invalid));
+        var ordinary = new ShopDailyActivity.Spec("sku-1", "绿茶", "ORDINARY", start, end, 30, 2, tiers, null, 1, 0);
+        assertNull(ordinary.customerNewDays());
+        assertNull(ordinary.customerMaxCompletedOrders());
+    }
+
     private static BigDecimal money(String amount) {
         return new BigDecimal(amount);
     }

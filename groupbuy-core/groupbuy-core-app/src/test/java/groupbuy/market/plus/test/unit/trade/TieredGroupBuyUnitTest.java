@@ -286,9 +286,14 @@ public class TieredGroupBuyUnitTest {
         assertEquals("E0009", result.getTeamList().get(5).getJoinRejectCode());
         verify(profiles).findByMallIdAndUserId("mall-a", "buyer");
 
+        activity.setCustomerRule(new CustomerRuleVO(3, 0));
+        var modified = index.index("mall-a", request).getData();
+        assertEquals(new IndexResponseDTO.CustomerEligibility(true, false, null, "E0048"), modified.getCustomerEligibility());
+        assertEquals(Boolean.TRUE, modified.getTeamList().get(1).getCanJoin());
+
         activity.setOpeningEnabled(false);
         var closed = index.index("mall-a", request).getData();
-        assertEquals(new IndexResponseDTO.CustomerEligibility(false, true, "E0038", null), closed.getCustomerEligibility());
+        assertEquals(new IndexResponseDTO.CustomerEligibility(false, false, "E0038", "E0048"), closed.getCustomerEligibility());
         assertEquals(Boolean.FALSE, closed.getTeamList().get(1).getCanJoin());
         assertEquals("E0038", closed.getTeamList().get(1).getJoinRejectCode());
         activity.setOpeningEnabled(null);
@@ -298,8 +303,8 @@ public class TieredGroupBuyUnitTest {
         var ordinaryNow = index.index("mall-a", request).getData();
         assertNull(ordinaryNow.getCustomerEligibility());
         assertEquals(Boolean.TRUE, ordinaryNow.getTeamList().get(1).getCanJoin());
-        verify(profiles, times(3)).findByMallIdAndUserId("mall-a", "buyer");
-        verify(rules, times(2)).findByMallId("mall-a");
+        verify(profiles, times(4)).findByMallIdAndUserId("mall-a", "buyer");
+        verify(rules).findByMallId("mall-a");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package groupbuy.market.plus.domain.activity.model.valobj;
 
 import groupbuy.market.plus.types.common.Constants;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import lombok.*;
 import org.apache.commons.lang3.StringUtils;
 
@@ -21,6 +22,9 @@ public class ActivityVO {
 
     /** 老带新资格所属店铺，空表示不限新老客。 */
     private String eligibilityShopId;
+
+    /** 活动明确配置的老带新门槛，历史活动为空。 */
+    private CustomerRuleVO customerRule;
 
     /** 活动配置的免拼实付价，空表示未启用。 */
     private BigDecimal skipGroupPrice;

@@ -140,6 +140,8 @@ public class ActivityRepositoryImpl implements ActivityRepository {
                 .skipGroupPrice(scSkuActivity.getSkipGroupPrice())
                 .campaignOriginalPrice(scSkuActivity.getCampaignOriginalPrice())
                 .eligibilityShopId(scSkuActivity.getEligibilityShopId())
+                .customerRule(scSkuActivity.getCustomerNewDays() == null ? null
+                        : new CustomerRuleVO(scSkuActivity.getCustomerNewDays(), scSkuActivity.getCustomerMaxCompletedOrders()))
                 .tiers(scSkuActivity.getTiersJson() == null
                         ? List.of() : JSON.parseArray(scSkuActivity.getTiersJson(), GroupBuyTierVO.class))
                 .build();

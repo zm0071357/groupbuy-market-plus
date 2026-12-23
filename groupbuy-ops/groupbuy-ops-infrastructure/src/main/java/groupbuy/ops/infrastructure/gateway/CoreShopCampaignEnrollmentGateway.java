@@ -26,10 +26,12 @@ public class CoreShopCampaignEnrollmentGateway implements ShopCampaignCorePort {
     @Override
     public String activate(Campaign campaign, Enrollment enrollment) {
         var offer = enrollment.approved().offer();
+        var rules = "OLD_BRINGS_NEW".equals(offer.playType()) ? campaign.draft().rules() : null;
         var spec = new ShopDailyActivity.Spec(enrollment.skuId(), campaign.draft().name(), offer.playType(),
                 enrollment.startAt(), enrollment.endAt(), offer.validMinutes(), 1, offer.tiers().stream()
                 .map(tier -> new ShopDailyActivity.Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList(),
-                offer.skipGroupPrice());
+                offer.skipGroupPrice(), rules == null ? null : rules.customerNewDays(),
+                rules == null ? null : rules.customerMaxCompletedOrders());
         return client.open(reference(enrollment, spec), ROUTE);
     }
 

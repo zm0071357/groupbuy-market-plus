@@ -48,6 +48,7 @@ public class GetActivityVOThreadTask implements Callable<ActivityVO> {
             activity.setSkipGroupPrice(scSkuActivityVO.getSkipGroupPrice());
             activity.setCampaignOriginalPrice(scSkuActivityVO.getCampaignOriginalPrice());
             activity.setEligibilityShopId(scSkuActivityVO.getEligibilityShopId());
+            activity.setCustomerRule(scSkuActivityVO.getCustomerRule());
         }
         return activity;
     }

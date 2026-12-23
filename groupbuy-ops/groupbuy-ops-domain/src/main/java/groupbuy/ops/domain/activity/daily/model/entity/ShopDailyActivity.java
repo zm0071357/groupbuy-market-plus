@@ -1,5 +1,7 @@
 package groupbuy.ops.domain.activity.daily.model.entity;
 
+import groupbuy.ops.domain.activity.model.valobj.ActivityCustomerRule;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -14,7 +16,26 @@ public record ShopDailyActivity(String id, String mallId, String merchantId, Str
 
     /** 保存时的完整经营配置，时间含时区。 */
     public record Spec(String skuId, String name, String playType, Instant startTime, Instant endTime,
-                       int validMinutes, int userLimit, List<Tier> tiers, BigDecimal skipGroupPrice) {}
+                       int validMinutes, int userLimit, List<Tier> tiers, BigDecimal skipGroupPrice,
+                       Integer customerNewDays, Integer customerMaxCompletedOrders) {
+
+        /** 旧活动配置缺少门槛时，老带新使用默认值。 */
+        public Spec {
+            if ("OLD_BRINGS_NEW".equals(playType)) {
+                var rule = ActivityCustomerRule.withDefaults(customerNewDays, customerMaxCompletedOrders);
+                customerNewDays = rule.newDays();
+                customerMaxCompletedOrders = rule.maxCompletedOrders();
+            } else {
+                customerNewDays = null;
+                customerMaxCompletedOrders = null;
+            }
+        }
+
+        public Spec(String skuId, String name, String playType, Instant startTime, Instant endTime,
+                    int validMinutes, int userLimit, List<Tier> tiers, BigDecimal skipGroupPrice) {
+            this(skuId, name, playType, startTime, endTime, validMinutes, userLimit, tiers, skipGroupPrice, null, null);
+        }
+    }
 
     /** 同一 SKU 下某档的最终实付金额，团长价为空表示沿用团员价。 */
     public record Tier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {}

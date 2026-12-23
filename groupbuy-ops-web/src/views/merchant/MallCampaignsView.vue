@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Plus, RefreshCw } from 'lucide-vue-next'
-import { campaignApi, PLAY_LABELS, type Campaign, type CampaignDraft, type CampaignGrant, type CampaignOptions, type Submission } from '../../api/campaign'
+import { campaignApi, PLAY_LABELS, type Campaign, type CampaignSaveInput, type CampaignGrant, type CampaignOptions, type Submission } from '../../api/campaign'
 import { errorMessage } from '../../api/merchant'
 import { useSessionStore } from '../../stores/session'
 import Button from '../../components/ui/Button.vue'
@@ -148,7 +148,7 @@ function closeEditor() {
   void nextTick(() => focusReturn?.focus())
 }
 
-async function save(draft: CampaignDraft) {
+async function save(draft: CampaignSaveInput) {
   if (busy.value || !editor.value || !access.value?.canPublish) return
   busy.value = true
   issue.value = ''

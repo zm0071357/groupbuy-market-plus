@@ -9,6 +9,7 @@ import groupbuy.market.plus.domain.activity.model.valobj.CampaignProductOfferVO.
 import groupbuy.market.plus.domain.activity.model.valobj.DiscountTypeEnum;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.service.discount.DisCountService;
+import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import org.springframework.stereotype.Service;
@@ -58,8 +59,11 @@ public class CampaignProductPricing {
             normalized.add(new Tier(tier.targetCount(), tier.strategy(), tier.value().stripTrailingZeros(),
                     tier.threshold() == null ? null : tier.threshold().stripTrailingZeros()));
         }
+        CustomerRuleVO supplied = offer.customerRule();
+        CustomerRuleVO customerRule = ActivityDraftVO.resolveCustomerRule(offer.playType() == PlayType.OLD_BRINGS_NEW,
+                supplied == null ? null : supplied.newCustomerDays(), supplied == null ? null : supplied.maxCompletedOrders());
         return new CampaignProductOfferVO(offer.playType(), normalized.stream()
-                .sorted(Comparator.comparing(Tier::targetCount)).toList());
+                .sorted(Comparator.comparing(Tier::targetCount)).toList(), customerRule);
     }
 
     /** 用当前原价计算固定档位价格。调用方在首次发布时持有商品行锁。 */
@@ -93,7 +97,7 @@ public class CampaignProductPricing {
         return new ActivityDraftVO(draft.name(), draft.goodsId(), draft.source(), draft.channel(), draft.startTime(),
                 draft.endTime(), draft.validMinutes(), draft.userLimit(), skip ? List.of() : List.copyOf(priced), skip,
                 skip ? priced.get(0).memberPrice() : null,
-                offer.playType() == PlayType.OLD_BRINGS_NEW ? owner.getMerchantId() : null);
+                offer.playType() == PlayType.OLD_BRINGS_NEW ? owner.getMerchantId() : null, offer.customerRule());
     }
 
     private boolean validDecimal(BigDecimal value, int scale) {

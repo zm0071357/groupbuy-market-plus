@@ -42,6 +42,12 @@ public class SCSkuActivity {
     /** 老带新资格所属店铺，空表示不限新老客。 */
     private String eligibilityShopId;
 
+    /** 活动的新客注册天数门槛，历史映射为空。 */
+    private Integer customerNewDays;
+
+    /** 活动的新客已完成订单数上限，历史映射为空。 */
+    private Integer customerMaxCompletedOrders;
+
     /** 活动配置的免拼实付价，空表示未启用。 */
     private BigDecimal skipGroupPrice;
 
