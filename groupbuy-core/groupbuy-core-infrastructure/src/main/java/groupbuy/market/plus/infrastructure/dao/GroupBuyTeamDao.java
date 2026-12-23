@@ -26,6 +26,15 @@ public interface GroupBuyTeamDao {
     int stopActivityTeamSales(@Param("owner") ActivityOwnerVO owner,
                               @Param("activityId") long activityId);
 
+    /** 平台违规下架时，禁止所有在途组队使用虚拟成团。 */
+    int blockActivityVirtualCompletion(@Param("owner") ActivityOwnerVO owner, @Param("activityId") long activityId);
+
+    /** 分批获取已过补报截止且可能满足虚拟成团条件的组队。 */
+    List<GroupBuyTeam> listVirtualTeamsReadyToComplete();
+
+    /** 将满足虚拟成团条件的组队置为成功，保存本次补足名额。 */
+    int completeVirtualTeam(GroupBuyTeam team);
+
     /** 按商城及商家范围查询组队。 */
     GroupBuyTeam getScopedTeam(GroupBuyTeam team);
 

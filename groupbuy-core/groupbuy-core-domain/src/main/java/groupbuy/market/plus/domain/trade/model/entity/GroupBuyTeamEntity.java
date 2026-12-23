@@ -20,6 +20,9 @@ import java.util.Date;
 @AllArgsConstructor
 @NoArgsConstructor
 public class GroupBuyTeamEntity {
+    /** 开团时生效的最低真实付款人数，空值表示关闭虚拟成团。 */
+    private Integer minimumRealPaidCount;
+
     /** 已认证的商城及商家归属。空值供历史流程使用。 */
     private ActivityOwnerVO owner;
 

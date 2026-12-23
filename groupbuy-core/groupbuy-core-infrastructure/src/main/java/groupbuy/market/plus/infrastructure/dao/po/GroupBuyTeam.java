@@ -16,6 +16,18 @@ import java.util.Date;
 @AllArgsConstructor
 @NoArgsConstructor
 public class GroupBuyTeam {
+    /** 开团时生效的最低真实付款人数，空值表示关闭虚拟成团。 */
+    private Integer minimumRealPaidCount;
+
+    /** 记录成团时的方式，退款后继续保留。 */
+    private Boolean virtualCompleted;
+
+    /** 成团时补足的名额数，常规成团为零。 */
+    private Integer virtualCompletedCount;
+
+    /** 因平台违规下架只能按真实付款人数成团。 */
+    private Boolean virtualCompletionBlocked;
+
 
     /**
      * 自增ID

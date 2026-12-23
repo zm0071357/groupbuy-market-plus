@@ -19,4 +19,7 @@ public interface ShopDailyActivityRepository {
 
     /** 停止新开团和参团，保留已生效结果及已有订单状态。 */
     boolean stopSales(String dailyId, ActivityOwnerVO owner);
+
+    /** 平台违规下架时，同时禁止该活动在途团虚拟成团。 */
+    boolean stopSales(String dailyId, ActivityOwnerVO owner, boolean platformTakedown);
 }

@@ -11,5 +11,8 @@ public interface ICampaignCorePort {
     Published publish(Campaign campaign, Submission submission);
     void offline(long submissionId);
 
+    /** 关停时可明确标记为平台违规下架。 */
+    void offline(long submissionId, boolean platformTakedown);
+
     record Published(Long activityId, String rejectedReason, boolean retryable) {}
 }

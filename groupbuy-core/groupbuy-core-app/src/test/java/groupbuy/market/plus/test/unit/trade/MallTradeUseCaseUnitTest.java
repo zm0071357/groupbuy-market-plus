@@ -8,6 +8,8 @@ import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
 import groupbuy.market.plus.domain.activity.service.IndexGroupBuyMarketService;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.model.aggregate.LockOrderAggregate;
+import groupbuy.market.plus.domain.trade.model.entity.CheckSettleEntity;
+import groupbuy.market.plus.domain.trade.model.entity.CheckSettleResEntity;
 import groupbuy.market.plus.domain.trade.model.entity.CheckLockResEntity;
 import groupbuy.market.plus.domain.trade.model.entity.GroupBuyTeamEntity;
 import groupbuy.market.plus.domain.trade.model.entity.LockOrderEntity;
@@ -24,12 +26,14 @@ import groupbuy.market.plus.domain.trade.service.MallTradeQueryService;
 import groupbuy.market.plus.domain.trade.service.lock.LockOrderService;
 import groupbuy.market.plus.domain.trade.service.refund.RefundOrderService;
 import groupbuy.market.plus.domain.trade.service.settle.SettleOrderServiceImpl;
+import groupbuy.market.plus.domain.trade.service.settle.factory.SettleOrderLinkFactory;
 import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImpl;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
 import groupbuy.market.plus.infrastructure.dao.MallAccessDao;
 import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
+import groupbuy.market.plus.types.design.framework.link.multition.chain.BusinessLinkedList;
 import groupbuy.market.plus.types.exception.AppException;
 import groupbuy.market.plus.trigger.http.MallAccessAuthConfig;
 import groupbuy.market.plus.trigger.http.TradeController;
@@ -306,6 +310,32 @@ public class MallTradeUseCaseUnitTest {
         assertTrue(settleService.settleOrder(payment(LOCKED_PRICE)).getRefundRequired());
         verify(repository, times(1)).recordLatePayment(any(), any(), any());
         verify(repository, never()).settleOrder(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void latePaymentCanFinalizeAnEligibleVirtualTeamBeforeScheduledScan() throws Exception {
+        LockOrderEntity awaiting = locked("order-a", OWNER);
+        LockOrderEntity closed = locked("order-a", OWNER);
+        closed.setOrderStatusEnum(OrderStatusEnum.CLOSE);
+        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(awaiting, closed);
+        when(repository.getTeamById(OWNER, "team")).thenReturn(GroupBuyTeamEntity.builder()
+                .teamStatusEnum(TeamStatusEnum.COMPLETE).build());
+        when(repository.completeExpiredVirtualTeam(OWNER, "team")).thenReturn(true);
+        when(repository.recordLatePayment(closed, PAID_AT, LOCKED_PRICE)).thenReturn(true);
+        BusinessLinkedList<CheckSettleEntity, SettleOrderLinkFactory.DynamicContext, CheckSettleResEntity> link =
+                mock(BusinessLinkedList.class);
+        ReflectionTestUtils.setField(settleService, "settleOrderLink", link);
+        when(link.apply(any(), any())).thenThrow(new AppException(ResponseCodeEnum.E0016.getCode()));
+
+        var result = settleService.settleOrder(payment(LOCKED_PRICE));
+
+        assertTrue(result.getRefundRequired());
+        assertEquals(OrderStatusEnum.CLOSE.getCode(), result.getOrderStatus());
+        assertEquals(TeamStatusEnum.COMPLETE.getStatus(), result.getTeamStatus());
+        var sequence = inOrder(repository);
+        sequence.verify(repository).completeExpiredVirtualTeam(OWNER, "team");
+        sequence.verify(repository).recordLatePayment(closed, PAID_AT, LOCKED_PRICE);
     }
 
     @Test

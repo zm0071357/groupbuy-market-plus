@@ -39,6 +39,22 @@ public class MallTradeNotificationService {
         enqueueTeamResult(owner, activityId, teamId, outTradeNos, callbackUrl, MallTradeEventVO.Type.TEAM_COMPLETED);
     }
 
+    /** 使用原成团事件编号登记虚拟成团，履约清单只包含真实付款订单。 */
+    public void enqueueVirtuallyCompletedTeam(ActivityOwnerVO owner, Long activityId, String teamId,
+                                             List<String> outTradeNos, int virtualFilledCount, String callbackUrl) {
+        repository.enqueue(new MallTradeEventVO("MALL_TEAM:" + teamId, MallTradeEventVO.Type.TEAM_COMPLETED,
+                owner.getMallId(), owner.getMerchantId(), activityId, teamId, null, null, List.copyOf(outTradeNos),
+                null, null, "VIRTUAL", outTradeNos.size(), virtualFilledCount), callbackUrl);
+    }
+
+    /** 通知商城关闭虚拟成团后未进入履约清单的单笔锁单。 */
+    public void enqueueOrderClose(ActivityOwnerVO owner, Long activityId, String teamId, String orderId,
+                                  String outTradeNo, String callbackUrl) {
+        repository.enqueue(new MallTradeEventVO("MALL_CLOSE:" + orderId, MallTradeEventVO.Type.ORDER_CLOSE_REQUIRED,
+                owner.getMallId(), owner.getMerchantId(), activityId, teamId, orderId, outTradeNo,
+                null, null, null, null, null, null), callbackUrl);
+    }
+
     /** 在超时组队转入失败的事务内登记整团超时通知。 */
     public void enqueueTeamTimeout(ActivityOwnerVO owner, Long activityId, String teamId, List<String> outTradeNos,
                                    String callbackUrl) {
@@ -48,7 +64,7 @@ public class MallTradeNotificationService {
     private void enqueueTeamResult(ActivityOwnerVO owner, Long activityId, String teamId, List<String> outTradeNos,
                                    String callbackUrl, MallTradeEventVO.Type type) {
         repository.enqueue(new MallTradeEventVO("MALL_TEAM:" + teamId, type, owner.getMallId(), owner.getMerchantId(),
-                activityId, teamId, null, null, List.copyOf(outTradeNos), null, null), callbackUrl);
+                activityId, teamId, null, null, List.copyOf(outTradeNos), null, null, null, null, null), callbackUrl);
     }
 
     /** 分批投递商城通知，每个事件独立处理失败。 */

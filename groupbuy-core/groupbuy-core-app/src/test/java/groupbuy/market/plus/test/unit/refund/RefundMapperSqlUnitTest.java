@@ -36,7 +36,7 @@ public class RefundMapperSqlUnitTest {
         Assert.assertTrue(sql, sql.contains("status in (1, 3)"));
         Assert.assertFalse(sql, sql.contains("status = 0"));
         // 状态按扣减前完成量计算，且在 complete_count 赋值之前
-        int statusIndex = sql.indexOf("set status = case when complete_count + ? <= 0 then 2 else 3 end");
+        int statusIndex = sql.indexOf("set status = case when virtual_completed = 0 and complete_count + ? <= 0 then 2 else 3 end");
         int completeCountIndex = sql.indexOf("complete_count = complete_count + ?");
         Assert.assertTrue(sql, statusIndex >= 0);
         Assert.assertTrue(sql, statusIndex < completeCountIndex);

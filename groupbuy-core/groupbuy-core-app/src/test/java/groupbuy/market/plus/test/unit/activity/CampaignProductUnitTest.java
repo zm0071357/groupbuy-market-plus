@@ -130,6 +130,37 @@ public class CampaignProductUnitTest {
         }
     }
 
+    @Test
+    public void strategyCampaignCarriesVirtualThresholdThroughValidation() throws Exception {
+        try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());
+            context.register(WebConfig.class);
+            context.refresh();
+            ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "store-1");
+            ActivityAdminRepository repository = context.getBean(ActivityAdminRepository.class);
+            when(repository.publishCampaignOffer(eq(101L), eq(owner), any(), any())).thenReturn(800L);
+            String configured = PAYLOAD.replace("\"targetCount\":3,\"memberPrice\":79", """
+                    "playType":"LADDER","tiers":[
+                    {"targetCount":3,"strategy":"N","value":79},
+                    {"targetCount":5,"strategy":"N","value":69,"minimumRealPaidCount":3}]
+                    """);
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            mvc.perform(put(BASE).header("Authorization", "Bearer " + TOKEN)
+                            .contentType("application/json").content(configured))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.activityId").value(800));
+            verify(repository).publishCampaignOffer(eq(101L), eq(owner), any(), argThat(offer -> {
+                var tiers = new ObjectMapper().valueToTree(offer.tiers());
+                return !tiers.get(0).hasNonNull("minimumRealPaidCount")
+                        && tiers.get(1).path("minimumRealPaidCount").asInt() == 3;
+            }));
+
+            mvc.perform(put(BASE).header("Authorization", "Bearer " + TOKEN)
+                            .contentType("application/json")
+                            .content(configured.replace("\"minimumRealPaidCount\":3", "\"minimumRealPaidCount\":5")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("E0036"));
+        }
+    }
+
     @EnableWebMvc
     @TestConfiguration
     @ComponentScan(basePackages = {"groupbuy.market.plus.trigger.http", "groupbuy.market.plus.domain.activity.service.admin"},

@@ -219,6 +219,7 @@ public class TradeRepositoryImpl implements TradeRepository {
                     .eligibilityShopId(groupBuyTeamEntity.getEligibilityShopId())
                     .customerNewDays(customerRule == null ? null : customerRule.newCustomerDays())
                     .customerMaxCompletedOrders(customerRule == null ? null : customerRule.maxCompletedOrders())
+                    .minimumRealPaidCount(scoped ? groupBuyTeamEntity.getMinimumRealPaidCount() : null)
                     .source(orderDetailEntity.getSource())
                     .channel(orderDetailEntity.getChannel())
                     .originalPrice(orderDetailEntity.getOriginalPrice())
@@ -916,10 +917,15 @@ public class TradeRepositoryImpl implements TradeRepository {
     @Override
     @Transactional(timeout = 500)
     public RefundNotifyTasks teamInCompleteUnPaidRefund(RefundOrderAggregate teamInCompleteUnPaidRefundAggregate) {
+        // 与结算、参团使用相同的组队写入顺序。
+        GroupBuyTeam lockedTeam = lockRefundTeam(teamInCompleteUnPaidRefundAggregate.getRefundOrderEntity());
+        return closeUnpaidOrder(teamInCompleteUnPaidRefundAggregate, lockedTeam);
+    }
+
+    private RefundNotifyTasks closeUnpaidOrder(RefundOrderAggregate teamInCompleteUnPaidRefundAggregate,
+                                              GroupBuyTeam lockedTeam) {
         // 更新订单状态为退单
         RefundOrderEntity refundOrderEntity = teamInCompleteUnPaidRefundAggregate.getRefundOrderEntity();
-        // 与结算、参团使用相同的组队写入顺序。
-        GroupBuyTeam lockedTeam = lockRefundTeam(refundOrderEntity);
         TeamProgressVO teamProgressVO = teamInCompleteUnPaidRefundAggregate.getTeamProgressVO();
         // 未支付退单 - 原状态必须为已创建，与结算并发已变为已支付时更新失败并回滚
         GroupBuyTeamOrder scopedOrder = updateRefundedOrder(refundOrderEntity, OrderStatusEnum.CREATE, OrderStatusEnum.CLOSE);
@@ -1115,6 +1121,66 @@ public class TradeRepositoryImpl implements TradeRepository {
     public List<String> getTimeoutTeamIdList() {
         groupBuyTeamDao.openExpiredPaymentWindows();
         return groupBuyTeamDao.getTimeoutTeamIdList();
+    }
+
+    @Override
+    public List<TimedOutMallTeamVO> findMallTeamsReadyForVirtualCompletion() {
+        return groupBuyTeamDao.listVirtualTeamsReadyToComplete().stream()
+                .map(team -> new TimedOutMallTeamVO(ActivityOwnerVO.merchant(team.getMallId(), team.getMerchantId()),
+                        team.getActivityId(), team.getTeamId(), team.getNotifyUrl()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(timeout = 500)
+    public boolean completeExpiredVirtualTeam(ActivityOwnerVO owner, String teamId) {
+        if (!scoped(owner)) {
+            return false;
+        }
+        // 结算、退单、关停与虚拟成团都通过组队行锁串行化。
+        GroupBuyTeam teamKey = ownedTeam(owner, teamId);
+        GroupBuyTeam team = groupBuyTeamDao.getScopedTeamForUpdate(teamKey);
+        if (team == null || !TeamStatusEnum.PROGRESS.getStatus().equals(team.getStatus())
+                || Boolean.TRUE.equals(team.getSkipGroup()) || Boolean.TRUE.equals(team.getVirtualCompletionBlocked())
+                || team.getMinimumRealPaidCount() == null || team.getMinimumRealPaidCount() < 2
+                || team.getCompleteCount() < team.getMinimumRealPaidCount()
+                || team.getCompleteCount() >= team.getTargetCount()
+                || Instant.now().isBefore(team.getEndTime().toInstant())) {
+            return false;
+        }
+        Date deadline = team.getPaymentReportDeadline();
+        if (deadline == null) {
+            groupBuyTeamDao.openTeamPaymentWindow(teamId);
+            deadline = groupBuyTeamDao.getPaymentReportDeadline(teamId);
+        }
+        if (deadline == null || Instant.now().isBefore(deadline.toInstant())) {
+            return false;
+        }
+
+        GroupBuyTeamOrder orderKey = ownedOrder(owner, null, teamId);
+        List<GroupBuyTeamOrder> paidOrders = groupBuyTeamOrderDao.getScopedCompleteTeamOrders(orderKey);
+        if (paidOrders.size() != team.getCompleteCount()) {
+            throw failure(ResponseCodeEnum.UPDATE_ZERO);
+        }
+        for (GroupBuyTeamOrder order : groupBuyTeamOrderDao.listScopedUnpaidTeamOrders(orderKey)) {
+            RefundOrderEntity unpaid = RefundOrderEntity.builder().owner(owner)
+                    .teamId(teamId).activityId(team.getActivityId()).orderId(order.getOrderId())
+                    .userId(order.getUserId()).outTradeNo(order.getOutTradeNo()).timeoutRefund(true).build();
+            // 同一事务内复用关单和库存回补任务，保留已付款订单。
+            closeUnpaidOrder(RefundOrderAggregate.buildTeamInCompleteUnPaidRefundAggregate(unpaid, -1), team);
+            mallTradeNotificationService.enqueueOrderClose(owner, team.getActivityId(), teamId, order.getOrderId(),
+                    order.getOutTradeNo(), team.getNotifyUrl());
+        }
+        teamKey.setCompleteCount(paidOrders.size());
+        if (groupBuyTeamDao.completeVirtualTeam(teamKey) != 1) {
+            throw failure(ResponseCodeEnum.UPDATE_ZERO);
+        }
+        inviteDao.inviteExpire(List.of(teamId));
+        skipGroupLedger.earn(paidOrders);
+        mallTradeNotificationService.enqueueVirtuallyCompletedTeam(owner, team.getActivityId(), teamId,
+                paidOrders.stream().map(GroupBuyTeamOrder::getOutTradeNo).toList(),
+                team.getTargetCount() - paidOrders.size(), team.getNotifyUrl());
+        return true;
     }
 
     @Override

@@ -124,6 +124,49 @@ public class ShopDailyActivityHttpUnitTest {
     }
 
     @Test
+    public void preservesIndependentVirtualGroupThresholdsOnBothFixedPriceEndpoints() throws Exception {
+        String payload = virtualGroupPublication("LADDER", """
+                [{"targetCount":3,"memberPrice":79},
+                 {"targetCount":5,"memberPrice":69,"minimumRealPaidCount":3}]
+                """);
+        var mapper = new ObjectMapper();
+        for (String path : new String[]{BASE, CAMPAIGN_BASE}) {
+            mvc.perform(put(path).header("Authorization", "Bearer " + TOKEN)
+                            .contentType("application/json").content(payload))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"));
+        }
+        for (String key : new String[]{DAILY_ID, CAMPAIGN_KEY}) {
+            verify(repository).publish(eq(key), eq(OWNER), any(), any(), argThat(draft -> {
+                var tiers = mapper.valueToTree(draft.tiers());
+                return !tiers.get(0).hasNonNull("minimumRealPaidCount")
+                        && tiers.get(1).path("minimumRealPaidCount").asInt() == 3;
+            }));
+        }
+    }
+
+    @Test
+    public void rejectsVirtualThresholdOutsideTheTierAndOnSkipGroup() throws Exception {
+        for (String payload : new String[]{
+                virtualGroupPublication("ORDINARY", "[{\"targetCount\":3,\"memberPrice\":79,\"minimumRealPaidCount\":1}]"),
+                virtualGroupPublication("ORDINARY", "[{\"targetCount\":3,\"memberPrice\":79,\"minimumRealPaidCount\":3}]"),
+                virtualGroupPublication("SKIP_GROUP", "[{\"targetCount\":1,\"memberPrice\":79,\"minimumRealPaidCount\":2}]")
+        }) {
+            mvc.perform(put(CAMPAIGN_BASE).header("Authorization", "Bearer " + TOKEN)
+                            .contentType("application/json").content(payload))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("E0036"));
+        }
+        verifyNoInteractions(repository);
+    }
+
+    private String virtualGroupPublication(String playType, String tiers) {
+        return """
+                {"mallId":"mall-a","merchantId":"shop-1","skuId":"sku-a","goodsName":"礼盒","name":"国风礼盒",
+                 "playType":"%s","originalPrice":100,"startTime":"2026-12-20T00:00:00Z",
+                 "endTime":"2099-01-01T00:00:00Z","validMinutes":30,"userLimit":1,"tiers":%s}
+                """.formatted(playType, tiers);
+    }
+
+    @Test
     public void usesNotFoundStatusForNeverPublishedActivity() throws Exception {
         when(repository.findActivityId(DAILY_ID, OWNER)).thenReturn(null);
         mvc.perform(get(BASE).header("Authorization", "Bearer " + TOKEN).param("mallId", "mall-a").param("merchantId", "shop-1"))

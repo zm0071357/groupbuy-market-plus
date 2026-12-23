@@ -237,7 +237,7 @@ public class ActivityEnforcementCaseService {
         }
         try {
             if (key.directActivity()) {
-                dailyCore.endDirect(key.mallId(), key.merchantId(), key.directActivityId());
+                dailyCore.endDirect(key.mallId(), key.merchantId(), key.directActivityId(), true);
             } else if (key.type() == Type.DAILY) {
                 closeDaily(key);
             } else if (key.legacySubmission()) {
@@ -261,10 +261,10 @@ public class ActivityEnforcementCaseService {
 
     private void closeDaily(Key key) {
         var row = dailyRow(key);
+        dailyCore.end(row, true);
         if (row.status() == ShopDailyActivity.Status.ENDED) {
             return;
         }
-        dailyCore.end(row);
         if (!daily.replace(row, row.move(ShopDailyActivity.Status.ENDED, row.activityId(), TAKE_DOWN_REASON, null))) {
             throw conflict();
         }
@@ -272,10 +272,10 @@ public class ActivityEnforcementCaseService {
 
     private void closeCampaign(Key key) {
         var row = campaignRow(key);
+        campaignCore.stop(row, true);
         if (row.status() == Status.OFFLINE) {
             return;
         }
-        campaignCore.stop(row);
         if (!campaign.replace(row, row.move(Status.OFFLINE, TAKE_DOWN_REASON, row.activityId(), null))) {
             throw conflict();
         }
@@ -286,10 +286,10 @@ public class ActivityEnforcementCaseService {
         if (row.status() != SubmissionStatus.OFFLINE) {
             throw conflict();
         }
+        legacyCore.offline(row.id(), true);
         if (!row.needsOffline()) {
             return;
         }
-        legacyCore.offline(row.id());
         if (!legacyCampaign.transition(row, SubmissionStatus.OFFLINE, TAKE_DOWN_REASON, row.activityId(), false, null)) {
             throw conflict();
         }

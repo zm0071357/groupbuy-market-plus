@@ -62,6 +62,12 @@ public interface ActivityAdminRepository {
     /** 停止对应活动的新开团，尚未发布时记录取消。 */
     void offlineCampaignProduct(long submissionId);
 
+    /** 违规下架时禁止关联的在途团虚拟成团。 */
+    void offlineCampaignProduct(long submissionId, boolean platformTakedown);
+
     /** 停止新开团，保留已有组队所用的活动记录。 */
     boolean offline(ActivityOwnerVO owner, long id);
+
+    /** 违规关停活动并禁止在途团虚拟成团。 */
+    boolean offline(ActivityOwnerVO owner, long id, boolean platformTakedown);
 }

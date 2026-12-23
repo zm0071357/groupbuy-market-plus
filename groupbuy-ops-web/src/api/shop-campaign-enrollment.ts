@@ -20,9 +20,11 @@ export interface WorkspaceCampaign extends ActivityAudience {
   minMinutes: number
   maxMinutes: number
   submittedSkus?: number
+  virtualGroupEnabled?: boolean
 }
 
 export interface WorkspaceCampaignTier {
+  minimumRealPaidCount?: number | null
   targetCount: number
   memberPrice: Money
   leaderPrice?: Money | null

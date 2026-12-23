@@ -28,11 +28,13 @@ interface TierInput {
   target: number | ''
   member: string
   leader: string
+  minimumRealPaidCount: number | ''
 }
 
 let tierKey = 0
 function tierInput(tier?: DailyTier, target: number | '' = 2): TierInput {
-  return { key: ++tierKey, target: tier?.targetCount ?? target, member: String(tier?.memberPrice ?? ''), leader: String(tier?.leaderPrice ?? '') }
+  return { key: ++tierKey, target: tier?.targetCount ?? target, member: String(tier?.memberPrice ?? ''),
+    leader: String(tier?.leaderPrice ?? ''), minimumRealPaidCount: tier?.minimumRealPaidCount ?? '' }
 }
 
 const initial = props.activity
@@ -174,7 +176,14 @@ function submit() {
       error.value = '阶梯团的成团人数须逐档增加，团员价须逐档降低。'
       return
     }
-    tiers.push({ targetCount, memberPrice: tier.member, ...(!skip.value && tier.leader ? { leaderPrice: tier.leader } : {}) })
+    const minimumRealPaidCount = draft.playType === 'ORDINARY' && targetCount > 2 ? tier.minimumRealPaidCount : ''
+    if (minimumRealPaidCount !== '' && !validInteger(minimumRealPaidCount, 2, targetCount - 1)) {
+      error.value = '最低真实付款人数须至少为 2 人，且小于成团人数。'
+      return
+    }
+    tiers.push({ targetCount, memberPrice: tier.member,
+      minimumRealPaidCount: minimumRealPaidCount === '' ? null : minimumRealPaidCount,
+      ...(!skip.value && tier.leader ? { leaderPrice: tier.leader } : {}) })
   }
   emit('save', {
     name, skuId: sku.skuId, playType: draft.playType, startTime, endTime,
@@ -272,6 +281,11 @@ onUnmounted(() => policyRequest?.abort())
             <label v-if="!skip" class="field-label">
               成团人数
               <input v-model.number="tier.target" :aria-label="ladder ? '第 ' + (index + 1) + ' 档成团人数' : undefined" class="field-input" type="number" required min="2" max="100" step="1" />
+            </label>
+            <label v-if="draft.playType === 'ORDINARY' && Number(tier.target) > 2" class="field-label">
+              最低真实付款人数（留空关闭虚拟成团）
+              <input v-model.number="tier.minimumRealPaidCount" class="field-input" type="number"
+                min="2" :max="Number(tier.target) - 1" step="1" />
             </label>
             <label class="field-label">
               {{ skip ? '最终拼团价（元）' : '最终团员价（元）' }}

@@ -102,6 +102,17 @@ public class ShopDailyActivityService {
         stop(campaignKey(publicationId, owner), owner);
     }
 
+    /** 平台违规下架日常活动或大促商品。 */
+    public void platformTakedown(String id, ActivityOwnerVO owner, boolean campaign) {
+        if (!campaign) {
+            requireScopedId(id, owner);
+        }
+        String key = campaign ? campaignKey(id, owner) : id;
+        if (!repository.stopSales(key, owner, true)) {
+            throw failure(ResponseCodeEnum.E0039);
+        }
+    }
+
     private void stop(String key, ActivityOwnerVO owner) {
         if (!repository.stopSales(key, owner)) {
             throw failure(ResponseCodeEnum.E0039);
@@ -110,7 +121,7 @@ public class ShopDailyActivityService {
 
     private ActivityDraftVO skipGroupDraft(ShopDailyOfferVO offer, BigDecimal originalPrice) {
         var tier = offer.tiers().get(0);
-        if (tier == null || !Integer.valueOf(1).equals(tier.targetCount())) {
+        if (tier == null || !Integer.valueOf(1).equals(tier.targetCount()) || tier.minimumRealPaidCount() != null) {
             throw failure(ResponseCodeEnum.E0036);
         }
         BigDecimal price = offer.skipGroupPrice() == null ? tier.memberPrice() : offer.skipGroupPrice();
@@ -136,7 +147,8 @@ public class ShopDailyActivityService {
         List<GroupBuyTierVO> tiers = new ArrayList<>();
         for (var tier : ordered) {
             BigDecimal leader = tier.leaderPrice() == null ? tier.memberPrice() : tier.leaderPrice();
-            tiers.add(new GroupBuyTierVO(tiers.size() + 1L, tier.targetCount(), tier.memberPrice(), leader));
+            tiers.add(new GroupBuyTierVO(tiers.size() + 1L, tier.targetCount(), tier.memberPrice(), leader,
+                    tier.minimumRealPaidCount()));
         }
         return draft(offer, GroupBuyTierVO.validate(tiers, originalPrice), null,
                 type == PlayType.OLD_BRINGS_NEW ? owner.getMerchantId() : null);

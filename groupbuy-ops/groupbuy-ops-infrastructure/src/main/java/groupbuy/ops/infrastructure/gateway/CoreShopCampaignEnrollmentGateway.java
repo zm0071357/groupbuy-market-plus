@@ -29,7 +29,8 @@ public class CoreShopCampaignEnrollmentGateway implements ShopCampaignCorePort {
         var rules = campaign.draft().rules();
         var spec = new ShopDailyActivity.Spec(enrollment.skuId(), campaign.draft().name(), offer.playType(),
                 enrollment.startAt(), enrollment.endAt(), offer.validMinutes(), 1, offer.tiers().stream()
-                .map(tier -> new ShopDailyActivity.Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList(),
+                .map(tier -> new ShopDailyActivity.Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice(),
+                        tier.minimumRealPaidCount())).toList(),
                 offer.skipGroupPrice(), rules.customerNewDays(), rules.customerMaxCompletedOrders(),
                 rules.requiredAudienceTagId(), rules.requiredAudienceTagIds(), rules.audienceTagMatchMode());
         return client.open(reference(enrollment, spec), ROUTE);
@@ -37,7 +38,12 @@ public class CoreShopCampaignEnrollmentGateway implements ShopCampaignCorePort {
 
     @Override
     public void stop(Enrollment enrollment) {
-        client.end(reference(enrollment, null), ROUTE);
+        stop(enrollment, false);
+    }
+
+    @Override
+    public void stop(Enrollment enrollment, boolean platformTakedown) {
+        client.end(reference(enrollment, null), ROUTE, platformTakedown);
     }
 
     private static ShopDailyActivity reference(Enrollment enrollment, ShopDailyActivity.Spec spec) {

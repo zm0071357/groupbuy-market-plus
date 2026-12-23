@@ -23,7 +23,7 @@ final class ShopCampaignEnrollmentDtoAssembler {
                 rules.plays().stream().map(play -> "TIERED".equals(play.name()) ? "LADDER" : play.name()).toList(),
                 rules.strategies().stream().map(Enum::name).toList(), rules.minPeople(), rules.maxPeople(),
                 rules.minMinutes(), rules.maxMinutes(), row.submittedSkus(), rules.requiredAudienceTagId(),
-                rules.requiredAudienceTagIds(), rules.audienceTagMatchMode());
+                rules.requiredAudienceTagIds(), rules.audienceTagMatchMode(), rules.virtualGroupEnabled());
     }
 
     static Submission submission(Enrollment row) {
@@ -36,7 +36,7 @@ final class ShopCampaignEnrollmentDtoAssembler {
     static EnrollmentInput input(Submit request) {
         return new EnrollmentInput(request.skuId(), request.playType(), request.validMinutes(),
                 request.tiers() == null ? null : request.tiers().stream().map(tier -> new PriceTier(tier.targetCount(),
-                        tier.memberPrice(), tier.leaderPrice(), tier.strategy(), tier.amount(), tier.threshold())).toList(),
+                        tier.memberPrice(), tier.leaderPrice(), tier.strategy(), tier.amount(), tier.threshold(), tier.minimumRealPaidCount())).toList(),
                 request.skipGroupPrice());
     }
 
@@ -52,7 +52,7 @@ final class ShopCampaignEnrollmentDtoAssembler {
         var value = snapshot.offer();
         return new Offer(value.skuId(), value.playType(), value.validMinutes(), value.tiers().stream()
                 .map(tier -> new Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice(), tier.strategy(),
-                        tier.amount(), tier.threshold())).toList(), value.skipGroupPrice(), snapshot.originalPrice(),
+                        tier.amount(), tier.threshold(), tier.minimumRealPaidCount())).toList(), value.skipGroupPrice(), snapshot.originalPrice(),
                 snapshot.goodsName(), snapshot.submittedAt());
     }
 

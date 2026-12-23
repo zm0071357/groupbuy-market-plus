@@ -140,6 +140,7 @@ public class LockOrderServiceImpl implements LockOrderService{
                 .orElseThrow(() -> new AppException(ResponseCodeEnum.E0035.getCode(), ResponseCodeEnum.E0035.getInfo()));
 
         team.setTargetCount(tier.targetCount());
+        team.setMinimumRealPaidCount(tier.minimumRealPaidCount());
         order.setPayPrice(tier.memberPrice());
         order.setLeaderPrice(tier.leaderPrice());
         order.setDeductionPrice(order.getOriginalPrice().subtract(tier.memberPrice()));

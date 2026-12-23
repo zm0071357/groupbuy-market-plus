@@ -20,6 +20,7 @@ import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationServi
 import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImpl;
 import groupbuy.market.plus.infrastructure.adapter.repository.SkipGroupLedger;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
+import groupbuy.market.plus.infrastructure.dao.InviteDao;
 import groupbuy.market.plus.infrastructure.dao.MallAccessDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
 import groupbuy.market.plus.infrastructure.dao.NotifyTaskDao;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
@@ -64,6 +66,7 @@ public class MallTradeRepositoryUnitTest {
     private static final BigDecimal LOCKED_AMOUNT = new BigDecimal("52.00");
 
     private final GroupBuyTeamDao teams = mock(GroupBuyTeamDao.class);
+    private final InviteDao invites = mock(InviteDao.class);
     private final GroupBuyTeamOrderDao orders = mock(GroupBuyTeamOrderDao.class);
     private final NotifyTaskDao internalNotifications = mock(NotifyTaskDao.class);
     private final MallTradeNotificationService notifications = mock(MallTradeNotificationService.class);
@@ -73,6 +76,7 @@ public class MallTradeRepositoryUnitTest {
     @Before
     public void prepare() {
         ReflectionTestUtils.setField(repository, "groupBuyTeamDao", teams);
+        ReflectionTestUtils.setField(repository, "inviteDao", invites);
         ReflectionTestUtils.setField(repository, "groupBuyTeamOrderDao", orders);
         ReflectionTestUtils.setField(repository, "notifyTaskDao", internalNotifications);
         ReflectionTestUtils.setField(repository, "mallTradeNotificationService", notifications);
@@ -156,6 +160,58 @@ public class MallTradeRepositoryUnitTest {
         sequence.verify(notifications).enqueueTeamCompleted(OWNER, 1L, TEAM, List.of(OUT_TRADE_NO), CALLBACK_URL);
         verify(orders, times(1)).updateScopedOrderStatusComplete(any());
         verify(skipGroupLedger).earn(List.of(paid));
+    }
+
+    @Test
+    public void virtualCompletionCreditsOnlyPaidOrdersAndKeepsExistingTeamScope() {
+        GroupBuyTeam team = GroupBuyTeam.builder().teamId(TEAM).activityId(1L).status(0)
+                .targetCount(5).minimumRealPaidCount(2).completeCount(2).lockCount(3).endTime(new Date(3000))
+                .paymentReportDeadline(new Date(4000)).notifyUrl(CALLBACK_URL).build();
+        GroupBuyTeamOrder first = persisted(OrderStatusEnum.COMPLETE, PAID_AT);
+        GroupBuyTeamOrder second = persisted(OrderStatusEnum.COMPLETE, PAID_AT);
+        second.setOrderId("ORDER000000000002");
+        second.setOutTradeNo("10002");
+        GroupBuyTeamOrder unpaid = persisted(OrderStatusEnum.CREATE, null);
+        unpaid.setOrderId("ORDER000000000003");
+        unpaid.setOutTradeNo("10003");
+        when(teams.getScopedTeamForUpdate(any())).thenReturn(team, GroupBuyTeam.builder().status(1).build());
+        when(orders.getScopedCompleteTeamOrders(any())).thenReturn(List.of(first, second));
+        when(orders.listScopedUnpaidTeamOrders(any())).thenReturn(List.of(unpaid));
+        when(orders.getScopedOrderForUpdate(any())).thenReturn(unpaid);
+        when(orders.updateOrderStatusRefund(any())).thenReturn(1);
+        when(teams.updateTeamByTeamInCompleteUnPaidRefund(any())).thenReturn(1);
+        when(teams.completeVirtualTeam(any())).thenReturn(1);
+
+        assertTrue(repository.completeExpiredVirtualTeam(OWNER, TEAM));
+        assertFalse(repository.completeExpiredVirtualTeam(OWNER, TEAM));
+
+        var sequence = inOrder(teams, orders, invites, skipGroupLedger, notifications);
+        sequence.verify(teams, times(1)).getScopedTeamForUpdate(argThat(scoped -> TEAM.equals(scoped.getTeamId())));
+        sequence.verify(orders).updateOrderStatusRefund(argThat(order ->
+                "ORDER000000000003".equals(order.getOrderId()) && OrderStatusEnum.CLOSE.getCode().equals(order.getTargetStatus())));
+        sequence.verify(notifications).enqueueOrderClose(OWNER, 1L, TEAM, "ORDER000000000003", "10003", CALLBACK_URL);
+        sequence.verify(teams).completeVirtualTeam(argThat(scoped ->
+                TEAM.equals(scoped.getTeamId()) && Integer.valueOf(2).equals(scoped.getCompleteCount())));
+        sequence.verify(invites).inviteExpire(List.of(TEAM));
+        sequence.verify(skipGroupLedger).earn(List.of(first, second));
+        sequence.verify(notifications).enqueueVirtuallyCompletedTeam(OWNER, 1L, TEAM,
+                List.of(OUT_TRADE_NO, "10002"), 3, CALLBACK_URL);
+        verify(teams, never()).completeScopedTeam(any());
+    }
+
+    @Test
+    public void virtualCompletionWaitsForSavedDeadlineAndRespectsPlatformBan() {
+        GroupBuyTeam team = GroupBuyTeam.builder().teamId(TEAM).activityId(1L).status(0)
+                .targetCount(5).minimumRealPaidCount(2).completeCount(2).endTime(new Date(3000))
+                .paymentReportDeadline(DEADLINE).build();
+        when(teams.getScopedTeamForUpdate(any())).thenReturn(team);
+
+        assertFalse(repository.completeExpiredVirtualTeam(OWNER, TEAM));
+        team.setPaymentReportDeadline(new Date(4000));
+        team.setVirtualCompletionBlocked(true);
+        assertFalse(repository.completeExpiredVirtualTeam(OWNER, TEAM));
+
+        verifyNoInteractions(orders, skipGroupLedger, notifications);
     }
 
     @Test

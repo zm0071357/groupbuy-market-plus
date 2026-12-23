@@ -17,10 +17,11 @@ defineProps<{ submission: Submission }>()
   <div class="campaign-table-frame" role="region" aria-label="报名方案" tabindex="0">
     <table class="workflow-table">
       <caption class="sr-only">报名方案</caption>
-      <thead><tr><th scope="col">成团人数</th><th scope="col">优惠条件</th></tr></thead>
+      <thead><tr><th scope="col">成团人数</th><th scope="col">优惠条件</th><th scope="col">虚拟成团</th></tr></thead>
       <tbody>
         <tr v-for="tier in submission.tiers" :key="tier.people">
           <th scope="row">{{ tier.people }} 人</th><td>{{ describeTier(tier) }}</td>
+          <td>{{ tier.minimumRealPaidCount == null ? '关闭' : `至少 ${tier.minimumRealPaidCount} 人实付` }}</td>
         </tr>
       </tbody>
     </table>

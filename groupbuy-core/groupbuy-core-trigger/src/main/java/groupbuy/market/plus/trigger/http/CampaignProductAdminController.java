@@ -57,8 +57,13 @@ public class CampaignProductAdminController {
 
     /** 停止报名对应活动的新开团，未发布的报名也会阻止以后发布。 */
     @PostMapping("/{submissionId}/offline")
-    public Response<Void> offline(@PathVariable long submissionId) {
-        service.offline(submissionId);
+    public Response<Void> offline(@PathVariable long submissionId,
+                                   @RequestParam(defaultValue = "false") boolean platformTakedown) {
+        if (platformTakedown) {
+            service.platformTakedown(submissionId);
+        } else {
+            service.offline(submissionId);
+        }
         return success(null);
     }
 
@@ -96,7 +101,7 @@ public class CampaignProductAdminController {
                 : CampaignProductOfferVO.PlayType.valueOf(product.playType().name());
         var tiers = product.tiers() == null ? null : product.tiers().stream()
                 .map(tier -> tier == null ? null : new CampaignProductOfferVO.Tier(tier.targetCount(),
-                        tier.strategy(), tier.value(), tier.threshold())).toList();
+                        tier.strategy(), tier.value(), tier.threshold(), tier.minimumRealPaidCount())).toList();
         return new CampaignProductOfferVO(type, tiers, ActivityDraftVO.resolveCustomerRule(
                 type == CampaignProductOfferVO.PlayType.OLD_BRINGS_NEW,
                 product.customerNewDays(), product.customerMaxCompletedOrders()), product.requiredAudienceTagId(),

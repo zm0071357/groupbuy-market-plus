@@ -51,7 +51,13 @@ public class SettleOrderServiceImpl implements SettleOrderService{
         try {
             return settleNewPayment(orderPaySuccessEntity, scopedOrder);
         } catch (AppException exception) {
-            if (scopedOrder == null || !ResponseCodeEnum.UPDATE_ZERO.getCode().equals(exception.getCode())) {
+            if (scopedOrder == null) {
+                throw exception;
+            }
+            if (ResponseCodeEnum.E0016.getCode().equals(exception.getCode())) {
+                // 补报已截止但超时任务尚未运行时，先完成符合条件的虚拟团，再处理迟到付款。
+                tradeRepository.completeExpiredVirtualTeam(scopedOrder.getOwner(), scopedOrder.getTeamId());
+            } else if (!ResponseCodeEnum.UPDATE_ZERO.getCode().equals(exception.getCode())) {
                 throw exception;
             }
             // 另一笔确认或超时退单可能已经先提交。

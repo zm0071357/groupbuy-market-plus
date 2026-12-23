@@ -39,7 +39,7 @@ public final class CampaignRules {
                 new Rules(List.copyOf(rules.plays()), List.copyOf(rules.strategies()), rules.minPeople(),
                         rules.maxPeople(), rules.minMinutes(), rules.maxMinutes(),
                         rules.customerNewDays(), rules.customerMaxCompletedOrders(), rules.requiredAudienceTagId(),
-                        rules.requiredAudienceTagIds(), rules.audienceTagMatchMode()));
+                        rules.requiredAudienceTagIds(), rules.audienceTagMatchMode(), rules.virtualGroupEnabled()));
     }
 
     public static Offer offer(Offer offer, Rules rules) {
@@ -62,6 +62,10 @@ public final class CampaignRules {
                     || (offer.play() == Play.SKIP_GROUP ? tier.people() != 1 : tier.people() < 2)
                     || !validTier(tier)) {
                 throw invalid("第 " + (index + 1) + " 档人数或优惠参数不合法");
+            }
+            Integer minimum = tier.minimumRealPaidCount();
+            if (minimum != null && (!rules.virtualGroupEnabled() || minimum < 2 || minimum >= tier.people())) {
+                throw invalid("第 " + (index + 1) + " 档的虚拟成团须由商城开放，且最低真实付款人数须至少为 2 且小于成团人数");
             }
             previousPeople = tier.people();
         }

@@ -65,7 +65,8 @@ public class ShopDailyActivityController {
     private static ShopDailyOfferVO toOffer(ShopDailyActivityDTO.Publication publication) {
         var tiers = publication.tiers() == null ? null : publication.tiers().stream()
                 .map(tier -> tier == null ? null
-                        : new ShopDailyOfferVO.Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList();
+                        : new ShopDailyOfferVO.Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice(),
+                                tier.minimumRealPaidCount())).toList();
         return new ShopDailyOfferVO(publication.skuId(), publication.goodsName(), publication.originalPrice(),
                 publication.name(), publication.playType(), publication.startTime(), publication.endTime(),
                 publication.validMinutes(), publication.userLimit(), tiers, publication.skipGroupPrice(),
@@ -103,27 +104,45 @@ public class ShopDailyActivityController {
     /** 停止新开团和参团，保留已有订单支付补报。 */
     @PostMapping(DAILY_ID_PATH + "/end")
     public ResponseEntity<Response<Void>> end(@PathVariable("dailyId") String dailyId,
-                                              @RequestBody ShopDailyActivityDTO.Owner owner) {
-        service.end(dailyId, ActivityOwnerVO.merchant(owner.mallId(), owner.merchantId()));
+                                              @RequestBody ShopDailyActivityDTO.Owner owner,
+                                              @RequestParam(defaultValue = "false") boolean platformTakedown) {
+        ActivityOwnerVO scope = ActivityOwnerVO.merchant(owner.mallId(), owner.merchantId());
+        if (platformTakedown) {
+            service.platformTakedown(dailyId, scope, false);
+        } else {
+            service.end(dailyId, scope);
+        }
         return success(null);
     }
 
     /** 下架指定店铺大促商品，已有订单走核心补报及关单。 */
     @PostMapping(CAMPAIGN_ID_PATH + "/end")
     public ResponseEntity<Response<Void>> endCampaign(@PathVariable("publicationId") String publicationId,
-                                                       @RequestBody ShopDailyActivityDTO.Owner owner) {
-        service.endCampaign(publicationId, ActivityOwnerVO.merchant(owner.mallId(), owner.merchantId()));
+                                                       @RequestBody ShopDailyActivityDTO.Owner owner,
+                                                       @RequestParam(defaultValue = "false") boolean platformTakedown) {
+        ActivityOwnerVO scope = ActivityOwnerVO.merchant(owner.mallId(), owner.merchantId());
+        if (platformTakedown) {
+            service.platformTakedown(publicationId, scope, true);
+        } else {
+            service.endCampaign(publicationId, scope);
+        }
         return success(null);
     }
 
     /** 关停商城直接发布的普通团，校验商城和店铺归属并保留既有组队的补报路径。 */
     @PostMapping("/direct-mall-activities/{activityId}/end")
     public ResponseEntity<Response<Void>> endDirectMallActivity(@PathVariable("activityId") long activityId,
-                                                                 @RequestBody ShopDailyActivityDTO.Owner owner) {
+                                                                 @RequestBody ShopDailyActivityDTO.Owner owner,
+                                                                 @RequestParam(defaultValue = "false") boolean platformTakedown) {
         if (activityId <= 0) {
             return invalidRequest();
         }
-        activityAdmin.offline(ActivityOwnerVO.merchant(owner.mallId(), owner.merchantId()), activityId);
+        ActivityOwnerVO scope = ActivityOwnerVO.merchant(owner.mallId(), owner.merchantId());
+        if (platformTakedown) {
+            activityAdmin.platformTakedown(scope, activityId);
+        } else {
+            activityAdmin.offline(scope, activityId);
+        }
         return success(null);
     }
 

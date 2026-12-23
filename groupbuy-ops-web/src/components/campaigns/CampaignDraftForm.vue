@@ -15,6 +15,7 @@ const emit = defineEmits<{ submit: [draft: CampaignSaveInput]; cancel: [] }>()
 const locked = computed(() => props.campaign !== null && props.campaign.status !== 'DRAFT')
 const draft = reactive<CampaignDraft>({
   name: props.campaign?.name ?? '',
+  virtualGroupEnabled: props.campaign?.virtualGroupEnabled ?? false,
   description: props.campaign?.description ?? '',
   enrollStart: localShanghai(props.campaign?.enrollStart ?? ''),
   enrollEnd: localShanghai(props.campaign?.enrollEnd ?? ''),
@@ -129,6 +130,14 @@ function save() {
         </div>
       </fieldset>
     </template>
+    <fieldset v-if="!locked" class="campaign-fields" :disabled="busy">
+      <legend>成团设置</legend>
+      <div class="campaign-choice-row">
+        <label>
+          <input v-model="draft.virtualGroupEnabled" type="checkbox"> 允许店铺启用虚拟成团
+        </label>
+      </div>
+    </fieldset>
     <fieldset v-if="!locked" class="campaign-fields" :disabled="busy">
       <legend>参与人群</legend>
       <AudienceTagSelect v-model="audienceTagIds" v-model:match-mode="audienceMatchMode"

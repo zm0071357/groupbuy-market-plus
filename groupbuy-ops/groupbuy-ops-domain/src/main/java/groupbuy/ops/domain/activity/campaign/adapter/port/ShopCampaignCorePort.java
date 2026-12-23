@@ -15,4 +15,7 @@ public interface ShopCampaignCorePort {
 
     /** 阻止新开团与参团，包含尚未开场的晚到发布意图。 */
     void stop(Enrollment enrollment);
+
+    /** 关停时可明确标记为平台违规下架。 */
+    void stop(Enrollment enrollment, boolean platformTakedown);
 }

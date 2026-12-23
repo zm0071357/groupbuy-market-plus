@@ -46,6 +46,10 @@ public final class ShopDailyRules {
                     || (skip && tier.leaderPrice() != null)) {
                 throw invalid("请核对成团人数与团长价");
             }
+            Integer minimum = tier.minimumRealPaidCount();
+            if (minimum != null && (!"ORDINARY".equals(spec.playType()) || minimum < 2 || minimum >= tier.targetCount())) {
+                throw invalid("普通日常拼团的最低真实付款人数须至少为 2 且小于成团人数");
+            }
             requireAmount(tier.memberPrice());
             if (tier.leaderPrice() != null) {
                 requireAmount(tier.leaderPrice());

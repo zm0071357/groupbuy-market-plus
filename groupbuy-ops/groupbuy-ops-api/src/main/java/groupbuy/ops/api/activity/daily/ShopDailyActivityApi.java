@@ -3,6 +3,7 @@ package groupbuy.ops.api.activity.daily;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import groupbuy.ops.api.activity.AudienceTagIdsDeserializer;
 import groupbuy.ops.api.activity.CustomerRuleIntegerDeserializer;
+import groupbuy.ops.api.activity.VirtualGroupMinimumDeserializer;
 import groupbuy.ops.api.response.Response;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -63,7 +64,12 @@ public interface ShopDailyActivityApi {
                                            @Valid @RequestBody Version request);
 
     /** 档位中的价格单位为元，团长价为空时使用团员价。 */
-    record Tier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {}
+    record Tier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice,
+                @JsonDeserialize(using = VirtualGroupMinimumDeserializer.class) Integer minimumRealPaidCount) {
+        public Tier(int targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {
+            this(targetCount, memberPrice, leaderPrice, null);
+        }
+    }
 
     /** 成功保存时全量替换，修改时必须提供当前版本。 */
     record Save(Long version, String skuId, String name, String playType, Instant startTime, Instant endTime,

@@ -28,6 +28,7 @@ interface DraftTier {
   targetCount: number | ''
   memberPrice: string
   leaderPrice: string
+  minimumRealPaidCount: number | ''
   strategy: Strategy
   amount: string
   threshold: string
@@ -56,6 +57,7 @@ function newTier(i = 0, previous?: WorkspaceCampaignTier): DraftTier {
     targetCount: previous?.targetCount ?? minPeople.value + i,
     memberPrice: String(previous?.memberPrice ?? ''),
     leaderPrice: String(previous?.leaderPrice ?? ''),
+    minimumRealPaidCount: previous?.minimumRealPaidCount ?? '',
     strategy: previous?.strategy ?? defaultStrategy,
     amount: String(previous?.amount ?? ''),
     threshold: String(previous?.threshold ?? ''),
@@ -150,7 +152,15 @@ function save() {
       error.value = prefix + '请填写有效的满额门槛。'
       return
     }
+    const minimumRealPaidCount = props.campaign.virtualGroupEnabled && !skip.value && people > 2
+      ? tier.minimumRealPaidCount : ''
+    if (minimumRealPaidCount !== '' && (!Number.isSafeInteger(minimumRealPaidCount)
+      || minimumRealPaidCount < 2 || minimumRealPaidCount >= people)) {
+      error.value = prefix + '最低真实付款人数须至少为 2 人，且小于成团人数。'
+      return
+    }
     validated.push({
+      minimumRealPaidCount: minimumRealPaidCount === '' ? null : minimumRealPaidCount,
       targetCount: people, memberPrice: tier.memberPrice,
       leaderPrice: skip.value ? undefined : tier.leaderPrice || undefined, strategy: tier.strategy,
       amount: tier.strategy === 'N' ? tier.memberPrice : tier.amount,
@@ -199,6 +209,11 @@ function addTier() {
       <div class="workflow-form-grid">
         <label v-if="!skip" class="field-label">成团人数
           <input v-model.number="tier.targetCount" class="field-input" type="number" :min="minPeople" :max="maxPeople" required>
+        </label>
+        <label v-if="campaign.virtualGroupEnabled && !skip && Number(tier.targetCount) > 2" class="field-label">
+          最低真实付款人数（留空关闭虚拟成团）
+          <input v-model.number="tier.minimumRealPaidCount" class="field-input" type="number"
+            min="2" :max="Number(tier.targetCount) - 1" step="1">
         </label>
         <label class="field-label">优惠方式
           <select v-model="tier.strategy" class="field-input">

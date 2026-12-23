@@ -33,6 +33,7 @@ export type Strategy = keyof typeof STRATEGY_LABELS
 export type SubmissionStatus = keyof typeof SUBMISSION_LABELS
 
 export interface CampaignDraft extends ActivityCustomerRule, ActivityAudience {
+  virtualGroupEnabled?: boolean
   name: string
   description: string
   enrollStart: string
@@ -73,6 +74,7 @@ export interface CampaignGrant {
 }
 
 export interface CampaignTier {
+  minimumRealPaidCount?: number | null
   people: number
   strategy: Strategy
   amount: string | number

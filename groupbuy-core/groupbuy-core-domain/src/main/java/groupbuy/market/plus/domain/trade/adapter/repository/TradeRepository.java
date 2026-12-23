@@ -216,6 +216,12 @@ public interface TradeRepository {
      */
     List<String> getTimeoutTeamIdList();
 
+    /** 分批查询补报截止后可能虚拟成团的组队。 */
+    List<TimedOutMallTeamVO> findMallTeamsReadyForVirtualCompletion();
+
+    /** 在锁住组队后重新校验，成团、关单和结果通知必须一次提交。 */
+    boolean completeExpiredVirtualTeam(ActivityOwnerVO owner, String teamId);
+
     /** 将超时且没有有效订单的旧链路组队标记为失败，返回更新数量。 */
     int failExpiredLegacyTeams();
 

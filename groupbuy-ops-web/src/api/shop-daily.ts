@@ -39,6 +39,7 @@ export function isDiscountStrategy(value: unknown): value is Strategy {
 }
 
 export interface DailyTier {
+  minimumRealPaidCount?: number | null
   targetCount: number
   memberPrice: Money
   leaderPrice?: Money | null

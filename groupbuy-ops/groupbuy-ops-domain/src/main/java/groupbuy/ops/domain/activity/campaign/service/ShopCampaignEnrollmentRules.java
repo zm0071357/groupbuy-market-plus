@@ -49,8 +49,9 @@ public final class ShopCampaignEnrollmentRules {
             previous = member;
             Strategy selected = strategy(tier.strategy());
             BigDecimal amount = tier.amount() == null && selected == Strategy.N ? member : tier.amount();
-            rules.add(new Tier(tier.targetCount(), selected, amount, tier.threshold()));
-            prices.add(new PriceTier(tier.targetCount(), member, leader, selected.name(), amount, tier.threshold()));
+            rules.add(new Tier(tier.targetCount(), selected, amount, tier.threshold(), tier.minimumRealPaidCount()));
+            prices.add(new PriceTier(tier.targetCount(), member, leader, selected.name(), amount, tier.threshold(),
+                    tier.minimumRealPaidCount()));
         }
         try {
             CampaignRules.offer(new Offer(input.skuId(), play, input.validMinutes(), rules), campaign.draft().rules());
