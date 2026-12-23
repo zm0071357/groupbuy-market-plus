@@ -5,6 +5,7 @@ import { ChevronLeft, RefreshCw } from 'lucide-vue-next'
 import { MerchantApiError } from '../../api/merchant'
 import { developerMallsApi, type DeveloperMall } from '../../api/developer-malls'
 import Button from '../../components/ui/Button.vue'
+import MallBearerPolicyPanel from '../../components/developer-malls/MallBearerPolicyPanel.vue'
 import MallCredentialPanel from '../../components/developer-malls/MallCredentialPanel.vue'
 import MallEndpointPanel from '../../components/developer-malls/MallEndpointPanel.vue'
 import MallSkuServicePanel from '../../components/developer-malls/MallSkuServicePanel.vue'
@@ -16,6 +17,7 @@ import '../../components/developer-malls/developer-malls.css'
 const route = useRoute()
 const mallId = computed(() => String(route.params.mallId))
 const mall = ref<DeveloperMall | null>(null)
+const globalBearerEnabled = ref<boolean | null>(null)
 const loading = ref(false)
 const error = ref('')
 const unavailable = ref(false)
@@ -27,6 +29,7 @@ async function load() {
   request = current
   const id = mallId.value
   mall.value = null
+  globalBearerEnabled.value = null
   loading.value = true
   error.value = ''
   unavailable.value = false
@@ -81,10 +84,14 @@ onUnmounted(() => request?.abort())
     <template v-else-if="mall">
       <MallCredentialPanel v-if="mall.owner || mall.permissions.includes('CREDENTIAL')" :mall-id="mall.mallId" />
       <template v-if="mall.owner || mall.permissions.includes('CONFIGURATION')">
-        <MallEndpointPanel :key="'authorization-' + mall.mallId" kind="shopAuthorization" :mall-id="mall.mallId" />
-        <MallEndpointPanel :key="'directory-' + mall.mallId" kind="shopDirectory" :mall-id="mall.mallId" />
-        <MallSkuServicePanel :key="'sku-' + mall.mallId" :mall-id="mall.mallId" />
-        <MallEndpointPanel :key="'customer-profile-' + mall.mallId" kind="customerProfile" :mall-id="mall.mallId" />
+        <MallBearerPolicyPanel :key="'bearer-' + mall.mallId" v-model="globalBearerEnabled" :mall-id="mall.mallId" />
+        <MallEndpointPanel :key="'authorization-' + mall.mallId" kind="shopAuthorization"
+          :mall-id="mall.mallId" :global-enabled="globalBearerEnabled" />
+        <MallEndpointPanel :key="'directory-' + mall.mallId" kind="shopDirectory"
+          :mall-id="mall.mallId" :global-enabled="globalBearerEnabled" />
+        <MallSkuServicePanel :key="'sku-' + mall.mallId" :mall-id="mall.mallId" :global-enabled="globalBearerEnabled" />
+        <MallEndpointPanel :key="'customer-profile-' + mall.mallId" kind="customerProfile"
+          :mall-id="mall.mallId" :global-enabled="globalBearerEnabled" />
       </template>
       <MallTeamPanel v-if="mall.owner" :mall-id="mall.mallId" />
       <RouterLink v-else :to="{ name: 'developer-collaboration' }" class="developer-back">

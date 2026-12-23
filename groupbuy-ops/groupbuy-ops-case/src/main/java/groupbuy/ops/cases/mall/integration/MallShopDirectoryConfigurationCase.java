@@ -4,8 +4,6 @@ import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepos
 import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallShopDirectoryConfigurationRepository;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallShopDirectoryConfigurationRepository.View;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.stereotype.Service;
 
@@ -18,32 +16,33 @@ public class MallShopDirectoryConfigurationCase {
     private final DeveloperMallService malls;
     private final IDeveloperMallRepository developerMalls;
     private final MallShopDirectoryConfigurationRepository configurations;
+    private final MallBearerPolicyCase bearerPolicy;
 
     public MallShopDirectoryConfigurationCase(DeveloperMallService malls, IDeveloperMallRepository developerMalls,
-                                               MallShopDirectoryConfigurationRepository configurations) {
+                                               MallShopDirectoryConfigurationRepository configurations,
+                                               MallBearerPolicyCase bearerPolicy) {
         this.malls = malls;
         this.developerMalls = developerMalls;
         this.configurations = configurations;
+        this.bearerPolicy = bearerPolicy;
     }
 
     /** 按当前开发者权限读取商城配置。 */
     public View get(long actor, String mallId) {
         malls.requirePermission(mallId, actor, CONFIGURATION);
-        return configurations.findView(mallId).orElseGet(() -> new View(null, false));
+        return configurations.findView(mallId).orElseGet(() -> new View(null, false, false));
     }
 
-    /** 配置变更要求提供对应新地址的凭证。 */
-    public View save(long actor, String mallId, String directoryUrl, String credential) {
+    /** 保存独立开关，地址变化时仅使用为新地址填写的凭证。 */
+    public View save(long actor, String mallId, String directoryUrl, String credential, Boolean bearerEnabled) {
         return developerMalls.withLockedMall(mallId, mall -> {
             malls.requirePermission(mallId, actor, CONFIGURATION);
-            if (credential == null) {
-                return configurations.findView(mallId)
-                        .filter(view -> view.credentialConfigured() && view.directoryUrl().equals(directoryUrl))
-                        .orElseThrow(() -> new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER,
-                                "首次配置或变更店铺资料服务地址时，请提供新的服务凭证"));
-            }
-            configurations.save(mallId, directoryUrl, credential);
-            return new View(directoryUrl, true);
+            View previous = configurations.findView(mallId).orElseGet(() -> new View(null, false, false));
+            var update = MallEndpointBearerChange.resolve("店铺资料服务", directoryUrl, credential, bearerEnabled,
+                    previous.directoryUrl(), previous.bearerEnabled(), previous.credentialConfigured(),
+                    bearerPolicy.isGlobalEnabled(mallId));
+            configurations.save(mallId, directoryUrl, credential, update.enabled(), update.retainCredential());
+            return new View(directoryUrl, update.hasCredential(credential), update.enabled());
         });
     }
 }

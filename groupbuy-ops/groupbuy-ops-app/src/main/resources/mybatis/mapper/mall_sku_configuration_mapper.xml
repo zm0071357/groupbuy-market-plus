@@ -1,30 +1,73 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="groupbuy.ops.infrastructure.dao.MallSkuConfigurationDao">
-    <resultMap id="addresses" type="groupbuy.ops.infrastructure.dao.MallSkuConfigurationDao$Addresses">
+    <resultMap id="settings" type="groupbuy.ops.infrastructure.dao.MallSkuConfigurationDao$Settings">
         <constructor>
             <arg column="search_url" javaType="java.lang.String"/>
             <arg column="verify_url" javaType="java.lang.String"/>
+            <arg column="search_credential_configured" javaType="_boolean"/>
+            <arg column="verify_credential_configured" javaType="_boolean"/>
+            <arg column="search_bearer_enabled" javaType="_boolean"/>
+            <arg column="verify_bearer_enabled" javaType="_boolean"/>
+            <arg column="legacy_shared_credential" javaType="_boolean"/>
         </constructor>
     </resultMap>
     <resultMap id="stored" type="groupbuy.ops.infrastructure.dao.MallSkuConfigurationDao$Stored">
         <constructor>
             <arg column="search_url" javaType="java.lang.String"/>
             <arg column="verify_url" javaType="java.lang.String"/>
-            <arg column="credential_ciphertext" javaType="_byte[]"/>
+            <arg column="search_credential_ciphertext" javaType="_byte[]"/>
+            <arg column="verify_credential_ciphertext" javaType="_byte[]"/>
+            <arg column="search_effective_bearer_enabled" javaType="_boolean"/>
+            <arg column="verify_effective_bearer_enabled" javaType="_boolean"/>
+            <arg column="search_credential_legacy" javaType="_boolean"/>
+            <arg column="verify_credential_legacy" javaType="_boolean"/>
+            <arg column="legacy_search_url" javaType="java.lang.String"/>
+            <arg column="legacy_verify_url" javaType="java.lang.String"/>
         </constructor>
     </resultMap>
-    <select id="findAddresses" resultMap="addresses">
-        SELECT search_url, verify_url FROM ops_mall_sku_service WHERE mall_id = #{mallId}
+    <select id="findSettings" resultMap="settings">
+        SELECT search_url, verify_url, search_bearer_enabled, verify_bearer_enabled,
+               search_credential_ciphertext IS NOT NULL AS search_credential_configured,
+               verify_credential_ciphertext IS NOT NULL AS verify_credential_configured,
+               legacy_shared_mode AS legacy_shared_credential
+        FROM ops_mall_sku_service WHERE mall_id = #{mallId}
     </select>
     <select id="find" resultMap="stored">
-        SELECT search_url, verify_url, credential_ciphertext FROM ops_mall_sku_service WHERE mall_id = #{mallId}
+        SELECT sku.search_url, sku.verify_url, sku.search_credential_ciphertext, sku.verify_credential_ciphertext,
+               sku.search_credential_legacy, sku.verify_credential_legacy, sku.legacy_search_url, sku.legacy_verify_url,
+               (sku.search_bearer_enabled OR COALESCE(policy.global_enabled, FALSE)) AS search_effective_bearer_enabled,
+               (sku.verify_bearer_enabled OR COALESCE(policy.global_enabled, FALSE)) AS verify_effective_bearer_enabled
+        FROM ops_mall_sku_service sku
+        LEFT JOIN ops_mall_bearer_policy policy ON sku.mall_id = policy.mall_id
+        WHERE sku.mall_id = #{mallId}
     </select>
-    <!-- 两个地址和密文必须一起更新，密文绑定变更后的两个地址。 -->
+    <sql id="retainLegacyBinding">
+        (#{search.retainCredential} AND search_credential_legacy)
+        OR (#{verify.retainCredential} AND verify_credential_legacy)
+    </sql>
+    <!-- 未提交的端点保留其原配置。快照清理依赖更新前的旧绑定标记，必须先于标记赋值。 -->
     <insert id="save">
-        INSERT INTO ops_mall_sku_service (mall_id, search_url, verify_url, credential_ciphertext)
-        VALUES (#{mallId}, #{searchUrl}, #{verifyUrl}, #{credential})
-        ON DUPLICATE KEY UPDATE search_url = #{searchUrl}, verify_url = #{verifyUrl},
-                                credential_ciphertext = #{credential}
+        INSERT INTO ops_mall_sku_service
+            (mall_id, search_url, verify_url, search_credential_ciphertext, verify_credential_ciphertext,
+             search_bearer_enabled, verify_bearer_enabled, legacy_shared_mode)
+        VALUES (#{mallId}, #{search.url,jdbcType=VARCHAR}, #{verify.url,jdbcType=VARCHAR},
+                #{search.credential,jdbcType=VARBINARY}, #{verify.credential,jdbcType=VARBINARY},
+                #{search.bearerEnabled}, #{verify.bearerEnabled}, #{legacySharedMode})
+        ON DUPLICATE KEY UPDATE
+            search_url = CASE WHEN #{search.submitted} THEN #{search.url,jdbcType=VARCHAR} ELSE search_url END,
+            verify_url = CASE WHEN #{verify.submitted} THEN #{verify.url,jdbcType=VARCHAR} ELSE verify_url END,
+            search_bearer_enabled = CASE WHEN #{search.submitted} THEN #{search.bearerEnabled} ELSE search_bearer_enabled END,
+            verify_bearer_enabled = CASE WHEN #{verify.submitted} THEN #{verify.bearerEnabled} ELSE verify_bearer_enabled END,
+            search_credential_ciphertext = CASE WHEN #{search.retainCredential} THEN search_credential_ciphertext
+                                               ELSE #{search.credential,jdbcType=VARBINARY} END,
+            verify_credential_ciphertext = CASE WHEN #{verify.retainCredential} THEN verify_credential_ciphertext
+                                               ELSE #{verify.credential,jdbcType=VARBINARY} END,
+            credential_ciphertext = NULL,
+            legacy_search_url = CASE WHEN <include refid="retainLegacyBinding"/> THEN legacy_search_url ELSE NULL END,
+            legacy_verify_url = CASE WHEN <include refid="retainLegacyBinding"/> THEN legacy_verify_url ELSE NULL END,
+            search_credential_legacy = #{search.retainCredential} AND search_credential_legacy,
+            verify_credential_legacy = #{verify.retainCredential} AND verify_credential_legacy,
+            legacy_shared_mode = #{legacySharedMode}
     </insert>
 </mapper>

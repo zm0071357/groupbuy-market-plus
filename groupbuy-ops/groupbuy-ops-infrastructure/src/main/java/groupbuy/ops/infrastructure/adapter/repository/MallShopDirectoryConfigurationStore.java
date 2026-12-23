@@ -55,14 +55,20 @@ public class MallShopDirectoryConfigurationStore implements MallShopDirectoryCon
 
     @Override
     public Optional<View> findView(String mallId) {
-        return Optional.ofNullable(dao.findUrl(mallId)).map(url -> new View(url, true));
+        return Optional.ofNullable(dao.findSettings(mallId))
+                .map(settings -> new View(settings.directoryUrl(), settings.credentialConfigured(), settings.bearerEnabled()));
     }
 
     @Override
-    public void save(String mallId, String directoryUrl, String credential) {
-        if (!isAllowed(directoryUrl) || credential == null || credential.length() < 32 || credential.length() > 512
-                || !credential.matches("[A-Za-z0-9._~+/\\-]+=*")) {
+    public void save(String mallId, String directoryUrl, String credential, boolean bearerEnabled,
+                     boolean retainCredential) {
+        if (!isAllowed(directoryUrl) || (credential != null && (credential.length() < 32
+                || credential.length() > 512 || !credential.matches("[A-Za-z0-9._~+/-]+=*")))) {
             throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "店铺资料服务地址或凭证不符合接入要求");
+        }
+        if (credential == null) {
+            dao.save(mallId, directoryUrl, null, bearerEnabled, retainCredential);
+            return;
         }
         if (key == null) {
             throw new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE, "店铺资料服务配置暂不可用");
@@ -73,7 +79,7 @@ public class MallShopDirectoryConfigurationStore implements MallShopDirectoryCon
             byte[] encrypted = cipher(Cipher.ENCRYPT_MODE, mallId, directoryUrl, nonce)
                     .doFinal(credential.getBytes(StandardCharsets.UTF_8));
             dao.save(mallId, directoryUrl, ByteBuffer.allocate(nonce.length + encrypted.length)
-                    .put(nonce).put(encrypted).array());
+                    .put(nonce).put(encrypted).array(), bearerEnabled, false);
         } catch (GeneralSecurityException failure) {
             throw new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE, "店铺资料服务配置暂不可用");
         }
@@ -82,8 +88,14 @@ public class MallShopDirectoryConfigurationStore implements MallShopDirectoryCon
     /** 供出站调用读取，重新检查当前部署允许的目标。 */
     public Destination destination(String mallId) {
         var stored = dao.find(mallId);
-        if (key == null || stored == null || !isAllowed(stored.directoryUrl())
-                || stored.credential() == null || stored.credential().length <= NONCE_BYTES + 16) {
+        if (stored == null || !isAllowed(stored.directoryUrl())) {
+            throw MallShopDirectoryPort.unavailable();
+        }
+        URI uri = URI.create(stored.directoryUrl());
+        if (!stored.effectiveBearerEnabled()) {
+            return new Destination(uri, null);
+        }
+        if (key == null || stored.credential() == null || stored.credential().length <= NONCE_BYTES + 16) {
             throw MallShopDirectoryPort.unavailable();
         }
         var packed = ByteBuffer.wrap(stored.credential());
@@ -94,7 +106,7 @@ public class MallShopDirectoryConfigurationStore implements MallShopDirectoryCon
         try {
             String credential = new String(cipher(Cipher.DECRYPT_MODE, mallId, stored.directoryUrl(), nonce)
                     .doFinal(ciphertext), StandardCharsets.UTF_8);
-            return new Destination(URI.create(stored.directoryUrl()), credential);
+            return new Destination(uri, credential);
         } catch (GeneralSecurityException failure) {
             throw MallShopDirectoryPort.unavailable();
         }

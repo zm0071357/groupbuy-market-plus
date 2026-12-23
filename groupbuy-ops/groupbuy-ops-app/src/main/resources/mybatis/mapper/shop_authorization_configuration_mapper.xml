@@ -1,21 +1,37 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="groupbuy.ops.infrastructure.dao.ShopAuthorizationConfigurationDao">
+    <resultMap id="settings" type="groupbuy.ops.infrastructure.dao.ShopAuthorizationConfigurationDao$Settings">
+        <constructor>
+            <arg column="verification_url" javaType="java.lang.String"/>
+            <arg column="credential_configured" javaType="_boolean"/>
+            <arg column="bearer_enabled" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+    <select id="findSettings" resultMap="settings">
+        SELECT verification_url, credential_ciphertext IS NOT NULL AS credential_configured, bearer_enabled
+        FROM ops_shop_authorization_configuration WHERE mall_id = #{mallId}
+    </select>
     <resultMap id="stored" type="groupbuy.ops.infrastructure.dao.ShopAuthorizationConfigurationDao$Stored">
         <constructor>
             <arg column="verification_url" javaType="java.lang.String"/>
             <arg column="credential_ciphertext" javaType="_byte[]"/>
+            <arg column="effective_bearer_enabled" javaType="_boolean"/>
         </constructor>
     </resultMap>
-    <select id="findUrl" resultType="java.lang.String">
-        SELECT verification_url FROM ops_shop_authorization_configuration WHERE mall_id = #{mallId}
-    </select>
     <select id="find" resultMap="stored">
-        SELECT verification_url, credential_ciphertext FROM ops_shop_authorization_configuration WHERE mall_id = #{mallId}
+        SELECT endpoint.verification_url, endpoint.credential_ciphertext,
+               (endpoint.bearer_enabled OR COALESCE(policy.global_enabled, FALSE)) AS effective_bearer_enabled
+        FROM ops_shop_authorization_configuration endpoint
+        LEFT JOIN ops_mall_bearer_policy policy ON endpoint.mall_id = policy.mall_id
+        WHERE endpoint.mall_id = #{mallId}
     </select>
+    <!-- 业务层在商城锁内比对地址，相同地址且未提交新凭证时保留原密文。 -->
     <insert id="save">
-        INSERT INTO ops_shop_authorization_configuration (mall_id, verification_url, credential_ciphertext)
-        VALUES (#{mallId}, #{url}, #{credential})
-        ON DUPLICATE KEY UPDATE verification_url = #{url}, credential_ciphertext = #{credential}
+        INSERT INTO ops_shop_authorization_configuration (mall_id, verification_url, credential_ciphertext, bearer_enabled)
+        VALUES (#{mallId}, #{url}, #{credential,jdbcType=VARBINARY}, #{bearerEnabled})
+        ON DUPLICATE KEY UPDATE verification_url = #{url}, bearer_enabled = #{bearerEnabled},
+            credential_ciphertext = CASE WHEN #{retainCredential} THEN credential_ciphertext
+                                         ELSE #{credential,jdbcType=VARBINARY} END
     </insert>
 </mapper>

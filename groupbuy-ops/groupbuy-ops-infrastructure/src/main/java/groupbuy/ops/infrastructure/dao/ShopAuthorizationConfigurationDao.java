@@ -2,17 +2,19 @@ package groupbuy.ops.infrastructure.dao;
 
 import org.apache.ibatis.annotations.Param;
 
-/** 保存商城授权核验配置及加密后的服务凭证。 */
+/** 保存商城店铺授权核验地址及加密后的服务凭证。 */
 public interface ShopAuthorizationConfigurationDao {
-    /** 返回首页可展示的核验地址。 */
-    String findUrl(@Param("mallId") String mallId);
+    /** 查询开发者可见的地址及开关和凭证状态。 */
+    Settings findSettings(@Param("mallId") String mallId);
 
-    /** 返回用于服务端核验的配置。 */
+    /** 查询出站请求所需的地址、有效开关及凭证密文。 */
     Stored find(@Param("mallId") String mallId);
 
-    /** 按商城原子更新核验地址和密文。 */
-    void save(@Param("mallId") String mallId, @Param("url") String url, @Param("credential") byte[] credential);
+    /** 原子更新商城地址、开关和密文，保留旧密文时须沿用原地址。 */
+    void save(@Param("mallId") String mallId, @Param("url") String url, @Param("credential") byte[] credential,
+              @Param("bearerEnabled") boolean bearerEnabled, @Param("retainCredential") boolean retainCredential);
 
-    /** 仅供基础设施读取的配置数据。 */
-    record Stored(String verificationUrl, byte[] credential) {}
+    record Settings(String verificationUrl, boolean credentialConfigured, boolean bearerEnabled) {}
+
+    record Stored(String verificationUrl, byte[] credential, boolean effectiveBearerEnabled) {}
 }

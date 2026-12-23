@@ -2,9 +2,11 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { developerMallsApi, type MallEndpointConfig, type MallEndpointKind } from '../../api/developer-malls'
 import Button from '../ui/Button.vue'
+import MallEndpointFields from './MallEndpointFields.vue'
+import { createEndpointDraft, hasEndpointEdits, validateEndpointConfiguration } from './endpoint-configuration'
 import { developerMallError } from './useCursorPage'
 
-const props = defineProps<{ mallId: string; kind: MallEndpointKind }>()
+const props = defineProps<{ mallId: string; kind: MallEndpointKind; globalEnabled: boolean | null }>()
 const { title, urlLabel, panelId, description } = {
   shopAuthorization: {
     title: '店铺授权核验',
@@ -26,24 +28,23 @@ const { title, urlLabel, panelId, description } = {
   },
 }[props.kind]
 const saved = ref<MallEndpointConfig>()
-const formUrl = ref('')
-const credential = ref('')
+const draft = ref(createEndpointDraft())
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
 const success = ref('')
 let request: AbortController | undefined
 
-const credentialRequired = computed(() => !saved.value?.credentialConfigured || formUrl.value !== saved.value.url)
-const dirty = computed(() => formUrl.value !== (saved.value?.url ?? '') || Boolean(credential.value))
-const credentialHelp = computed(() => credentialRequired.value
-  ? '首次配置或更换地址时，请填写新凭证。'
-  : '已配置凭证，留空可继续使用。')
+const dirty = computed(() => hasEndpointEdits(draft.value, saved.value))
 
 function assign(config: MallEndpointConfig) {
   saved.value = config
-  formUrl.value = config.url ?? ''
-  credential.value = ''
+  draft.value = createEndpointDraft(config)
+}
+
+function resetFeedback() {
+  error.value = ''
+  success.value = ''
 }
 
 async function load() {
@@ -51,7 +52,7 @@ async function load() {
   const current = new AbortController()
   request = current
   loading.value = true
-  error.value = ''
+  resetFeedback()
   try {
     const config = await developerMallsApi.getMallEndpoint(props.mallId, props.kind, current.signal)
     if (!current.signal.aborted) assign(config)
@@ -62,38 +63,20 @@ async function load() {
   }
 }
 
-function validationError() {
-  let url: URL
-  try {
-    url = new URL(formUrl.value)
-  } catch {
-    return `请输入完整的 HTTPS ${urlLabel}。`
-  }
-  if (!formUrl.value.startsWith('https://') || url.protocol !== 'https:' || url.username || url.password || /[?#]/.test(formUrl.value)) {
-    return `请输入完整的 HTTPS ${urlLabel}，地址中不能包含登录信息、查询参数或片段。`
-  }
-  if (formUrl.value.length > 1024) return `${urlLabel}最多 1024 个字符。`
-  if (!credential.value && credentialRequired.value) return '请填写服务凭证。'
-  if (credential.value && (credential.value.length < 32 || credential.value.length > 512 || !/^[A-Za-z0-9._~+\/-]+=*$/.test(credential.value))) {
-    return '服务凭证须为 32 至 512 个符合 Bearer 凭证格式的字符。'
-  }
-  return ''
-}
-
 async function save() {
-  if (!saved.value || saving.value || !dirty.value) return
-  success.value = ''
-  error.value = validationError()
+  if (!saved.value || props.globalEnabled === null || saving.value || !dirty.value) return
+  resetFeedback()
+  error.value = validateEndpointConfiguration(draft.value, saved.value, props.globalEnabled, urlLabel)
   if (error.value) return
 
   const current = new AbortController()
   request = current
   saving.value = true
-  const serviceCredential = credential.value ? { credential: credential.value } : {}
+  const { url, credential, bearerEnabled } = draft.value
 
   try {
     const config = await developerMallsApi.saveMallEndpoint(
-      props.mallId, props.kind, { url: formUrl.value, ...serviceCredential }, current.signal,
+      props.mallId, props.kind, { url, bearerEnabled, credential: credential || undefined }, current.signal,
     )
     if (current.signal.aborted) return
     assign(config)
@@ -121,31 +104,15 @@ onUnmounted(() => request?.abort())
         <p class="form-error" role="alert">{{ error }}</p>
         <div><Button variant="secondary" @click="load">重试</Button></div>
       </div>
-      <form v-else class="developer-form" :aria-busy="saving" @submit.prevent="save" @input="success = ''">
-        <label class="field-label">HTTPS {{ urlLabel }}
-          <input
-            v-model.trim="formUrl" class="field-input technical-id" type="url" required
-            maxlength="1024" autocomplete="off" spellcheck="false" :disabled="saving"
-          />
-        </label>
-        <label class="field-label">服务凭证
-          <input
-            v-model="credential" class="field-input technical-id" type="password" :required="credentialRequired"
-            minlength="32" maxlength="512" autocomplete="new-password" spellcheck="false"
-            :disabled="saving" :aria-describedby="panelId + '-credential-help'"
-          />
-          <span :id="panelId + '-credential-help'" class="developer-row-meta credential-help">{{ credentialHelp }}</span>
-        </label>
+      <form v-else class="developer-form" :aria-busy="saving" novalidate @submit.prevent="save" @input="resetFeedback">
+        <MallEndpointFields v-model="draft" :id="panelId" :url-label="'HTTPS ' + urlLabel"
+          :saved="saved" :global-enabled="globalEnabled" :saving="saving" url-required />
         <p v-if="error" class="form-error" role="alert">{{ error }}</p>
         <p v-if="success" class="developer-feedback" role="status">{{ success }}</p>
         <div class="developer-actions">
-          <Button type="submit" :disabled="saving || !dirty">{{ saving ? '正在保存…' : '保存配置' }}</Button>
+          <Button type="submit" :disabled="globalEnabled === null || saving || !dirty">{{ saving ? '正在保存…' : '保存配置' }}</Button>
         </div>
       </form>
     </div>
   </section>
 </template>
-
-<style scoped>
-.credential-help { font-weight: 400; }
-</style>

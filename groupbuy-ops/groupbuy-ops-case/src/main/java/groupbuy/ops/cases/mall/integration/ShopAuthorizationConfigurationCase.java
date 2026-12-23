@@ -4,8 +4,6 @@ import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepos
 import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.domain.mall.integration.adapter.repository.ShopAuthorizationConfigurationRepository;
 import groupbuy.ops.domain.mall.integration.adapter.repository.ShopAuthorizationConfigurationRepository.View;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.stereotype.Service;
 
@@ -18,32 +16,33 @@ public class ShopAuthorizationConfigurationCase {
     private final DeveloperMallService malls;
     private final IDeveloperMallRepository developerMalls;
     private final ShopAuthorizationConfigurationRepository configurations;
+    private final MallBearerPolicyCase bearerPolicy;
 
     public ShopAuthorizationConfigurationCase(DeveloperMallService malls, IDeveloperMallRepository developerMalls,
-                                               ShopAuthorizationConfigurationRepository configurations) {
+                                               ShopAuthorizationConfigurationRepository configurations,
+                                               MallBearerPolicyCase bearerPolicy) {
         this.malls = malls;
         this.developerMalls = developerMalls;
         this.configurations = configurations;
+        this.bearerPolicy = bearerPolicy;
     }
 
     /** 返回核验地址和凭证是否已配置。 */
     public View get(long actor, String mallId) {
         malls.requirePermission(mallId, actor, CONFIGURATION);
-        return configurations.findView(mallId).orElseGet(() -> new View(null, false));
+        return configurations.findView(mallId).orElseGet(() -> new View(null, false, false));
     }
 
-    /** 地址变更时必须同时更换服务凭证，避免将原凭证发往新地址。 */
-    public View save(long actor, String mallId, String verificationUrl, String credential) {
+    /** 保存独立开关，地址变化时仅使用为新地址填写的凭证。 */
+    public View save(long actor, String mallId, String verificationUrl, String credential, Boolean bearerEnabled) {
         return developerMalls.withLockedMall(mallId, mall -> {
             malls.requirePermission(mallId, actor, CONFIGURATION);
-            if (credential == null) {
-                return configurations.findView(mallId)
-                        .filter(view -> view.credentialConfigured() && view.verificationUrl().equals(verificationUrl))
-                        .orElseThrow(() -> new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER,
-                                "首次配置或更换核验地址时，请提供新的核验凭证"));
-            }
-            configurations.save(mallId, verificationUrl, credential);
-            return new View(verificationUrl, true);
+            View previous = configurations.findView(mallId).orElseGet(() -> new View(null, false, false));
+            var update = MallEndpointBearerChange.resolve("店铺授权核验", verificationUrl, credential, bearerEnabled,
+                    previous.verificationUrl(), previous.bearerEnabled(), previous.credentialConfigured(),
+                    bearerPolicy.isGlobalEnabled(mallId));
+            configurations.save(mallId, verificationUrl, credential, update.enabled(), update.retainCredential());
+            return new View(verificationUrl, update.hasCredential(credential), update.enabled());
         });
     }
 }

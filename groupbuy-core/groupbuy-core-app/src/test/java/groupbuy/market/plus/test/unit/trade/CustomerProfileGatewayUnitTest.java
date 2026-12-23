@@ -111,21 +111,24 @@ public class CustomerProfileGatewayUnitTest {
     }
 
     @Test
-    public void sameUserIsQueriedAtEachMallsEndpointWithItsOwnCredential() throws Exception {
+    public void sameUserUsesEachMallsEndpointAndBearerSetting() throws Exception {
         String urlA = "https://mall-a.example/profile";
         String urlB = "https://mall-b.example/eligibility=customer";
+        String urlC = "https://mall-c.example/profile";
         String tokenA = "a".repeat(32);
         String tokenB = "b".repeat(32);
         byte[] key = new byte[32];
         var dao = mock(CustomerProfileConfigurationDao.class);
         when(dao.find("mall-a")).thenReturn(configured("mall-a", urlA, tokenA, key));
         when(dao.find("mall-b")).thenReturn(configured("mall-b", urlB, tokenB, key));
+        byte[] retainedCredential = configured("mall-c", urlC, tokenA, key).credentialCiphertext();
+        when(dao.find("mall-c")).thenReturn(new CustomerProfileConfiguration(urlC, retainedCredential, false));
         // 即使数据库误关联了配置，其他商城也无法用该凭证发起请求。
         when(dao.find("mall-copy")).thenReturn(configured("mall-a", urlA, tokenA, key));
         // 仅给其他商城放行的地址不能被当前商城使用。
         when(dao.find("mall-outside")).thenReturn(configured("mall-outside", urlA, tokenB, key));
         var reader = new CustomerProfileConfigurationReader(dao,
-                "mall-a=" + urlA + ",mall-b=" + urlB + ",mall-copy=" + urlA,
+                "mall-a=" + urlA + ",mall-b=" + urlB + ",mall-c=" + urlC + ",mall-copy=" + urlA,
                 Base64.getEncoder().encodeToString(key));
         List<Request> requests = new ArrayList<>();
         List<String> logs = new ArrayList<>();
@@ -145,16 +148,56 @@ public class CustomerProfileGatewayUnitTest {
 
         assertEquals(Long.valueOf(3), gateway.findByMallIdAndUserId("mall-a", "buyer+b").orElseThrow().completedOrderCount());
         assertEquals(Long.valueOf(4), gateway.findByMallIdAndUserId("mall-b", "buyer+b").orElseThrow().completedOrderCount());
+        assertEquals(Long.valueOf(4), gateway.findByMallIdAndUserId("mall-c", "buyer+b").orElseThrow().completedOrderCount());
         assertTrue(gateway.findByMallIdAndUserId("mall-unconfigured", "buyer+b").isEmpty());
         assertTrue(gateway.findByMallIdAndUserId("mall-copy", "buyer+b").isEmpty());
         assertTrue(gateway.findByMallIdAndUserId("mall-outside", "buyer+b").isEmpty());
 
-        assertEquals(List.of(urlA + "?userId=buyer%2Bb", urlB + "?userId=buyer%2Bb"),
+        assertEquals(List.of(urlA + "?userId=buyer%2Bb", urlB + "?userId=buyer%2Bb", urlC + "?userId=buyer%2Bb"),
                 requests.stream().map(request -> request.url().toString()).toList());
         assertEquals(List.of("Bearer " + tokenA, "Bearer " + tokenB),
-                requests.stream().map(request -> request.header("Authorization")).toList());
+                requests.subList(0, 2).stream().map(request -> request.header("Authorization")).toList());
+        assertNull(requests.get(2).header("Authorization"));
         assertTrue(logs.isEmpty());
         assertNull(query);
+    }
+
+    @Test
+    public void callsApprovedMallEndpointWithNoAuthorizationWhenBearerIsDisabled() {
+        String url = "https://mall-a.example/profile";
+        var dao = mock(CustomerProfileConfigurationDao.class);
+        when(dao.find("mall-a")).thenReturn(new CustomerProfileConfiguration(url, null, false));
+        var reader = new CustomerProfileConfigurationReader(dao, "mall-a=" + url, "");
+        List<Request> requests = new ArrayList<>();
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(chain -> {
+            var request = chain.request();
+            requests.add(request);
+            return new Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(ResponseBody.create(MediaType.parse("application/json"), PROFILE)).build();
+        }).build();
+
+        var gateway = new CustomerProfileGateway(client, new ObjectMapper(), reader, "", "");
+        assertEquals(Long.valueOf(3), gateway.findByMallIdAndUserId("mall-a", "buyer").orElseThrow().completedOrderCount());
+        assertEquals(1, requests.size());
+        assertEquals(url + "?userId=buyer", requests.get(0).url().toString());
+        assertNull(requests.get(0).header("Authorization"));
+    }
+
+    @Test
+    public void doesNotCallMallWhenRequiredCredentialIsMissingOrInvalid() {
+        String url = "https://mall-a.example/profile";
+        var dao = mock(CustomerProfileConfigurationDao.class);
+        when(dao.find("mall-a")).thenReturn(new CustomerProfileConfiguration(url, null, true),
+                new CustomerProfileConfiguration(url, new byte[60], true));
+        var reader = new CustomerProfileConfigurationReader(dao, "mall-a=" + url,
+                Base64.getEncoder().encodeToString(new byte[32]));
+        OkHttpClient client = new OkHttpClient.Builder().addInterceptor(chain -> {
+            throw new AssertionError("开启 Bearer 时，无有效凭证的请求不能发出");
+        }).build();
+        var gateway = new CustomerProfileGateway(client, new ObjectMapper(), reader, "", "");
+
+        assertTrue(gateway.findByMallIdAndUserId("mall-a", "buyer").isEmpty());
+        assertTrue(gateway.findByMallIdAndUserId("mall-a", "buyer").isEmpty());
     }
 
     @Test
@@ -212,7 +255,11 @@ public class CustomerProfileGatewayUnitTest {
         var configuration = MapperTestSupport.parse("mybatis/mapper/customer_profile_configuration_mapper.xml");
         String select = CustomerProfileConfigurationDao.class.getName() + ".find";
         var parameters = Map.of("mallId", "mall-a");
-        assertTrue(MapperTestSupport.sql(configuration, select, parameters).contains("WHERE mall_id = ?"));
+        String sql = MapperTestSupport.sql(configuration, select, parameters);
+        assertTrue(sql.contains("LEFT JOIN ops_mall_bearer_policy"));
+        assertTrue(sql.contains("p.mall_id = c.mall_id"));
+        assertTrue(sql.contains("c.bearer_enabled = 1 OR p.global_enabled = 1"));
+        assertTrue(sql.contains("WHERE c.mall_id = ?"));
         assertEquals("mallId",
                 configuration.getMappedStatement(select).getBoundSql(parameters).getParameterMappings().get(0).getProperty());
     }
@@ -226,7 +273,7 @@ public class CustomerProfileGatewayUnitTest {
         cipher.updateAAD(("mall-customer-profile\n" + mallId + "\n" + url).getBytes(StandardCharsets.UTF_8));
         byte[] ciphertext = cipher.doFinal(token.getBytes(StandardCharsets.UTF_8));
         return new CustomerProfileConfiguration(url, ByteBuffer.allocate(nonce.length + ciphertext.length)
-                .put(nonce).put(ciphertext).array());
+                .put(nonce).put(ciphertext).array(), true);
     }
 
     private CustomerProfileGateway gateway() {

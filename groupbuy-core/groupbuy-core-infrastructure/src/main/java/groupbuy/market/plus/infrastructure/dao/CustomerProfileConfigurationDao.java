@@ -7,6 +7,6 @@ import org.apache.ibatis.annotations.Param;
 /** 从核心和 OPS 的共享库按已认证商城查询资格接口配置。 */
 @Mapper
 public interface CustomerProfileConfigurationDao {
-    /** 读取同一个商城的一份地址及对应凭证。 */
+    /** 同时读取商城的查询地址、对应凭证与实际 Bearer 开关。 */
     CustomerProfileConfiguration find(@Param("mallId") String mallId);
 }

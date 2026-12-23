@@ -23,7 +23,9 @@ class ShopAuthorizationConfigurationCaseTest {
     private final DeveloperMallService malls = mock(DeveloperMallService.class);
     private final IDeveloperMallRepository developerMalls = mock(IDeveloperMallRepository.class);
     private final ShopAuthorizationConfigurationRepository configurations = mock(ShopAuthorizationConfigurationRepository.class);
-    private final ShopAuthorizationConfigurationCase service = new ShopAuthorizationConfigurationCase(malls, developerMalls, configurations);
+    private final MallBearerPolicyCase policy = mock(MallBearerPolicyCase.class);
+    private final ShopAuthorizationConfigurationCase service =
+            new ShopAuthorizationConfigurationCase(malls, developerMalls, configurations, policy);
 
     @BeforeEach
     void lockMall() {
@@ -35,24 +37,42 @@ class ShopAuthorizationConfigurationCaseTest {
     void permissionIsCheckedBeforeLookingUpConfiguration() {
         doThrow(new MerchantException(MerchantErrorCodeEnum.FORBIDDEN)).when(malls).requirePermission("a", 7, CONFIGURATION);
         assertThrows(MerchantException.class, () -> service.get(7, "a"));
-        assertThrows(MerchantException.class, () -> service.save(7, "a", URL, "a".repeat(32)));
+        assertThrows(MerchantException.class, () -> service.save(7, "a", URL, "a".repeat(32), true));
         verifyNoInteractions(configurations);
     }
 
     @Test
-    void rejectsFirstConfigurationAndNewDestinationWithoutRotatingCredential() {
-        when(configurations.findView("a")).thenReturn(Optional.empty(), Optional.of(new View(URL, true)));
-        assertThrows(MerchantException.class, () -> service.save(7, "a", URL, null));
-        assertThrows(MerchantException.class, () -> service.save(7, "a", "https://shop.example.com/new", null));
-        verify(configurations, never()).save(anyString(), anyString(), any());
+    void rejectsFirstConfigurationAndNewDestinationWithoutCredentialWhenEnabled() {
+        when(configurations.findView("a")).thenReturn(Optional.empty(), Optional.of(new View(URL, true, true)));
+        assertThrows(MerchantException.class, () -> service.save(7, "a", URL, null, true));
+        assertThrows(MerchantException.class, () -> service.save(7, "a", "https://shop.example.com/new", null, null));
+        verify(configurations, never()).save(anyString(), anyString(), any(), anyBoolean(), anyBoolean());
     }
 
     @Test
-    void masksTheSavedCredentialAndPreservesItForUnchangedAddress() {
-        when(configurations.findView("a")).thenReturn(Optional.of(new View(URL, true)));
-        assertEquals(new View(URL, true), service.save(7, "a", URL, null));
-        verify(configurations, never()).save(anyString(), anyString(), any());
-        assertEquals(new View(URL, true), service.save(7, "a", URL, "a".repeat(32)));
-        verify(configurations).save("a", URL, "a".repeat(32));
+    void defaultsOffAndClearsPreviousCredentialWhenAddressChangesWithBearerOff() {
+        String next = "https://shop.example.com/new";
+        when(configurations.findView("a")).thenReturn(Optional.empty(), Optional.of(new View(URL, true, true)));
+        assertEquals(new View(URL, false, false), service.save(7, "a", URL, null, null));
+        verify(configurations).save("a", URL, null, false, false);
+        assertEquals(new View(next, false, false), service.save(7, "a", next, null, false));
+        verify(configurations).save("a", next, null, false, false);
+    }
+
+    @Test
+    void preservesCredentialForUnchangedAddressWhenSwitchingBearerOffAndBackOn() {
+        when(configurations.findView("a")).thenReturn(Optional.of(new View(URL, true, true)),
+                Optional.of(new View(URL, true, false)));
+        assertEquals(new View(URL, true, false), service.save(7, "a", URL, null, false));
+        verify(configurations).save("a", URL, null, false, true);
+        assertEquals(new View(URL, true, true), service.save(7, "a", URL, null, true));
+        verify(configurations).save("a", URL, null, true, true);
+    }
+
+    @Test
+    void requiresCredentialUnderGlobalPolicyEvenWhenEndpointIsDisabled() {
+        when(policy.isGlobalEnabled("a")).thenReturn(true);
+        assertThrows(MerchantException.class, () -> service.save(7, "a", URL, null, false));
+        assertEquals(new View(URL, true, false), service.save(7, "a", URL, "a".repeat(32), false));
     }
 }

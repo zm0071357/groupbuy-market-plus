@@ -5,12 +5,15 @@
         <constructor>
             <arg column="profile_url" javaType="java.lang.String"/>
             <arg column="credential_ciphertext" javaType="_byte[]"/>
+            <arg column="bearer_enabled" javaType="_boolean"/>
         </constructor>
     </resultMap>
-    <!-- 地址与凭证在同一条配置记录读取，避免变更过程混用新旧配置。 -->
+    <!-- 一次读取地址、凭证及开关，任一开关开启即发送经过校验的凭证。 -->
     <select id="find" resultMap="configuration">
-        SELECT profile_url, credential_ciphertext
-        FROM ops_mall_customer_profile_configuration
-        WHERE mall_id = #{mallId}
+        SELECT c.profile_url, c.credential_ciphertext,
+               CASE WHEN c.bearer_enabled = 1 OR p.global_enabled = 1 THEN 1 ELSE 0 END AS bearer_enabled
+        FROM ops_mall_customer_profile_configuration c
+        LEFT JOIN ops_mall_bearer_policy p ON p.mall_id = c.mall_id
+        WHERE c.mall_id = #{mallId}
     </select>
 </mapper>

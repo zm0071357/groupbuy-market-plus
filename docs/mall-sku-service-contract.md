@@ -4,9 +4,9 @@
 
 ## 配置
 
-有接入配置权限的商城开发者在当前商城的 `GET/PUT /merchant/api/v1/developer-malls/{mallId}/sku-service` 管理商品服务。写入字段为 `searchUrl`、`verifyUrl`、`credential`。读取只返回 `searchUrl`、`verifyUrl` 和 `credentialConfigured`。首次配置或修改任一地址时需要提供新凭证，凭证保持原值时可以省略。长度为 32–512 个字符，使用 Bearer 兼容字符。
+有接入配置权限的商城开发者在当前商城的 `GET/PUT /merchant/api/v1/developer-malls/{mallId}/sku-service` 管理商品服务。搜索使用 `searchUrl`、`searchBearerEnabled` 和 `searchCredential`，复核使用 `verifyUrl`、`verifyBearerEnabled` 和 `verifyCredential`。可先配置一个接口，更新时可省略另一接口的字段。读取返回两个地址、两个开关，以及 `searchCredentialConfigured`、`verifyCredentialConfigured` 两个凭证状态。全局或单项开启 Bearer 时，首次配置或修改该接口地址须提供新凭证。凭证为 32–512 个 Bearer 兼容字符。
 
-两个地址须为部署已登记的完整 HTTPS 地址，最长 1024 字符，且无用户名、密码、查询串或片段。团一团发送 `Authorization: Bearer <商品服务凭证>`，商城核验该凭证对应的商城有权读取目标店铺。两个接口都使用 HTTP POST 和 JSON。在商城替换地址或轮换凭证之前按上述入口更新配置。团一团通过 `GROUPBUY_SHOP_SKU_ALLOWED_URLS` 配置英文逗号分隔的完整地址，使用 `GROUPBUY_SHOP_SKU_ENCRYPTION_KEY` 配置 Base64 编码的 32 字节密钥。
+两个地址须为部署已登记的完整 HTTPS 地址，最长 1024 字符，且无用户名、密码、查询串或片段。团一团只为启用了 Bearer 的请求发送对应接口的 `Authorization: Bearer <服务凭证>`。商城核验凭证和目标店铺的访问权限。两个接口都使用 HTTP POST 和 JSON。在商城替换地址或轮换凭证之前按上述入口更新配置。团一团通过 `GROUPBUY_SHOP_SKU_ALLOWED_URLS` 配置英文逗号分隔的完整地址，使用 `GROUPBUY_SHOP_SKU_ENCRYPTION_KEY` 配置 Base64 编码的 32 字节密钥。
 
 ## 搜索本店可选 SKU
 
@@ -46,7 +46,7 @@
 
 ## 批量复核本店 SKU
 
-请求发送至商城配置的 `verifyUrl`。排期复核使用服务凭证，员工无需保持在线。每批复核一家店的 1 到 100 个不同 SKU。
+请求发送至商城配置的 `verifyUrl`。排期复核按复核接口的有效 Bearer 设置发起，员工无需保持在线。每批复核一家店的 1 到 100 个不同 SKU。
 
 ```json
 {

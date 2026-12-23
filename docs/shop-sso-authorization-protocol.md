@@ -67,7 +67,7 @@
 
 **团一团服务端 → 商城服务端**　`POST <该商城登记的授权核验地址>`
 
-有接入配置权限的商城开发者在「我的商城」维护本商城的 HTTPS 核验地址和独立的服务认证凭证。建议使用 `Authorization: Bearer <授权核验服务凭证>`，商城验证调用方身份及该接入的商城绑定。团一团按会话所属商城选择已登记的地址和凭证。
+有接入配置权限的商城开发者在「我的商城」维护本商城的 HTTPS 核验地址和独立的服务认证凭证。商城开启全局或授权核验接口的 Bearer 开关后，团一团按会话所属商城，向已登记的地址发送 `Authorization: Bearer <授权核验服务凭证>`。商城验证调用方身份及其商城归属。两个开关均关闭时请求省略该头。
 
 | 请求字段 | 类型 | 必填 | 含义 |
 | --- | --- | --- | --- |
@@ -109,7 +109,7 @@
 
 ## 6. 开发者配置和工作区查询
 
-有接入配置权限的商城开发者通过 `GET /merchant/api/v1/developer-malls/{mallId}/shop-authorization` 读取本商城的配置。响应 `data` 包含 `verificationUrl`（未配置时为 `null`）和 `credentialConfigured`（布尔值）。同路径的 `PUT` 接收 `verificationUrl` 和可选的 `credential`；首次配置或变更地址需要同时提交新凭证。保存后返回与 GET 相同的字段。
+有接入配置权限的商城开发者通过 `GET /merchant/api/v1/developer-malls/{mallId}/shop-authorization` 读取本商城的配置。响应 `data` 包含 `verificationUrl`（未配置时为 `null`）、`bearerEnabled` 和 `credentialConfigured`。同路径的 `PUT` 接收 `verificationUrl`、`bearerEnabled` 和 `credential`。开启 Bearer 时首次配置或变更地址需要提交新凭证。保存后返回与 GET 相同的字段。
 
 工作区查询均使用本标签页的 `Authorization: Bearer <workspaceToken>`。分页参数 `page` 从 1 开始，`size` 默认 20、最大 100。每个分页结果包含 `items`、`page`、`size` 和 `hasMore`。活动编号作为字符串返回。
 

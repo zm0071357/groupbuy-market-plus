@@ -102,7 +102,7 @@ Content-Type: application/json</code></pre>
 
       <section id="services" aria-labelledby="docs-services">
         <h2 id="docs-services">授权与商品</h2>
-        <p>在「我的商城」维护授权核验、店铺目录、SKU 搜索和复核地址。团一团使用各服务对应的凭证向商城发起请求。</p>
+        <p>在「我的商城」维护授权核验、店铺资料、SKU 搜索和 SKU 复核地址。开启商城全局开关或接口的 Bearer 开关后，团一团调用时会携带该接口的服务凭证。</p>
 
         <h3>请求单点登录跳转</h3>
         <p class="docs-endpoint"><span class="docs-method">POST</span><code>/open/v1/group-buy/shop-sso/launches</code></p>
@@ -124,7 +124,7 @@ Content-Type: application/json</code></pre>
         <p>商城运营在「商城运营工作台 → 经营设置 → 人群标签」登记标签。日常拼团和商城大促均可多选，默认满足任一标签，也可要求满足全部标签。大促报名店铺继承整场配置。</p>
 
         <h3>商城提供用户资格查询</h3>
-        <p>商城开发者在「我的商城 → 商城接入 → 用户资格查询」配置 HTTPS 地址和服务凭证。活动使用老带新或人群限制时，团一团携带对应服务凭证请求商城配置的地址，使用 <code>GET</code> 和查询参数 <code>userId</code>。</p>
+        <p>商城开发者在「我的商城 → 商城接入 → 用户资格查询」配置 HTTPS 地址。活动使用老带新或人群限制时，团一团使用 <code>GET</code> 和查询参数 <code>userId</code> 调用该地址。开启全局或该接口的 Bearer 开关时，请求会携带用户资格查询的服务凭证。</p>
         <pre aria-label="商城用户资格查询响应示例"><code>{{ profileExample }}</code></pre>
         <dl class="docs-pairs">
           <div><dt><code>accountCreatedAt</code></dt><dd>商城账号创建时间，使用带时区偏移的 ISO 8601 时间。老带新校验需要此字段。</dd></div>
