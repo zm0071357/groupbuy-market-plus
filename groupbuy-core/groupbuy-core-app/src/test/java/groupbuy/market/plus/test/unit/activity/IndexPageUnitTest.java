@@ -35,6 +35,9 @@ public class IndexPageUnitTest {
         param.put("limitCount", 4);
         String idSql = MapperTestSupport.sql(configuration, NAMESPACE_ORDER + "getRandomTeamIdList", param);
         Assert.assertTrue("应排除用户已参与的组队：" + idSql, idSql.contains("and team_id not in ( select team_id from group_buy_team_order where activity_id = ? and user_id = ? and status in (0, 1) and mall_id = ? and merchant_id = ? )"));
+        int eligibility = idSql.indexOf("t.status = 0 and t.skip_group = 0 and t.lock_count < t.target_count and t.end_time > now()");
+        Assert.assertTrue("先筛选仍可参团的组队，再抽取候选：" + idSql,
+                eligibility >= 0 && eligibility < idSql.indexOf("limit ?"));
         Assert.assertTrue("应按组队去重：" + idSql, idSql.contains("group by team_id order by max(id) desc"));
 
         Map<String, Object> teamParam = new HashMap<>();

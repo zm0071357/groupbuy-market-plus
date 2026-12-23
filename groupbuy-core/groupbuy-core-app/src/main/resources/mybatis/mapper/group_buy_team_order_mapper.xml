@@ -191,7 +191,7 @@
         order by id desc
     </select>
 
-    <!-- 随机组队：排除用户已参与的组队，按组队去重（group by 代替 distinct，以便按最新订单排序） -->
+    <!-- 仅从仍可加入的组队中取候选，排除用户已参与的组队。 -->
     <select id="getRandomTeamIdList" resultType="java.lang.String">
         select team_id
         from group_buy_team_order
@@ -199,6 +199,14 @@
           and source = #{groupBuyTeamOrderReq.source} and goods_id = #{groupBuyTeamOrderReq.goodsId}
           and channel = #{groupBuyTeamOrderReq.channel} and end_time > now() and status in (0, 1)
           and mall_id = #{groupBuyTeamOrderReq.mallId} and merchant_id = #{groupBuyTeamOrderReq.merchantId}
+          and exists (
+              select 1 from group_buy_team t
+              where t.team_id = group_buy_team_order.team_id and t.activity_id = group_buy_team_order.activity_id
+                and t.mall_id = group_buy_team_order.mall_id and t.merchant_id = group_buy_team_order.merchant_id
+                and t.goods_id = group_buy_team_order.goods_id and t.source = group_buy_team_order.source
+                and t.channel = group_buy_team_order.channel
+                and t.status = 0 and t.skip_group = 0 and t.lock_count &lt; t.target_count and t.end_time > now()
+          )
           and team_id not in (
               select team_id from group_buy_team_order
               where activity_id = #{groupBuyTeamOrderReq.activityId} and user_id = #{groupBuyTeamOrderReq.userId} and status in (0, 1)
