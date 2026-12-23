@@ -24,7 +24,7 @@ public class MallAccessAuthConfig implements WebMvcConfigurer {
     private static final String BEARER = "Bearer ";
     private static final String[] EXISTING_TRADE_PATHS = {
             "/trade/lock_order", "/trade/settle_order", "/trade/refund_order",
-            "/trade/team_progress/{teamId}", "/trade/orders/{outTradeNo}"
+            "/trade/team_progress/{teamId}", "/trade/orders/{outTradeNo}", "/trade/refund_result"
     };
 
     private final MallAccessService service;

@@ -188,13 +188,13 @@ public class MallAccessHttpUnitTest {
                     MessageDigest.getInstance("SHA-256").digest(MALL_TOKEN.getBytes(StandardCharsets.US_ASCII)));
             when(repository.findMallIdByCredentialHash(digest)).thenReturn("mall-a");
             for (String path : new String[]{"/trade/lock_order", "/trade/settle_order", "/trade/refund_order",
-                    "/trade/team_progress/team-1"}) {
+                    "/trade/team_progress/team-1", "/trade/refund_result"}) {
                 mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + MALL_TOKEN))
                         .andExpect(status().isOk()).andExpect(content().string("mall-a"));
             }
             mvc.perform(get("/trade/orders/trade-1").header(HttpHeaders.AUTHORIZATION, "Bearer " + MALL_TOKEN))
                     .andExpect(status().isOk()).andExpect(content().string("mall-a"));
-            for (String path : new String[]{"/index/calc", "/trade/invite", "/trade/refund_result"}) {
+            for (String path : new String[]{"/index/calc", "/trade/invite"}) {
                 mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + MALL_TOKEN))
                         .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("E0043"));
             }

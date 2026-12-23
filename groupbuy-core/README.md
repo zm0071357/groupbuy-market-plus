@@ -527,7 +527,7 @@ WHERE table_schema = DATABASE()
 
 | 事件 `type` | 商城处理 |
 | --- | --- |
-| `TEAM_COMPLETED` | 按 `outTradeNos` 为团内已结算订单继续履约 |
+| `TEAM_COMPLETED` | 按 `outTradeNos` 逐单校验当前订单状态，再为仍可履约的订单发货 |
 | `TEAM_TIMEOUT` | 按 `outTradeNos` 逐笔核对实际支付状态，未支付的关单，已支付的退款 |
 | `ORDER_CLOSE_REQUIRED` | 虚拟成团后，核对单个未计入成团的 `outTradeNo`，未支付则关单，已支付则退款。按事件 ID 幂等处理 |
 
