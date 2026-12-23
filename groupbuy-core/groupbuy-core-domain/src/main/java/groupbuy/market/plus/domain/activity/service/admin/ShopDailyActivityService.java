@@ -148,7 +148,8 @@ public class ShopDailyActivityService {
                 ActivityOwnerVO.OPEN_CHANNEL, offer.startTime(), offer.endTime(), offer.validMinutes(),
                 offer.userLimit(), tiers, skipPrice != null, skipPrice, eligibilityShopId,
                 ActivityDraftVO.resolveCustomerRule(eligibilityShopId != null,
-                        offer.customerNewDays(), offer.customerMaxCompletedOrders()));
+                        offer.customerNewDays(), offer.customerMaxCompletedOrders()), offer.requiredAudienceTagId(),
+                offer.requiredAudienceTagIds(), offer.audienceTagMatchMode());
     }
 
     private PlayType parseType(String type) {

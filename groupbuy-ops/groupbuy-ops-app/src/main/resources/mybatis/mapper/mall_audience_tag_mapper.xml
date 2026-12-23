@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.MallAudienceTagDao">
+    <resultMap id="tag" type="groupbuy.ops.domain.mall.catalog.model.valobj.MallAudienceTag">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="tag_id" javaType="string"/>
+            <arg column="tag_name" javaType="string"/>
+            <arg column="enabled" javaType="_boolean"/>
+            <arg column="available_to_shops" javaType="_boolean"/>
+        </constructor>
+    </resultMap>
+
+    <select id="find" resultMap="tag">
+        SELECT id, tag_id, tag_name, enabled, available_to_shops
+        FROM ops_mall_audience_tag
+        WHERE mall_id = #{mallId} AND tag_id = #{tagId}
+    </select>
+
+    <select id="findByTagIds" resultMap="tag">
+        SELECT id, tag_id, tag_name, enabled, available_to_shops
+        FROM ops_mall_audience_tag
+        WHERE mall_id = #{mallId}
+        <choose>
+            <when test="tagIds != null and !tagIds.isEmpty()">
+                AND tag_id IN
+                <foreach collection="tagIds" item="tagId" open="(" separator="," close=")">
+                    #{tagId}
+                </foreach>
+            </when>
+            <otherwise>AND 1 = 0</otherwise>
+        </choose>
+    </select>
+
+    <select id="page" resultMap="tag">
+        SELECT id, tag_id, tag_name, enabled, available_to_shops
+        FROM ops_mall_audience_tag
+        WHERE mall_id = #{mallId} AND id &gt; #{afterId}
+        <if test="activeOnly">AND enabled = 1</if>
+        <if test="shopOnly">AND available_to_shops = 1</if>
+        <if test="keyword != null and keyword != ''">
+            <!-- 按原始关键词匹配，百分号和下划线按普通字符处理。 -->
+            AND (LOCATE(#{keyword}, tag_name) &gt; 0
+                <if test="searchTagId">OR LOCATE(#{keyword}, tag_id) &gt; 0</if>
+            )
+        </if>
+        ORDER BY id
+        LIMIT #{limit}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO ops_mall_audience_tag (mall_id, tag_id, tag_name, enabled, available_to_shops)
+        VALUES (#{mallId}, #{tagId}, #{tagName}, #{enabled}, #{availableToShops})
+    </insert>
+
+    <update id="update">
+        UPDATE ops_mall_audience_tag
+        SET tag_name = #{tagName}, enabled = #{enabled}, available_to_shops = #{availableToShops}
+        WHERE mall_id = #{mallId} AND tag_id = #{tagId}
+    </update>
+</mapper>

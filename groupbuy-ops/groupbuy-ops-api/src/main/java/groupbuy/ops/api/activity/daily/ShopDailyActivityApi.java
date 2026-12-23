@@ -1,6 +1,7 @@
 package groupbuy.ops.api.activity.daily;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import groupbuy.ops.api.activity.AudienceTagIdsDeserializer;
 import groupbuy.ops.api.activity.CustomerRuleIntegerDeserializer;
 import groupbuy.ops.api.response.Response;
 import jakarta.validation.Valid;
@@ -68,7 +69,10 @@ public interface ShopDailyActivityApi {
     record Save(Long version, String skuId, String name, String playType, Instant startTime, Instant endTime,
                 int validMinutes, int userLimit, @Size(max = 10) List<Tier> tiers, BigDecimal skipGroupPrice,
                 @JsonDeserialize(using = CustomerRuleIntegerDeserializer.class) Integer customerNewDays,
-                @JsonDeserialize(using = CustomerRuleIntegerDeserializer.class) Integer customerMaxCompletedOrders) {}
+                @JsonDeserialize(using = CustomerRuleIntegerDeserializer.class) Integer customerMaxCompletedOrders,
+                String requiredAudienceTagId,
+                @JsonDeserialize(using = AudienceTagIdsDeserializer.class) List<String> requiredAudienceTagIds,
+                String audienceTagMatchMode) {}
 
     /** 经营操作必须使用当前版本。 */
     record Version(@Min(1) long version) {}
@@ -77,7 +81,8 @@ public interface ShopDailyActivityApi {
     record Activity(String id, long version, String status, String skuId, String goodsName, BigDecimal originalPrice,
                     String name, String playType, Instant startTime, Instant endTime, int validMinutes, int userLimit,
                     List<Tier> tiers, BigDecimal skipGroupPrice, String activityId, String reason,
-                    Integer customerNewDays, Integer customerMaxCompletedOrders) {}
+                    Integer customerNewDays, Integer customerMaxCompletedOrders, String requiredAudienceTagId,
+                    List<String> requiredAudienceTagIds, String audienceTagMatchMode) {}
 
     /** 日常活动列表，页码从 1 开始。 */
     record Page(List<Activity> items, int page, int size, boolean hasMore) {}

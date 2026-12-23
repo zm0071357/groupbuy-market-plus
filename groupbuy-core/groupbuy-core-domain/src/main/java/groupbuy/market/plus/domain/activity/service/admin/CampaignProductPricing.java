@@ -63,7 +63,8 @@ public class CampaignProductPricing {
         CustomerRuleVO customerRule = ActivityDraftVO.resolveCustomerRule(offer.playType() == PlayType.OLD_BRINGS_NEW,
                 supplied == null ? null : supplied.newCustomerDays(), supplied == null ? null : supplied.maxCompletedOrders());
         return new CampaignProductOfferVO(offer.playType(), normalized.stream()
-                .sorted(Comparator.comparing(Tier::targetCount)).toList(), customerRule);
+                .sorted(Comparator.comparing(Tier::targetCount)).toList(), customerRule, offer.requiredAudienceTagId(),
+                offer.requiredAudienceTagIds(), offer.audienceTagMatchMode());
     }
 
     /** 用当前原价计算固定档位价格。调用方在首次发布时持有商品行锁。 */
@@ -97,7 +98,8 @@ public class CampaignProductPricing {
         return new ActivityDraftVO(draft.name(), draft.goodsId(), draft.source(), draft.channel(), draft.startTime(),
                 draft.endTime(), draft.validMinutes(), draft.userLimit(), skip ? List.of() : List.copyOf(priced), skip,
                 skip ? priced.get(0).memberPrice() : null,
-                offer.playType() == PlayType.OLD_BRINGS_NEW ? owner.getMerchantId() : null, offer.customerRule());
+                offer.playType() == PlayType.OLD_BRINGS_NEW ? owner.getMerchantId() : null, offer.customerRule(),
+                offer.requiredAudienceTagId(), offer.requiredAudienceTagIds(), offer.audienceTagMatchMode());
     }
 
     private boolean validDecimal(BigDecimal value, int scale) {

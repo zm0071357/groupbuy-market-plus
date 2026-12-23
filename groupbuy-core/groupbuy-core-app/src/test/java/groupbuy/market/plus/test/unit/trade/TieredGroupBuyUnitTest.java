@@ -308,6 +308,62 @@ public class TieredGroupBuyUnitTest {
     }
 
     @Test
+    public void tagOnlyTrialShowsDistinctRejectionsAndKeepsTeamVisible() throws Exception {
+        var owner = ActivityOwnerVO.merchant("mall-a", "shop");
+        var profiles = mock(CustomerProfilePort.class);
+        var eligibility = new CustomerEligibilityService();
+        ReflectionTestUtils.setField(eligibility, "customerProfilePort", profiles);
+        var index = indexController(eligibility);
+        setTrial(TIERS, "100").setRequiredAudienceTagId("gold-member");
+        when(profiles.findByMallIdAndUserId("mall-a", "buyer")).thenReturn(
+                Optional.of(new CustomerProfile(null, null, java.util.Set.of())),
+                Optional.of(new CustomerProfile(null, 0)),
+                Optional.of(new CustomerProfile(null, null, java.util.Set.of("gold-member"))));
+        when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID, owner)).thenReturn(StatisticsVO.builder().build());
+        when(trialService.getTeamList(ACTIVITY_ID, "buyer", GOODS_ID, ActivityOwnerVO.OPEN_SOURCE,
+                ActivityOwnerVO.OPEN_CHANNEL, 1, 2, owner)).thenReturn(List.of(
+                IndexTeamEntity.builder().teamId("existing-team").build()));
+        IndexRequestDTO request = new ObjectMapper().readValue("""
+                {"userId":"buyer","goodsId":"%s","merchantId":"shop"}
+                """.formatted(GOODS_ID), IndexRequestDTO.class);
+
+        var rejected = index.index("mall-a", request).getData();
+        assertEquals("E0058", rejected.getCustomerEligibility().openRejectCode());
+        assertEquals("E0058", rejected.getTeamList().get(0).getJoinRejectCode());
+        assertEquals("existing-team", rejected.getTeamList().get(0).getTeamId());
+        assertEquals("E0059", index.index("mall-a", request).getData().getCustomerEligibility().openRejectCode());
+        var accepted = index.index("mall-a", request).getData();
+        assertTrue(accepted.getCustomerEligibility().canOpen());
+        assertEquals(Boolean.TRUE, accepted.getTeamList().get(0).getCanJoin());
+        verify(profiles, times(3)).findByMallIdAndUserId("mall-a", "buyer");
+    }
+
+    @Test
+    public void productTrialReflectsAnyAndAllAudienceMatching() throws Exception {
+        var owner = ActivityOwnerVO.merchant("mall-a", "shop");
+        var profiles = mock(CustomerProfilePort.class);
+        var eligibility = new CustomerEligibilityService();
+        ReflectionTestUtils.setField(eligibility, "customerProfilePort", profiles);
+        var index = indexController(eligibility);
+        var activity = setTrial(TIERS, "100");
+        activity.setRequiredAudienceTagIds(List.of("gold-member", "new-member"));
+        when(profiles.findByMallIdAndUserId("mall-a", "buyer")).thenReturn(
+                Optional.of(new CustomerProfile(null, null, java.util.Set.of("gold-member"))),
+                Optional.of(new CustomerProfile(null, null, java.util.Set.of("gold-member"))),
+                Optional.of(new CustomerProfile(null, null, java.util.Set.of("gold-member", "new-member"))));
+        when(trialService.getStatistics(ACTIVITY_ID, GOODS_ID, owner)).thenReturn(StatisticsVO.builder().build());
+        IndexRequestDTO request = new ObjectMapper().readValue("""
+                {"userId":"buyer","goodsId":"%s","merchantId":"shop"}
+                """.formatted(GOODS_ID), IndexRequestDTO.class);
+
+        assertTrue(index.index("mall-a", request).getData().getCustomerEligibility().canOpen());
+        activity.setAudienceTagMatchMode("ALL");
+        assertEquals("E0058", index.index("mall-a", request).getData().getCustomerEligibility().openRejectCode());
+        assertTrue(index.index("mall-a", request).getData().getCustomerEligibility().canOpen());
+        verify(profiles, times(3)).findByMallIdAndUserId("mall-a", "buyer");
+    }
+
+    @Test
     public void unconfiguredMallTrialDoesNotUseGlobalProfile() throws Exception {
         CustomerEligibilityService eligibility = new CustomerEligibilityService();
         CustomerProfilePort profiles = mock(CustomerProfilePort.class);

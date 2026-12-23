@@ -12,11 +12,39 @@ import java.util.List;
 public record ActivityDraftVO(String name, String goodsId, String source, String channel,
                               Instant startTime, Instant endTime, Integer validMinutes, Integer userLimit,
                               List<GroupBuyTierVO> tiers, Boolean skipGroupEnabled, BigDecimal skipGroupPrice,
-                              String eligibilityShopId, CustomerRuleVO customerRule) {
+                              String eligibilityShopId, CustomerRuleVO customerRule,
+                              String requiredAudienceTagId, List<String> requiredAudienceTagIds,
+                              String audienceTagMatchMode) {
 
     private static final int DEFAULT_VALID_MINUTES = 30;
     private static final int DEFAULT_USER_LIMIT = 1;
     private static final String PLATFORM_ELIGIBILITY_MARKER = "__platform_old_brings_new__";
+
+    /** 兼容已使用单标签的活动发布调用。 */
+    public ActivityDraftVO(String name, String goodsId, String source, String channel, Instant startTime,
+                           Instant endTime, Integer validMinutes, Integer userLimit, List<GroupBuyTierVO> tiers,
+                           Boolean skipGroupEnabled, BigDecimal skipGroupPrice, String eligibilityShopId,
+                           CustomerRuleVO customerRule, String requiredAudienceTagId) {
+        this(name, goodsId, source, channel, startTime, endTime, validMinutes, userLimit, tiers,
+                skipGroupEnabled, skipGroupPrice, eligibilityShopId, customerRule, requiredAudienceTagId, null, null);
+    }
+
+    /** 兼容不限定人群的活动配置。 */
+    public ActivityDraftVO(String name, String goodsId, String source, String channel, Instant startTime,
+                           Instant endTime, Integer validMinutes, Integer userLimit, List<GroupBuyTierVO> tiers,
+                           Boolean skipGroupEnabled, BigDecimal skipGroupPrice, String eligibilityShopId,
+                           CustomerRuleVO customerRule) {
+        this(name, goodsId, source, channel, startTime, endTime, validMinutes, userLimit, tiers,
+                skipGroupEnabled, skipGroupPrice, eligibilityShopId, customerRule, null);
+    }
+
+    /** 将旧单标签与新集合统一为可比较的发布规则。 */
+    public ActivityDraftVO {
+        var audience = ActivityAudienceRuleVO.resolve(requiredAudienceTagId, requiredAudienceTagIds, audienceTagMatchMode);
+        requiredAudienceTagId = audience.singleTagId();
+        requiredAudienceTagIds = audience.tagIds();
+        audienceTagMatchMode = audience.matchMode();
+    }
 
     /** 历史草稿和普通团传入空门槛。 */
     public ActivityDraftVO(String name, String goodsId, String source, String channel, Instant startTime,

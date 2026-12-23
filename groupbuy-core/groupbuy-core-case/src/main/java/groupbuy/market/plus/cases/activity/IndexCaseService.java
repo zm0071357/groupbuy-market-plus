@@ -46,10 +46,6 @@ public class IndexCaseService implements IIndexCaseService {
                 && !now.before(activity.getStartTime()) && now.before(activity.getEndTime()));
         boolean oldBringsNewEnabled = activity.getEligibilityShopId() != null;
 
-        List<GroupBuyTierVO> tiers = eligible && canOpen
-                ? GroupBuyTierVO.validate(activity.getTiers(), trial.getOriginalPrice())
-                : List.of();
-
         ActivityOwnerVO owner = product.getOwner();
         // 商城商品先由试算解析归属，后续组队查询使用中台商品号。
         String internalGoodsId = owner.isLegacy() ? product.getGoodsId() : trial.getGoodsId();
@@ -61,40 +57,58 @@ public class IndexCaseService implements IIndexCaseService {
         StatisticsVO statistics = indexGroupBuyMarketService.getStatistics(activity.getActivityId(), internalGoodsId, owner);
         long teamSnapshotTimeMillis = System.currentTimeMillis();
 
+        // 同一次试算的活动和在途组队共享一份实时资料。
+        var requiredTagIds = activity.getRequiredAudienceTagIds();
+        boolean audienceRestricted = !requiredTagIds.isEmpty();
+        CustomerRuleVO openingRule = eligible && oldBringsNewEnabled
+                ? customerEligibilityService.openingRule(owner, activity.getCustomerRule()) : null;
+        Assessment assessment = eligible && (audienceRestricted || oldBringsNewEnabled
+                || teams.stream().anyMatch(team -> team.getCustomerRule() != null))
+                ? customerEligibilityService.assess(owner, product.getUserId()) : null;
+        ResponseCodeEnum audienceRejection = assessment == null ? null
+                : assessment.audienceRejection(requiredTagIds, activity.getAudienceTagMatchMode());
+        List<GroupBuyTierVO> tiers = eligible && canOpen && audienceRejection == null
+                ? GroupBuyTierVO.validate(activity.getTiers(), trial.getOriginalPrice()) : List.of();
+
         SkipGroup skipGroup = null;
         if ((owner.isLegacy() || activity.isCampaignSkipOnly()) && eligible && canOpen && !oldBringsNewEnabled
-                && GroupBuyPrice.isValidOffer(activity.getSkipGroupPrice(), trial.getOriginalPrice())) {
+                && audienceRejection == null && GroupBuyPrice.isValidOffer(activity.getSkipGroupPrice(), trial.getOriginalPrice())) {
             SkipGroupBalanceVO balance = owner.isLegacy()
                     ? lockOrderService.getSkipGroupBalance(product.getUserId(), product.getSource(), product.getChannel())
                     : lockOrderService.getSkipGroupBalance(owner, product.getUserId(), product.getSource(), product.getChannel());
             skipGroup = new SkipGroup(activity.getSkipGroupPrice(), balance);
         }
-        // 当前活动及在途组队可能使用不同门槛，但共享同一份实时用户资料。
-        CustomerRuleVO openingRule = eligible && oldBringsNewEnabled
-                ? customerEligibilityService.openingRule(owner, activity.getCustomerRule()) : null;
-        Assessment assessment = eligible && (oldBringsNewEnabled || teams.stream().anyMatch(team -> team.getCustomerRule() != null))
-                ? customerEligibilityService.assess(owner, product.getUserId()) : null;
-        CustomerEligibility customerEligibility = oldBringsNewEnabled
-                ? customerEligibility(openingRule, assessment, canOpen) : null;
+        CustomerEligibility customerEligibility = null;
+        if (audienceRejection != null) {
+            customerEligibility = new CustomerEligibility(audienceRejection, audienceRejection);
+        } else if (oldBringsNewEnabled) {
+            customerEligibility = customerEligibility(openingRule, assessment, canOpen);
+        } else if (audienceRestricted) {
+            ResponseCodeEnum rejection = !eligible ? ResponseCodeEnum.E0033 : canOpen ? null : ResponseCodeEnum.E0038;
+            customerEligibility = new CustomerEligibility(rejection, rejection);
+        }
 
         var visibleTeams = teams.stream()
-                .map(team -> visibleTeam(team, eligible, canOpen, teamSnapshotTimeMillis, assessment))
+                .map(team -> visibleTeam(team, eligible, canOpen, teamSnapshotTimeMillis, assessment, audienceRestricted, audienceRejection))
                 .toList();
         return new Result(trial, tiers, visibleTeams, statistics, teamSnapshotTimeMillis, skipGroup, customerEligibility);
     }
 
     private IndexTeamEntity visibleTeam(IndexTeamEntity team, boolean eligible, boolean activityOpen,
-                                        long teamSnapshotTimeMillis, Assessment assessment) {
-        // 未命中优惠的用户仍可查看组队进度，但不能看到档位和团员价。
-        IndexTeamEntity.IndexTeamEntityBuilder view = eligible ? team.toBuilder() : IndexTeamEntity.builder()
+                                        long teamSnapshotTimeMillis, Assessment assessment, boolean audienceRestricted,
+                                        ResponseCodeEnum audienceRejection) {
+        // 资格未通过时保留组队进度。
+        IndexTeamEntity.IndexTeamEntityBuilder view = eligible && audienceRejection == null
+                ? team.toBuilder() : IndexTeamEntity.builder()
                 .teamId(team.getTeamId())
                 .targetCount(team.getTargetCount())
                 .completeCount(team.getCompleteCount())
                 .lockCount(team.getLockCount())
                 .startTime(team.getStartTime())
                 .endTime(team.getEndTime());
-        if (team.getCustomerRule() != null) {
-            ResponseCodeEnum rejection = joinRejection(team, eligible, activityOpen, teamSnapshotTimeMillis, assessment);
+        if (team.getCustomerRule() != null || audienceRestricted) {
+            ResponseCodeEnum rejection = audienceRejection == null
+                    ? joinRejection(team, eligible, activityOpen, teamSnapshotTimeMillis, assessment) : audienceRejection;
             view.canJoin(rejection == null).joinRejection(rejection);
         }
         return view.build();
@@ -117,7 +131,7 @@ public class IndexCaseService implements IIndexCaseService {
         if (team.isAlreadyJoined()) {
             return ResponseCodeEnum.E0009;
         }
-        return assessment.qualify(team.getCustomerRule()).rejection(true);
+        return team.getCustomerRule() == null ? null : assessment.qualify(team.getCustomerRule()).rejection(true);
     }
 
     private CustomerEligibility customerEligibility(CustomerRuleVO openingRule, Assessment assessment, boolean canOpen) {

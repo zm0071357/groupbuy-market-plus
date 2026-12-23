@@ -143,8 +143,8 @@ public class CustomerProfileGatewayUnitTest {
         var gateway = new CustomerProfileGateway(client, new ObjectMapper(), reader,
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/orders", "legacy-token");
 
-        assertEquals(3, gateway.findByMallIdAndUserId("mall-a", "buyer+b").orElseThrow().completedOrderCount());
-        assertEquals(4, gateway.findByMallIdAndUserId("mall-b", "buyer+b").orElseThrow().completedOrderCount());
+        assertEquals(Long.valueOf(3), gateway.findByMallIdAndUserId("mall-a", "buyer+b").orElseThrow().completedOrderCount());
+        assertEquals(Long.valueOf(4), gateway.findByMallIdAndUserId("mall-b", "buyer+b").orElseThrow().completedOrderCount());
         assertTrue(gateway.findByMallIdAndUserId("mall-unconfigured", "buyer+b").isEmpty());
         assertTrue(gateway.findByMallIdAndUserId("mall-copy", "buyer+b").isEmpty());
         assertTrue(gateway.findByMallIdAndUserId("mall-outside", "buyer+b").isEmpty());
@@ -155,6 +155,56 @@ public class CustomerProfileGatewayUnitTest {
                 requests.stream().map(request -> request.header("Authorization")).toList());
         assertTrue(logs.isEmpty());
         assertNull(query);
+    }
+
+    @Test
+    public void readsOptionalMallFieldsIndependentlyAndPreservesEmptyTags() {
+        var reader = mock(CustomerProfileConfigurationReader.class);
+        when(reader.find("mall")).thenReturn(Optional.of(new CustomerProfileConfigurationReader.Destination(
+                okhttp3.HttpUrl.get("http://127.0.0.1:" + server.getAddress().getPort() + "/orders"), "test-token")));
+        var gateway = new CustomerProfileGateway(new OkHttpClient(), new ObjectMapper(), reader, "", "");
+        response = """
+                {"audienceTagIds":["gold-member"],"accountCreatedAt":"invalid"}
+                """;
+        var profile = gateway.findByMallIdAndUserId("mall", "buyer").orElseThrow();
+        assertEquals(List.of("gold-member"), List.copyOf(profile.audienceTagIds()));
+        assertNull(profile.accountCreatedAt());
+        assertNull(profile.completedOrderCount());
+
+        response = """
+                {"audienceTagIds":[],"completedOrderCount":0}
+                """;
+        profile = gateway.findByMallIdAndUserId("mall", "buyer").orElseThrow();
+        assertTrue(profile.audienceTagIds().isEmpty());
+        assertEquals(Long.valueOf(0), profile.completedOrderCount());
+
+        response = PROFILE.replace("}", ",\"audienceTagIds\":[1]}");
+        profile = gateway.findByMallIdAndUserId("mall", "buyer").orElseThrow();
+        assertNull(profile.audienceTagIds());
+        assertEquals(Long.valueOf(3), profile.completedOrderCount());
+    }
+
+    @Test
+    public void acceptsLargerMallTagListsAndKeepsEveryTagForAllMatching() throws Exception {
+        var reader = mock(CustomerProfileConfigurationReader.class);
+        when(reader.find("mall")).thenReturn(Optional.of(new CustomerProfileConfigurationReader.Destination(
+                okhttp3.HttpUrl.get("http://127.0.0.1:" + server.getAddress().getPort() + "/orders"), "test-token")));
+        ObjectMapper mapper = new ObjectMapper();
+        var gateway = new CustomerProfileGateway(new OkHttpClient(), mapper, reader, "", "");
+        var tagIds = java.util.stream.IntStream.range(0, 100)
+                .mapToObj(i -> "tag-" + "x".repeat(57) + String.format(java.util.Locale.ROOT, "%03d", i))
+                .toList();
+        response = mapper.writeValueAsString(Map.of("audienceTagIds", tagIds));
+        assertTrue(response.getBytes(StandardCharsets.UTF_8).length > 4096);
+
+        var profile = gateway.findByMallIdAndUserId("mall", "buyer").orElseThrow();
+        assertEquals(new java.util.HashSet<>(tagIds), profile.audienceTagIds());
+        var assessment = new groupbuy.market.plus.domain.trade.service.lock.CustomerEligibilityService.Assessment(
+                profile, Instant.parse("2026-12-23T00:00:00Z"));
+        assertNull(assessment.audienceRejection(tagIds, "ALL"));
+
+        response = mapper.writeValueAsString(Map.of("audienceTagIds", tagIds, "padding", " ".repeat(512 * 1024)));
+        assertTrue(gateway.findByMallIdAndUserId("mall", "buyer").isEmpty());
     }
 
     @Test

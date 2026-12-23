@@ -75,6 +75,11 @@ public class CoreShopDailyGateway implements ShopDailyCorePort {
             body.put("customerNewDays", spec.customerNewDays());
             body.put("customerMaxCompletedOrders", spec.customerMaxCompletedOrders());
         }
+        if (spec.requiredAudienceTagId() != null) {
+            body.put("requiredAudienceTagId", spec.requiredAudienceTagId());
+        }
+        body.put("requiredAudienceTagIds", spec.requiredAudienceTagIds());
+        body.put("audienceTagMatchMode", spec.audienceTagMatchMode());
         if (spec.skipGroupPrice() != null) {
             body.put("skipGroupPrice", spec.skipGroupPrice());
         }

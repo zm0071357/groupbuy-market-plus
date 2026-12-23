@@ -16,15 +16,19 @@ import java.io.IOException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /** 调用商城账号信息接口，无法取得可信资料时返回空。 */
 @Slf4j
 @Component
 public class CustomerProfileGateway implements CustomerProfilePort {
 
-    private static final long MAX_RESPONSE_BYTES = 4096;
+    private static final long MAX_RESPONSE_BYTES = 512 * 1024L;
+    private static final Pattern TAG_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,63}");
     private final OkHttpClient client;
     private final ObjectMapper objectMapper;
     private final CustomerProfileConfigurationReader configuration;
@@ -58,7 +62,8 @@ public class CustomerProfileGateway implements CustomerProfilePort {
     /** 仅供历史无商城归属的活动查询账号信息。 */
     @Override
     public Optional<CustomerProfile> findByUserId(String userId) {
-        return find(legacyEndpoint, legacyToken, userId);
+        return find(legacyEndpoint, legacyToken, userId)
+                .filter(profile -> profile.accountCreatedAt() != null && profile.completedOrderCount() != null);
     }
 
     private Optional<CustomerProfile> find(HttpUrl endpoint, String token, String userId) {
@@ -83,17 +88,39 @@ public class CustomerProfileGateway implements CustomerProfilePort {
             if (payload == null || !payload.isObject()) {
                 return Optional.empty();
             }
-            JsonNode createdAt = payload.path("accountCreatedAt");
-            JsonNode completedOrders = payload.path("completedOrderCount");
-            if (!createdAt.isTextual() || !completedOrders.isIntegralNumber()
-                    || !completedOrders.canConvertToLong() || completedOrders.longValue() < 0) {
-                return Optional.empty();
-            }
-            Instant accountCreatedAt = OffsetDateTime.parse(createdAt.textValue()).toInstant();
-            return Optional.of(new CustomerProfile(accountCreatedAt, completedOrders.longValue()));
-        } catch (IOException | DateTimeParseException e) {
+            return Optional.of(new CustomerProfile(accountCreatedAt(payload.path("accountCreatedAt")),
+                    completedOrders(payload.path("completedOrderCount")), audienceTags(payload.path("audienceTagIds"))));
+        } catch (IOException e) {
             log.warn("商城账号信息查询不可用，异常类型：{}", e.getClass().getSimpleName());
             return Optional.empty();
         }
+    }
+    private static Instant accountCreatedAt(JsonNode value) {
+        if (!value.isTextual()) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(value.textValue()).toInstant();
+        } catch (DateTimeParseException failure) {
+            return null;
+        }
+    }
+
+    private static Long completedOrders(JsonNode value) {
+        return value.isIntegralNumber() && value.canConvertToLong() && value.longValue() >= 0 ? value.longValue() : null;
+    }
+
+    private static Set<String> audienceTags(JsonNode value) {
+        if (!value.isArray()) {
+            return null;
+        }
+        Set<String> tagIds = new HashSet<>();
+        for (JsonNode tag : value) {
+            if (!tag.isTextual() || !TAG_ID.matcher(tag.textValue()).matches()) {
+                return null;
+            }
+            tagIds.add(tag.textValue());
+        }
+        return tagIds;
     }
 }

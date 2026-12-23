@@ -3,11 +3,14 @@ import { computed, reactive, ref } from 'vue'
 import { activityCustomerRuleDefaults, activityCustomerRuleError, readActivityCustomerRule } from '../../api/activity-customer-rule'
 import { PLAY_LABELS, STRATEGY_LABELS, type Campaign, type CampaignDraft, type CampaignOptions,
   type CampaignSaveInput, type Play, type Strategy } from '../../api/campaign'
+import { activityAudienceMatchMode, activityAudienceSummary, activityAudienceTagIds, type LoadAudienceTags } from '../../api/audience-tags'
+import { errorMessage } from '../../api/merchant'
+import AudienceTagSelect from '../AudienceTagSelect.vue'
 import ActivityCustomerRuleFields from '../ActivityCustomerRuleFields.vue'
 import Button from '../ui/Button.vue'
 import { instantShanghai, localShanghai } from './campaignDisplay'
 
-const props = defineProps<{ campaign: Campaign | null; options: CampaignOptions | null; busy: boolean; issue: string }>()
+const props = defineProps<{ campaign: Campaign | null; options: CampaignOptions | null; busy: boolean; issue: string; loadAudienceTags: LoadAudienceTags }>()
 const emit = defineEmits<{ submit: [draft: CampaignSaveInput]; cancel: [] }>()
 const locked = computed(() => props.campaign !== null && props.campaign.status !== 'DRAFT')
 const draft = reactive<CampaignDraft>({
@@ -25,6 +28,9 @@ const draft = reactive<CampaignDraft>({
   maxMinutes: props.campaign?.maxMinutes ?? 1440,
 })
 const failure = ref('')
+const audienceTagIds = ref(activityAudienceTagIds(props.campaign))
+const audienceMatchMode = ref(activityAudienceMatchMode(props.campaign))
+const audienceError = (failure: unknown) => errorMessage(failure, '加载商城人群标签失败，请重试。')
 const customerNewDays = ref<number | ''>(props.campaign?.customerNewDays ?? activityCustomerRuleDefaults.customerNewDays)
 const customerMaxCompletedOrders = ref<number | ''>(props.campaign?.customerMaxCompletedOrders ?? activityCustomerRuleDefaults.customerMaxCompletedOrders)
 const oldBringsNew = computed(() => draft.plays.includes('OLD_BRINGS_NEW'))
@@ -63,6 +69,8 @@ function save() {
     startAt: instantShanghai(draft.startAt),
     endAt: instantShanghai(draft.endAt),
     ...customerRule,
+    requiredAudienceTagIds: audienceTagIds.value,
+    audienceTagMatchMode: audienceTagIds.value.length ? audienceMatchMode.value : 'ANY',
   }
   if (result.plays.length === 0 || result.strategies.length === 0) {
     failure.value = '请选择至少一种拼团方式和优惠。'
@@ -121,6 +129,14 @@ function save() {
         </div>
       </fieldset>
     </template>
+    <fieldset v-if="!locked" class="campaign-fields" :disabled="busy">
+      <legend>参与人群</legend>
+      <AudienceTagSelect v-model="audienceTagIds" v-model:match-mode="audienceMatchMode"
+        :initial-tag="campaign?.requiredAudienceTagName && campaign.requiredAudienceTagId
+          ? { id: campaign.requiredAudienceTagId, name: campaign.requiredAudienceTagName } : null"
+        :load-tags="loadAudienceTags" :describe-failure="audienceError" :disabled="busy" />
+    </fieldset>
+    <p v-else>参与人群 {{ activityAudienceSummary(campaign) }}</p>
     <fieldset v-if="oldBringsNew" class="campaign-fields" :disabled="busy || locked">
       <legend>老带新门槛</legend>
       <ActivityCustomerRuleFields v-model:new-days="customerNewDays" v-model:max-completed-orders="customerMaxCompletedOrders" />

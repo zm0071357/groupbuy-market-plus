@@ -6,6 +6,7 @@ const route = useRoute()
 const sections = [
   { id: 'quickstart', title: '快速接入' },
   { id: 'services', title: '授权与商品' },
+  { id: 'customer-eligibility', title: '用户资格与人群标签' },
   { id: 'trade', title: '拼团交易' },
   { id: 'webhooks', title: '结果回调' },
 ]
@@ -19,6 +20,21 @@ const tradeEndpoints = [
   { method: 'POST', path: '/trade/team_progress/{teamId}', title: '查询组队', detail: '通过查询参数 merchantId 指定店铺，查询组队状态、人数和截止时间。' },
   { method: 'POST', path: '/trade/invite', title: '生成邀请码', detail: '传入 merchantId、userId 和 teamId，为团内成员生成邀请码。' },
 ]
+
+const profileExample = JSON.stringify({
+  accountCreatedAt: '2026-11-30T18:00:00+08:00',
+  completedOrderCount: 3,
+  audienceTagIds: ['gold-member', 'new-member'],
+}, null, 2)
+
+const audienceTagsExample = JSON.stringify({
+  code: '0000',
+  info: '成功',
+  data: {
+    items: [{ tagId: 'gold-member', tagName: '金卡会员', enabled: true, availableToShops: true }],
+    nextCursor: null,
+  },
+}, null, 2)
 
 const lockExample = JSON.stringify({
   merchantId: 'qinghe-01',
@@ -101,8 +117,32 @@ Content-Type: application/json</code></pre>
         </dl>
         <p>商城使用稳定且不复用的店铺编号。授权与商品服务的 <code>externalShopId</code> 和交易接口的 <code>merchantId</code> 使用同一个编号。</p>
 
-        <h3>配置老带新资格查询</h3>
-        <p>商城开发者在「我的商城」的接入详情配置本商城的资格查询地址和服务凭证。老带新试算和锁单时，团一团向该地址发送带 <code>userId</code> 的 GET 请求，商城返回 <code>accountCreatedAt</code> 和 <code>completedOrderCount</code>。</p>
+      </section>
+
+      <section id="customer-eligibility" aria-labelledby="docs-customer-eligibility">
+        <h2 id="docs-customer-eligibility">用户资格与人群标签</h2>
+        <p>商城运营在「商城运营工作台 → 经营设置 → 人群标签」登记标签。日常拼团和商城大促均可多选，默认满足任一标签，也可要求满足全部标签。大促报名店铺继承整场配置。</p>
+
+        <h3>商城提供用户资格查询</h3>
+        <p>商城开发者在「我的商城 → 商城接入 → 用户资格查询」配置 HTTPS 地址和服务凭证。活动使用老带新或人群限制时，团一团携带对应服务凭证请求商城配置的地址，使用 <code>GET</code> 和查询参数 <code>userId</code>。</p>
+        <pre aria-label="商城用户资格查询响应示例"><code>{{ profileExample }}</code></pre>
+        <dl class="docs-pairs">
+          <div><dt><code>accountCreatedAt</code></dt><dd>商城账号创建时间，使用带时区偏移的 ISO 8601 时间。老带新校验需要此字段。</dd></div>
+          <div><dt><code>completedOrderCount</code></dt><dd>本商城已完成订单总数，非负整数。<code>0</code> 表示零笔，字段缺失表示商城未提供。老带新校验需要此字段。</dd></div>
+          <div><dt><code>audienceTagIds</code></dt><dd>用户命中的标签 ID。ID 区分大小写。<code>[]</code> 表示没有命中任何标签，字段缺失或为 <code>null</code> 表示标签资格暂时无法确认。</dd></div>
+        </dl>
+        <p>三个响应字段均可省略，团一团按活动规则读取需要的数据。同一次试算或新增锁单最多查一次。响应体上限为 512 KiB，超时为 2 秒。</p>
+
+        <h3>商城查询已登记的人群标签</h3>
+        <p class="docs-endpoint"><span class="docs-method">GET</span><code>/open/v1/group-buy/audience-tags</code></p>
+        <p>商城服务端沿用开放接口接入凭证。团一团通过凭证识别商城并查询其已登记的标签。查询参数均可省略。</p>
+        <dl class="docs-pairs">
+          <div><dt><code>keyword</code></dt><dd>按标签名称或 ID 搜索，最长 128 字符。</dd></div>
+          <div><dt><code>cursor</code></dt><dd>下一页请求使用上一页的 <code>nextCursor</code>，首页省略。<code>nextCursor</code> 为 <code>null</code> 表示已经到末页。</dd></div>
+          <div><dt><code>limit</code></dt><dd>每页条数，默认 20，可取 1 至 100。</dd></div>
+        </dl>
+        <pre aria-label="人群标签列表响应示例"><code>{{ audienceTagsExample }}</code></pre>
+        <p><code>tagId</code> 对应资格响应中 <code>audienceTagIds</code> 的元素。<code>enabled</code> 表示标签是否启用，<code>availableToShops</code> 表示是否开放给店铺。无匹配结果时返回空的 <code>items</code>。凭证无效返回 HTTP 401，参数非法返回 HTTP 400，目录暂不可用返回 HTTP 503 和 <code>MALL_AUDIENCE_TAGS_UNAVAILABLE</code>。</p>
       </section>
 
       <section id="trade" aria-labelledby="docs-trade">
@@ -114,6 +154,8 @@ Content-Type: application/json</code></pre>
             <dd><strong>{{ endpoint.title }}</strong><span>{{ endpoint.detail }}</span></dd>
           </div>
         </dl>
+
+        <p>活动启用了人群限制时，试算展示资格，新增开团、参团和免拼锁单实时校验。未达到人群条件返回 <code>E0058</code>，人群资格暂不可确认返回 <code>E0059</code>。</p>
 
         <h3>开团锁单请求示例</h3>
         <pre aria-label="开团锁单 JSON 请求示例"><code>{{ lockExample }}</code></pre>

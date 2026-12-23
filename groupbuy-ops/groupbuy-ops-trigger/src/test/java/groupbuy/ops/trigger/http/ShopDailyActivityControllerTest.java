@@ -1,5 +1,6 @@
 package groupbuy.ops.trigger.http;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.cases.activity.daily.ShopDailyCaseService;
 import groupbuy.ops.cases.shop.access.ShopSsoCaseService;
 import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
@@ -17,6 +18,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.*;
@@ -47,6 +49,28 @@ class ShopDailyActivityControllerTest {
         mvc.perform(get(BASE + "/skus").param("keyword", "茶").param("cursor", "next").param("limit", "10"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.items").isArray());
         verify(service).search(session, "茶", "next", 10);
+    }
+
+    @Test
+    void acceptsMoreThanFiftyTagsInAnActivityRequest() throws Exception {
+        var ids = IntStream.range(0, 60).mapToObj(index -> "tag-" + index).sorted().toList();
+        var encodedIds = new ObjectMapper().writeValueAsString(ids);
+        when(service.create(eq(session), any())).thenAnswer(call -> new ShopDailyActivity("id", "mall", "merchant",
+                "external", 1, ShopDailyActivity.Status.DRAFT, call.getArgument(1), "双罐",
+                new BigDecimal("100.00"), null, null, null, null));
+
+        mvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content("""
+                {"skuId":"sku","name":"茶","playType":"ORDINARY","startTime":"2027-02-01T10:00:00Z",
+                "endTime":"2027-02-02T10:00:00Z","validMinutes":60,"userLimit":3,
+                "tiers":[{"targetCount":2,"memberPrice":"79.00"}],
+                "requiredAudienceTagIds":%s,"audienceTagMatchMode":"ALL"}
+                """.formatted(encodedIds)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.requiredAudienceTagIds.length()").value(60))
+                .andExpect(jsonPath("$.data.audienceTagMatchMode").value("ALL"));
+        var input = ArgumentCaptor.forClass(ShopDailyActivity.Spec.class);
+        verify(service).create(eq(session), input.capture());
+        assertEquals(ids, input.getValue().requiredAudienceTagIds());
     }
 
     @Test

@@ -1,4 +1,5 @@
 import type { ActivityCustomerRule } from './activity-customer-rule'
+import type { ActivityAudience } from './audience-tags'
 import { requestMerchant } from './merchant'
 
 export const PLAY_LABELS = {
@@ -31,7 +32,7 @@ export type Play = keyof typeof PLAY_LABELS
 export type Strategy = keyof typeof STRATEGY_LABELS
 export type SubmissionStatus = keyof typeof SUBMISSION_LABELS
 
-export interface CampaignDraft extends ActivityCustomerRule {
+export interface CampaignDraft extends ActivityCustomerRule, ActivityAudience {
   name: string
   description: string
   enrollStart: string

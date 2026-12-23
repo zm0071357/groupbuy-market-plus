@@ -10,6 +10,7 @@ import groupbuy.ops.domain.activity.campaign.adapter.port.CampaignSkuEnforcement
 import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort;
 import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort.Published;
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
+import groupbuy.ops.domain.mall.catalog.adapter.port.AudienceTagValidationPort;
 import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopMallStatusPort;
 import groupbuy.ops.domain.mall.management.adapter.repository.MallGameplayRepository;
 import groupbuy.ops.domain.mall.management.model.valobj.MallGameplay;
@@ -36,6 +37,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,6 +59,7 @@ class MallCampaignWorkflowIntegrationTest {
     private final MallGameplayRepository gameplay = mock(MallGameplayRepository.class);
     private final ShopSkuPort catalog = mock(ShopSkuPort.class);
     private final CampaignSkuEnforcementPort enforcement = mock(CampaignSkuEnforcementPort.class);
+    private final AudienceTagValidationPort audienceTags = mock(AudienceTagValidationPort.class);
     private final ICampaignCorePort core = mock(ICampaignCorePort.class);
     private JdbcTemplate jdbc;
     private TransactionTemplate policyTransaction;
@@ -80,7 +83,7 @@ class MallCampaignWorkflowIntegrationTest {
         policyTransaction = new TransactionTemplate(transactions);
         allow(MallGameplay.ALL);
         service = new MallCampaignCaseService(new MallCampaignRepository(dao, new ObjectMapper()), core, shops, malls,
-                transactions, gameplay, catalog, enforcement);
+                transactions, gameplay, catalog, enforcement, audienceTags);
     }
 
     @Test
@@ -260,6 +263,68 @@ class MallCampaignWorkflowIntegrationTest {
         assertThat(published.customerMaxCompletedOrders()).isZero();
     }
 
+    @Test
+    void verifiesAudienceTagAgainAtPublishAndFreezesTheSelection() {
+        var draft = withAudienceTag(draft(), "gold-member");
+        long campaignId = service.create(OWNER, MALL, draft).id();
+        verify(audienceTags).validate(MALL, List.of("gold-member"), false, false);
+        assertThat(service.detailForMall(OWNER, MALL, campaignId).draft().rules().requiredAudienceTagId())
+                .isEqualTo("gold-member");
+        doThrow(new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "标签已停用"))
+                .doNothing().when(audienceTags).validate(MALL, List.of("gold-member"), false, true);
+        assertThatThrownBy(() -> service.publish(OWNER, MALL, campaignId)).hasMessageContaining("标签已停用");
+        assertThat(service.publish(OWNER, MALL, campaignId).draft().rules().requiredAudienceTagId())
+                .isEqualTo("gold-member");
+        assertThatThrownBy(() -> service.edit(OWNER, MALL, campaignId, withAudienceTag(draft, "silver-member")))
+                .hasMessageContaining("发布后只能修改活动展示内容");
+    }
+
+    @Test
+    void loadsMultipleTagsValidatesEachAtPublishAndFreezesTheMatchMode() {
+        var original = draft();
+        var configured = withAudienceTags(original, List.of("silver-member", "gold-member"), "ALL");
+        long campaignId = service.create(OWNER, MALL, configured).id();
+        var saved = service.detailForMall(OWNER, MALL, campaignId).draft().rules();
+        assertThat(saved.requiredAudienceTagIds()).containsExactly("gold-member", "silver-member");
+        assertThat(saved.audienceTagMatchMode()).isEqualTo("ALL");
+        assertThatThrownBy(() -> service.edit(OWNER, MALL, campaignId, original, false))
+                .hasMessageContaining("请明确提交活动人群标签");
+        doThrow(new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "银卡标签已停用"))
+                .doNothing().when(audienceTags).validate(MALL, List.of("gold-member", "silver-member"), false, true);
+        assertThatThrownBy(() -> service.publish(OWNER, MALL, campaignId)).hasMessageContaining("银卡标签已停用");
+        assertThat(service.publish(OWNER, MALL, campaignId).draft().rules().audienceTagMatchMode()).isEqualTo("ALL");
+        verify(audienceTags, times(2)).validate(MALL, List.of("gold-member", "silver-member"), false, true);
+        assertThatThrownBy(() -> service.edit(OWNER, MALL, campaignId,
+                withAudienceTags(original, List.of("gold-member", "silver-member"), "ANY")))
+                .hasMessageContaining("发布后只能修改活动展示内容");
+    }
+
+    @Test
+    void persistsAndPublishesTagRulesLargerThanThePreviousTextColumn() {
+        var ids = IntStream.range(0, 1024)
+                .mapToObj(index -> "tag-%04d-%s".formatted(index, "a".repeat(55))).toList();
+        long campaignId = service.create(OWNER, MALL, withAudienceTags(draft(), ids, "ALL")).id();
+
+        var stored = jdbc.queryForObject("SELECT campaign_rules FROM ops_campaign WHERE id = ?",
+                String.class, campaignId);
+        assertThat(stored).hasSizeGreaterThan(65535);
+        var published = service.publish(OWNER, MALL, campaignId).draft().rules();
+        assertThat(published.requiredAudienceTagIds()).isEqualTo(ids);
+        assertThat(published.audienceTagMatchMode()).isEqualTo("ALL");
+    }
+
+    private static Draft withAudienceTags(Draft template, List<String> ids, String mode) {
+        return new Draft(template.name(), template.description(), template.enrollStart(), template.enrollEnd(),
+                template.startAt(), template.endAt(), new Rules(RULES.plays(), RULES.strategies(), RULES.minPeople(),
+                RULES.maxPeople(), RULES.minMinutes(), RULES.maxMinutes(), null, null, null, ids, mode));
+    }
+
+    private static Draft withAudienceTag(Draft template, String tagId) {
+        return new Draft(template.name(), template.description(), template.enrollStart(), template.enrollEnd(),
+                template.startAt(), template.endAt(), new Rules(RULES.plays(), RULES.strategies(), RULES.minPeople(),
+                RULES.maxPeople(), RULES.minMinutes(), RULES.maxMinutes(), null, null, tagId));
+    }
+
     private static Draft withCustomerRule(Draft template, int days, int orders) {
         return new Draft(template.name(), template.description(), template.enrollStart(), template.enrollEnd(),
                 template.startAt(), template.endAt(),
@@ -288,7 +353,7 @@ class MallCampaignWorkflowIntegrationTest {
                 CREATE TABLE ops_campaign (
                   id BIGINT AUTO_INCREMENT PRIMARY KEY, mall_id VARCHAR(32), name VARCHAR(100), rules VARCHAR(2000),
                   registration_start TIMESTAMP(3), registration_end TIMESTAMP(3), start_time TIMESTAMP(3),
-                  end_time TIMESTAMP(3), target_count INT, valid_minutes INT, campaign_rules VARCHAR(2000), status VARCHAR(16)
+                  end_time TIMESTAMP(3), target_count INT, valid_minutes INT, campaign_rules CLOB, status VARCHAR(16)
                 )
                 """);
         jdbc.execute("""

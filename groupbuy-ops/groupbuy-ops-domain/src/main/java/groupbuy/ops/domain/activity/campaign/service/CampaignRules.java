@@ -38,7 +38,8 @@ public final class CampaignRules {
                 draft.enrollStart(), draft.enrollEnd(), draft.startAt(), draft.endAt(),
                 new Rules(List.copyOf(rules.plays()), List.copyOf(rules.strategies()), rules.minPeople(),
                         rules.maxPeople(), rules.minMinutes(), rules.maxMinutes(),
-                        rules.customerNewDays(), rules.customerMaxCompletedOrders()));
+                        rules.customerNewDays(), rules.customerMaxCompletedOrders(), rules.requiredAudienceTagId(),
+                        rules.requiredAudienceTagIds(), rules.audienceTagMatchMode()));
     }
 
     public static Offer offer(Offer offer, Rules rules) {

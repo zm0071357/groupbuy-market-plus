@@ -8,7 +8,26 @@ import java.util.List;
 public record ShopDailyOfferVO(String skuId, String goodsName, BigDecimal originalPrice, String name, String playType,
                                Instant startTime, Instant endTime, Integer validMinutes, Integer userLimit,
                                List<Tier> tiers, BigDecimal skipGroupPrice, Integer customerNewDays,
-                               Integer customerMaxCompletedOrders) {
+                               Integer customerMaxCompletedOrders, String requiredAudienceTagId,
+                               List<String> requiredAudienceTagIds, String audienceTagMatchMode) {
+    /** 兼容已携带单标签的店铺报价。 */
+    public ShopDailyOfferVO(String skuId, String goodsName, BigDecimal originalPrice, String name, String playType,
+                            Instant startTime, Instant endTime, Integer validMinutes, Integer userLimit,
+                            List<Tier> tiers, BigDecimal skipGroupPrice, Integer customerNewDays,
+                            Integer customerMaxCompletedOrders, String requiredAudienceTagId) {
+        this(skuId, goodsName, originalPrice, name, playType, startTime, endTime, validMinutes, userLimit,
+                tiers, skipGroupPrice, customerNewDays, customerMaxCompletedOrders, requiredAudienceTagId, null, null);
+    }
+
+    /** 兼容不限定人群的店铺报价。 */
+    public ShopDailyOfferVO(String skuId, String goodsName, BigDecimal originalPrice, String name, String playType,
+                            Instant startTime, Instant endTime, Integer validMinutes, Integer userLimit,
+                            List<Tier> tiers, BigDecimal skipGroupPrice, Integer customerNewDays,
+                            Integer customerMaxCompletedOrders) {
+        this(skuId, goodsName, originalPrice, name, playType, startTime, endTime, validMinutes, userLimit,
+                tiers, skipGroupPrice, customerNewDays, customerMaxCompletedOrders, null);
+    }
+
     /** 未携带活动门槛的调用沿用默认参数。 */
     public ShopDailyOfferVO(String skuId, String goodsName, BigDecimal originalPrice, String name, String playType,
                             Instant startTime, Instant endTime, Integer validMinutes, Integer userLimit,

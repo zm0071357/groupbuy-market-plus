@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import groupbuy.market.plus.domain.activity.adapter.repository.ActivityAdminRepository;
 import groupbuy.market.plus.domain.activity.adapter.repository.ShopDailyActivityRepository;
 import groupbuy.market.plus.domain.activity.model.entity.ManagedActivityEntity;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityAudienceRuleVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.annotation.Resource;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
@@ -327,17 +329,34 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
         try {
             JsonNode saved = objectMapper.readTree(previous);
             JsonNode current = objectMapper.readTree(candidate);
-            JsonNode rule = current.path(section).path("customerRule");
-            if (saved.path(section) instanceof ObjectNode oldTerms && !oldTerms.has("customerRule")
-                    && (rule.isNull() || rule.equals(objectMapper.valueToTree(CustomerRuleVO.DEFAULT)))) {
-                // 升级前的发布快照没有此字段，允许原请求按新默认值重放。
-                oldTerms.set("customerRule", rule);
-                return saved.equals(current);
+            if (saved.path(section) instanceof ObjectNode oldTerms
+                    && current.path(section) instanceof ObjectNode newTerms) {
+                JsonNode rule = newTerms.path("customerRule");
+                if (!oldTerms.has("customerRule")
+                        && (rule.isNull() || rule.equals(objectMapper.valueToTree(CustomerRuleVO.DEFAULT)))) {
+                    // 升级前的发布快照没有此字段，允许原请求按新默认值重放。
+                    oldTerms.set("customerRule", rule);
+                }
+                // 旧请求使用单个标签，新请求使用集合。相同规则可以重放。
+                if (!readAudienceRule(oldTerms).equals(readAudienceRule(newTerms))) {
+                    return false;
+                }
+                var audienceFields = List.of("requiredAudienceTagId", "requiredAudienceTagIds", "audienceTagMatchMode");
+                oldTerms.remove(audienceFields);
+                newTerms.remove(audienceFields);
             }
-            return false;
+            return saved.equals(current);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("无法读取活动发布参数", e);
         }
+    }
+
+    private ActivityAudienceRuleVO readAudienceRule(ObjectNode terms) throws JsonProcessingException {
+        JsonNode ids = terms.get("requiredAudienceTagIds");
+        List<String> configured = ids == null || ids.isNull() ? null
+                : Arrays.asList(objectMapper.treeToValue(ids, String[].class));
+        return ActivityAudienceRuleVO.resolve(terms.path("requiredAudienceTagId").textValue(),
+                configured, terms.path("audienceTagMatchMode").textValue());
     }
 
     private record ShopDailyPublicationIntent(String goodsName, BigDecimal originalPrice, ActivityDraftVO draft) {}
@@ -381,7 +400,10 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
                     .mallId(owner.getMallId()).merchantId(owner.getMerchantId())
                     .takeLimitCount(expectedDraft.userLimit()).validTime(expectedDraft.validMinutes())
                     .target(tiers.isEmpty() ? 1 : tiers.get(0).targetCount()).startTime(Date.from(expectedDraft.startTime()))
-                    .endTime(Date.from(expectedDraft.endTime())).build();
+                    .endTime(Date.from(expectedDraft.endTime()))
+                    .requiredAudienceTagId(expectedDraft.requiredAudienceTagId())
+                    .requiredAudienceTagIds(String.join(",", expectedDraft.requiredAudienceTagIds()))
+                    .audienceTagMatchMode(expectedDraft.audienceTagMatchMode()).build();
             if (activityDao.insertManaged(activity) != 1) {
                 throw failure(ResponseCodeEnum.E0042);
             }

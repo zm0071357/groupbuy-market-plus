@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activityAudienceSummary } from '../../api/audience-tags'
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ChevronLeft, Plus, RefreshCw } from 'lucide-vue-next'
@@ -239,6 +240,7 @@ onUnmounted(() => {
       <dl class="workflow-detail">
         <div><dt>报名截止</dt><dd>{{ formatWorkflowTime(campaign.enrollEnd) }}</dd></div>
         <div><dt>售卖排期</dt><dd>{{ formatWorkflowTime(campaign.startAt) }} 至 {{ formatWorkflowTime(campaign.endAt) }}</dd></div>
+        <div><dt>参与人群</dt><dd>{{ activityAudienceSummary(campaign) }}</dd></div>
         <div><dt>开放玩法</dt><dd>{{ campaign.plays.map(play => dailyPlayLabels[play]).join('、') }}</dd></div>
         <div><dt>可选优惠</dt><dd>{{ campaign.strategies.map(strategy => STRATEGY_LABELS[strategy]).join('、') }}</dd></div>
         <div><dt>报名范围</dt><dd>{{ campaign.minPeople }} 至 {{ campaign.maxPeople }} 人 · {{ campaign.minMinutes }} 至 {{ campaign.maxMinutes }} 分钟</dd></div>

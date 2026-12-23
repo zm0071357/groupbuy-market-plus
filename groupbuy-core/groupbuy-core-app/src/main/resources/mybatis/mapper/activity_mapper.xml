@@ -17,6 +17,9 @@
         <result column="end_time" property="endTime"/>
         <result column="tag_id" property="tagId"/>
         <result column="tag_scope" property="tagScope"/>
+        <result column="required_audience_tag_id" property="requiredAudienceTagId"/>
+        <result column="required_audience_tag_ids" property="requiredAudienceTagIds"/>
+        <result column="audience_tag_match_mode" property="audienceTagMatchMode"/>
         <result column="create_time" property="createTime"/>
         <result column="update_time" property="updateTime"/>
     </resultMap>
@@ -24,14 +27,16 @@
     <select id="getActivityById" parameterType="java.lang.Long" resultMap="dataMap">
         select
             activity_id, activity_name, discount_expr, group_type, take_limit_count,
-            target, valid_time, status, start_time, end_time, tag_id, tag_scope, opening_enabled
+            target, valid_time, status, start_time, end_time, tag_id, tag_scope, opening_enabled, required_audience_tag_id,
+               required_audience_tag_ids, audience_tag_match_mode
         from activity
         where activity_id = #{activityId} and status = 1 and mall_id = '' and merchant_id = ''
     </select>
 
     <select id="getScopedActivityById" resultMap="dataMap">
         select activity_id, activity_name, discount_expr, group_type, take_limit_count,
-               target, valid_time, status, start_time, end_time, tag_id, tag_scope, opening_enabled
+               target, valid_time, status, start_time, end_time, tag_id, tag_scope, opening_enabled, required_audience_tag_id,
+               required_audience_tag_ids, audience_tag_match_mode
         from activity
         where activity_id = #{activityId} and status = 1
           and mall_id = #{owner.mallId} and merchant_id = #{owner.merchantId}
@@ -51,9 +56,11 @@
 
     <insert id="insertManaged">
         insert into activity (mall_id, merchant_id, activity_id, activity_name, discount_expr, group_type, take_limit_count,
-            target, valid_time, status, start_time, end_time, tag_id, tag_scope, opening_enabled, create_time, update_time)
+            target, valid_time, status, start_time, end_time, tag_id, tag_scope, opening_enabled, required_audience_tag_id,
+            required_audience_tag_ids, audience_tag_match_mode, create_time, update_time)
         values (#{mallId}, #{merchantId}, #{activityId}, #{activityName}, '', 1, #{takeLimitCount},
-            #{target}, #{validTime}, 1, #{startTime}, #{endTime}, '', '', 1, now(), now())
+            #{target}, #{validTime}, 1, #{startTime}, #{endTime}, '', '', 1, #{requiredAudienceTagId,jdbcType=VARCHAR},
+            #{requiredAudienceTagIds,jdbcType=VARCHAR}, #{audienceTagMatchMode,jdbcType=VARCHAR}, now(), now())
     </insert>
 
 </mapper>

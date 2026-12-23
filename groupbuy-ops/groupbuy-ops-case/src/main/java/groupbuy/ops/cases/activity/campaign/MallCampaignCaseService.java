@@ -5,6 +5,7 @@ import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
 import groupbuy.ops.domain.activity.campaign.service.CampaignRules;
 import groupbuy.ops.domain.activity.campaign.adapter.port.CampaignSkuEnforcementPort;
+import groupbuy.ops.domain.mall.catalog.adapter.port.AudienceTagValidationPort;
 import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort;
 import groupbuy.ops.domain.activity.campaign.adapter.repository.ICampaignRepository;
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
@@ -36,11 +37,13 @@ public class MallCampaignCaseService {
     private final MallGameplayRepository gameplay;
     private final CampaignSkuEnforcementPort enforcement;
     private final ShopSkuPort catalog;
+    private final AudienceTagValidationPort audienceTags;
 
     public MallCampaignCaseService(ICampaignRepository repository, ICampaignCorePort core,
                                    IShopMembershipCaseService shops, IShopMallStatusPort mallStatus,
                                    PlatformTransactionManager transactionManager, MallGameplayRepository gameplay,
-                                   ShopSkuPort catalog, CampaignSkuEnforcementPort enforcement) {
+                                   ShopSkuPort catalog, CampaignSkuEnforcementPort enforcement,
+                                   AudienceTagValidationPort audienceTags) {
         this.repository = repository;
         this.core = core;
         this.shops = shops;
@@ -49,6 +52,7 @@ public class MallCampaignCaseService {
         this.gameplay = gameplay;
         this.enforcement = enforcement;
         this.catalog = catalog;
+        this.audienceTags = audienceTags;
     }
 
     public List<Access> access(MerchantIdentityVO actor) {
@@ -96,16 +100,26 @@ public class MallCampaignCaseService {
         Draft draft = CampaignRules.draft(input);
         return gameplay.withCurrent(mallId, policy -> {
             requireCampaignPolicy(policy, draft.rules());
+            validateAudienceTags(mallId, draft.rules(), false);
             long id = repository.insertCampaign(mallId, draft);
             return new Campaign(id, mallId, draft, CampaignStatus.DRAFT);
         });
     }
 
     public Campaign edit(MerchantIdentityVO actor, String mallId, long id, Draft input) {
+        return edit(actor, mallId, id, input, true);
+    }
+
+    /** 大促草稿显式提交空标签列表才能清除既有的多标签配置。 */
+    public Campaign edit(MerchantIdentityVO actor, String mallId, long id, Draft input, boolean audienceProvided) {
         publishAccess(actor, mallId);
         requireEnabledMall(mallId);
         return gameplay.withCurrent(mallId, policy -> {
             Campaign current = campaign(mallId, id, true);
+            if (current.status() == CampaignStatus.DRAFT && !audienceProvided
+                    && current.draft().rules().requiredAudienceTagIds().size() > 1) {
+                throw conflict("请明确提交活动人群标签，清除标签时请传入空列表");
+            }
             Campaign next = switch (current.status()) {
                 case DRAFT -> new Campaign(id, mallId, CampaignRules.draft(input), current.status());
                 case PUBLISHED -> new Campaign(id, mallId, displayOnly(current.draft(), input), current.status());
@@ -113,6 +127,7 @@ public class MallCampaignCaseService {
             };
             if (current.status() == CampaignStatus.DRAFT) {
                 requireCampaignPolicy(policy, next.draft().rules());
+                validateAudienceTags(mallId, next.draft().rules(), false);
             }
             repository.updateCampaign(next);
             return next;
@@ -132,6 +147,7 @@ public class MallCampaignCaseService {
                 throw conflict("报名已截止，无法发布活动");
             }
             requireCampaignPolicy(policy, current.draft().rules());
+            validateAudienceTags(mallId, current.draft().rules(), true);
             if (repository.overlaps(current)) {
                 throw conflict("同一商城的大促正式活动时间不能重叠");
             }
@@ -465,6 +481,10 @@ public class MallCampaignCaseService {
         if (enforcement.isCampaignSkuTakenDown(mallId, merchantId, campaignId, skuId)) {
             throw conflict("该商品已被平台下架，本场大促不可恢复");
         }
+    }
+
+    private void validateAudienceTags(String mallId, Rules rules, boolean publishing) {
+        audienceTags.validate(mallId, rules.requiredAudienceTagIds(), false, publishing);
     }
 
     private static void requireCampaignPolicy(MallGameplay policy, Rules rules) {

@@ -2,6 +2,8 @@
 import { computed, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue'
 import { Plus, Trash2 } from 'lucide-vue-next'
 import { activityCustomerRuleDefaults, activityCustomerRuleError, readActivityCustomerRule } from '../../api/activity-customer-rule'
+import { activityAudienceMatchMode, activityAudienceTagIds, audienceTagsApi, type LoadAudienceTags } from '../../api/audience-tags'
+import AudienceTagSelect from '../AudienceTagSelect.vue'
 import { dailyPlayLabels, shopDailyApi, type DailyActivity, type DailyActivityInput, type DailyPlay,
   type DailyTier, type ShopDailyActivityPolicy, type ShopSku } from '../../api/shop-daily'
 import Button from '../ui/Button.vue'
@@ -48,6 +50,16 @@ const draft = reactive({
   tiers: initial?.tiers.map(tier => tierInput(tier)) ?? [tierInput()],
 })
 const error = ref('')
+const audienceTagIds = ref(activityAudienceTagIds(initial))
+const audienceMatchMode = ref(activityAudienceMatchMode(initial))
+const loadAudienceTags: LoadAudienceTags = (keyword, cursor, signal) =>
+  audienceTagsApi.forShop(props.token, keyword, cursor, signal)
+
+function audienceError(failure: unknown) {
+  if (isWorkspaceSessionFailure(failure)) emit('sessionFailure', failure)
+  return dailyFailure(failure, '加载商城人群标签失败，请重试。')
+}
+
 const customerNewDays = ref<number | ''>(initial?.customerNewDays ?? activityCustomerRuleDefaults.customerNewDays)
 const customerMaxCompletedOrders = ref<number | ''>(initial?.customerMaxCompletedOrders ?? activityCustomerRuleDefaults.customerMaxCompletedOrders)
 const policyError = ref('')
@@ -168,6 +180,8 @@ function submit() {
     name, skuId: sku.skuId, playType: draft.playType, startTime, endTime,
     validMinutes: draft.validMinutes, userLimit: draft.userLimit, tiers,
     ...customerRule,
+    requiredAudienceTagIds: audienceTagIds.value,
+    audienceTagMatchMode: audienceTagIds.value.length ? audienceMatchMode.value : 'ANY',
     ...(initial ? { version: initial.version } : {}),
   })
 }
@@ -224,6 +238,14 @@ onUnmounted(() => policyRequest?.abort())
             <input v-model.number="draft.userLimit" class="field-input" type="number" required min="1" max="100" step="1" />
           </label>
         </div>
+      </section>
+
+      <section class="daily-editor-section" aria-labelledby="daily-audience-heading">
+        <h3 id="daily-audience-heading">参与人群</h3>
+        <AudienceTagSelect v-model="audienceTagIds" v-model:match-mode="audienceMatchMode"
+          :initial-tag="initial?.requiredAudienceTagName && initial.requiredAudienceTagId
+            ? { id: initial.requiredAudienceTagId, name: initial.requiredAudienceTagName } : null"
+          :load-tags="loadAudienceTags" :describe-failure="audienceError" :disabled="saving" />
       </section>
 
       <section v-if="oldBringsNew" class="daily-editor-section" aria-labelledby="daily-customer-rule-heading">

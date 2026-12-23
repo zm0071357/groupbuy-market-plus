@@ -1,6 +1,7 @@
 package groupbuy.ops.api.activity.campaign.dto;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import groupbuy.ops.api.activity.AudienceTagIdsDeserializer;
 import groupbuy.ops.api.activity.CustomerRuleIntegerDeserializer;
 
 import java.math.BigDecimal;
@@ -15,12 +16,16 @@ public final class MallCampaignDTO {
                                      Instant startAt, Instant endAt, List<String> plays, List<String> strategies,
                                      Integer minPeople, Integer maxPeople, Integer minMinutes, Integer maxMinutes,
                                      @JsonDeserialize(using = CustomerRuleIntegerDeserializer.class) Integer customerNewDays,
-                                     @JsonDeserialize(using = CustomerRuleIntegerDeserializer.class) Integer customerMaxCompletedOrders) {}
+                                     @JsonDeserialize(using = CustomerRuleIntegerDeserializer.class) Integer customerMaxCompletedOrders,
+                                     String requiredAudienceTagId,
+                                     @JsonDeserialize(using = AudienceTagIdsDeserializer.class) List<String> requiredAudienceTagIds,
+                                     String audienceTagMatchMode) {}
     public record CampaignResponseDTO(String id, String mallId, String name, String description, Instant enrollStart,
                                       Instant enrollEnd, Instant startAt, Instant endAt, List<String> plays,
                                       List<String> strategies, int minPeople, int maxPeople, int minMinutes,
                                       int maxMinutes, String status, Integer customerNewDays,
-                                      Integer customerMaxCompletedOrders) {}
+                                      Integer customerMaxCompletedOrders, String requiredAudienceTagId,
+                                      List<String> requiredAudienceTagIds, String audienceTagMatchMode) {}
     /** 商城运营创建或编辑草稿时可选的玩法及优惠方式。 */
     public record CampaignOptionsDTO(List<String> plays, List<String> strategies) {}
     public record TierDTO(int people, String strategy, BigDecimal amount, BigDecimal threshold) {}

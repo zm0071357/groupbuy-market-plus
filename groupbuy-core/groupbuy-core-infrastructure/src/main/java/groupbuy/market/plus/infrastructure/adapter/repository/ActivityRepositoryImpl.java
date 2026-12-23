@@ -97,6 +97,7 @@ public class ActivityRepositoryImpl implements ActivityRepository {
                             .tagId(discount.getTagId())
                     .build());
         }
+        var audience = ActivityAudienceRuleMapper.read(activity);
         return ActivityVO.builder()
                 .activityId(activity.getActivityId())
                 .openingEnabled(activity.getOpeningEnabled())
@@ -111,6 +112,9 @@ public class ActivityRepositoryImpl implements ActivityRepository {
                 .endTime(activity.getEndTime())
                 .tagId(activity.getTagId())
                 .tagScope(activity.getTagScope())
+                .requiredAudienceTagId(audience.singleTagId())
+                .requiredAudienceTagIds(audience.tagIds())
+                .audienceTagMatchMode(audience.matchMode())
                 .build();
     }
 

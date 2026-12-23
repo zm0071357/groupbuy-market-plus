@@ -12,7 +12,9 @@ public final class ShopDailyActivityDTO {
     public record Publication(String mallId, String merchantId, String skuId, String goodsName,
                               BigDecimal originalPrice, String name, String playType, Instant startTime,
                               Instant endTime, Integer validMinutes, Integer userLimit, List<Tier> tiers,
-                              BigDecimal skipGroupPrice, Integer customerNewDays, Integer customerMaxCompletedOrders) {}
+                              BigDecimal skipGroupPrice, Integer customerNewDays, Integer customerMaxCompletedOrders,
+                              String requiredAudienceTagId, List<String> requiredAudienceTagIds,
+                              String audienceTagMatchMode) {}
 
     /** 档位人数、团员最终价和可选团长最终价。 */
     public record Tier(Integer targetCount, BigDecimal memberPrice, BigDecimal leaderPrice) {}
