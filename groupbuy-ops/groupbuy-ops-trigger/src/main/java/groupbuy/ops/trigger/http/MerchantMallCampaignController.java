@@ -86,7 +86,7 @@ public class MerchantMallCampaignController {
     @PutMapping(MALL + "/{id}")
     public Response<CampaignResponseDTO> edit(@PathVariable String mallId, @PathVariable long id,
                                                @RequestBody CampaignRequestDTO request) {
-        return Response.success(campaign(campaigns.edit(actor(), mallId, id, draft(request))));
+        return Response.success(campaign(campaigns.edit(actor(), mallId, id, draft(request), hasAudience(request))));
     }
 
     @PostMapping(MALL + "/{id}/publish")
@@ -163,11 +163,17 @@ public class MerchantMallCampaignController {
     private static Draft draft(CampaignRequestDTO request) {
         boolean hasRules = request.plays() != null || request.strategies() != null || request.minPeople() != null
                 || request.maxPeople() != null || request.minMinutes() != null || request.maxMinutes() != null
-                || request.customerNewDays() != null || request.customerMaxCompletedOrders() != null;
+                || request.customerNewDays() != null || request.customerMaxCompletedOrders() != null
+                || hasAudience(request) || request.audienceTagMatchMode() != null;
         Rules rules = hasRules ? new Rules(enumList(Play.class, request.plays()), enumList(Strategy.class, request.strategies()),
                 integer(request.minPeople()), integer(request.maxPeople()), integer(request.minMinutes()), integer(request.maxMinutes()),
-                request.customerNewDays(), request.customerMaxCompletedOrders()) : null;
+                request.customerNewDays(), request.customerMaxCompletedOrders(), request.requiredAudienceTagId(),
+                request.requiredAudienceTagIds(), request.audienceTagMatchMode()) : null;
         return new Draft(request.name(), request.description(), request.enrollStart(), request.enrollEnd(), request.startAt(), request.endAt(), rules);
+    }
+
+    private static boolean hasAudience(CampaignRequestDTO request) {
+        return request.requiredAudienceTagId() != null || request.requiredAudienceTagIds() != null;
     }
 
     private static Offer offer(OfferRequestDTO request) {
@@ -190,7 +196,8 @@ public class MerchantMallCampaignController {
                 d.enrollStart(), d.enrollEnd(), d.startAt(), d.endAt(), rules.plays().stream().map(Enum::name).toList(),
                 rules.strategies().stream().map(Enum::name).toList(), rules.minPeople(), rules.maxPeople(),
                 rules.minMinutes(), rules.maxMinutes(), campaign.status().name(),
-                rules.customerNewDays(), rules.customerMaxCompletedOrders());
+                rules.customerNewDays(), rules.customerMaxCompletedOrders(), rules.requiredAudienceTagId(),
+                rules.requiredAudienceTagIds(), rules.audienceTagMatchMode());
     }
 
     private static SubmissionResponseDTO submission(Submission row) {

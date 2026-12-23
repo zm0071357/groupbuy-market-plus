@@ -1215,3 +1215,45 @@ ALTER TABLE sc_sku_activity
         OR (customer_new_days IS NOT NULL AND customer_max_completed_orders IS NOT NULL
             AND customer_new_days >= 1 AND customer_max_completed_orders >= 0)
     );
+
+-- groupbuy-core/db/migration/2026-12-23-2-activity-audience-tag.sql
+-- 商城活动可固定引用一个参与人群标签，已有活动为空表示不限。
+ALTER TABLE activity
+    ADD COLUMN required_audience_tag_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '商城活动必需人群标签 ID，空表示不限';
+
+-- groupbuy-ops/db/migration/2026-12-23-2-mall-audience-tags.sql
+-- 商城登记拼团活动可选的人群标签，成员仍由商城服务返回。
+CREATE TABLE ops_mall_audience_tag (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '分页排序主键',
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '团一团商城编号',
+    tag_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '商城标签 ID',
+    tag_name VARCHAR(128) NOT NULL COMMENT '标签展示名称',
+    enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否允许新活动选择',
+    available_to_shops TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否向商城旗下店铺开放',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_ops_mall_audience_tag (mall_id, tag_id),
+    KEY idx_ops_mall_audience_tag_page (mall_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- groupbuy-core/db/migration/2026-12-23-3-activity-audience-match.sql
+-- ID 不包含逗号，最多 20 个 64 字符 ID，另预留 19 个分隔符。
+-- NULL 保留旧单标签列的语义，新规则使用排序后的 ID 和明确的匹配方式。
+ALTER TABLE activity
+    ADD COLUMN required_audience_tag_ids VARCHAR(1299) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '商城活动所选人群标签 ID，以逗号分隔',
+    ADD COLUMN audience_tag_match_mode VARCHAR(3) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT 'ANY 命中任一标签，ALL 命中全部标签',
+    ADD CONSTRAINT chk_activity_audience_tag_match_mode CHECK (audience_tag_match_mode IN ('ANY','ALL'));
+
+-- groupbuy-core/db/migration/2026-12-23-4-activity-audience-size.sql
+-- 在多标签迁移后执行。扩宽标签列表和发布快照，避免大人群规则被截断。
+ALTER TABLE activity
+    MODIFY COLUMN required_audience_tag_ids LONGTEXT CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '商城活动所选人群标签 ID，以逗号分隔';
+
+ALTER TABLE group_buy_shop_daily_publication
+    MODIFY COLUMN publication_request LONGTEXT NULL COMMENT '已生效报价快照，用于幂等校验';
+
+ALTER TABLE group_buy_campaign_product
+    MODIFY COLUMN campaign_request LONGTEXT NULL COMMENT '用于幂等比较的已审大促报名意图';
+
+-- groupbuy-ops/db/migration/2026-12-23-3-mall-campaign-audience-size.sql
+-- 扩大大促规则存储空间，兼容已保存规则并支持包含更多人群标签的草稿和发布记录。
+ALTER TABLE ops_campaign MODIFY COLUMN campaign_rules LONGTEXT NULL;

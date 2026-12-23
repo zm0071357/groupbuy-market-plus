@@ -26,7 +26,8 @@ public final class ShopCampaignEnrollmentDTO {
     public record Campaign(String id, String name, String description, String status, Instant enrollStart,
                            Instant enrollEnd, Instant startAt, Instant endAt, List<String> plays,
                            List<String> strategies, int minPeople, int maxPeople, int minMinutes,
-                           int maxMinutes, long submittedSkus) {}
+                           int maxMinutes, long submittedSkus, String requiredAudienceTagId,
+                           List<String> requiredAudienceTagIds, String audienceTagMatchMode) {}
 
     public record Offer(String skuId, String playType, int validMinutes, List<Tier> tiers, BigDecimal skipGroupPrice,
                         BigDecimal originalPrice, String goodsName, Instant submittedAt) {}

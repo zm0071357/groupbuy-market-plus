@@ -11,6 +11,7 @@ import javax.annotation.Resource;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 
 /** 使用平台账号创建时间和已完成订单总数判定老带新资格。 */
 @Service
@@ -65,10 +66,27 @@ public class CustomerEligibilityService {
 
     /** 单次请求的账号资料和统一判定时点，避免多个组队重复查询。 */
     public record Assessment(CustomerProfilePort.CustomerProfile profile, Instant now) {
+        /** 用同一份商城响应匹配活动人群，空标签列表表示不限人群。 */
+        public ResponseCodeEnum audienceRejection(List<String> requiredTagIds, String matchMode) {
+            if (requiredTagIds.isEmpty()) {
+                return null;
+            }
+            if (profile == null || profile.audienceTagIds() == null) {
+                return ResponseCodeEnum.E0059;
+            }
+            var userTags = profile.audienceTagIds();
+            boolean matched = switch (matchMode) {
+                case "ANY" -> requiredTagIds.stream().anyMatch(userTags::contains);
+                case "ALL" -> userTags.containsAll(requiredTagIds);
+                default -> false;
+            };
+            return matched ? null : ResponseCodeEnum.E0058;
+        }
+
         /** 注册时长严格小于天数门槛，已完成订单数可等于上限。 */
         public Qualification qualify(CustomerRuleVO rule) {
             if (profile == null || profile.accountCreatedAt() == null || profile.accountCreatedAt().isAfter(now)
-                    || profile.completedOrderCount() < 0) {
+                    || profile.completedOrderCount() == null || profile.completedOrderCount() < 0) {
                 return Qualification.UNAVAILABLE;
             }
             boolean registeredRecently = profile.accountCreatedAt().isAfter(now.minus(Duration.ofDays(rule.newCustomerDays())));

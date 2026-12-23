@@ -29,7 +29,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -314,6 +316,59 @@ public class LockOrderLinkUnitTest {
                 new LockOrderLinkFactory.DynamicContext()).getIsHeader());
         assertReject(joiningRequest(null, INVITE_ID), ResponseCodeEnum.E0048);
         verifyNoInteractions(customerRules);
+    }
+
+    @Test
+    public void inviteChecksAudienceAndCustomerInOneQueryBeforeOccupyingStock() throws Exception {
+        configureOldBringsNewTeam();
+        tradeRepository.getActivityById(ACTIVITY_ID).setRequiredAudienceTagId("gold-member");
+        when(customerProfiles.findByUserId(USER_ID)).thenReturn(
+                Optional.of(new CustomerProfile(RECENTLY_REGISTERED, 0L, Set.of())),
+                Optional.of(new CustomerProfile(RECENTLY_REGISTERED, 0L)),
+                Optional.of(new CustomerProfile(RECENTLY_REGISTERED, 0L, Set.of("gold-member"))));
+
+        assertReject(joiningRequest(null, INVITE_ID), ResponseCodeEnum.E0058);
+        assertReject(joiningRequest(null, INVITE_ID), ResponseCodeEnum.E0059);
+        verify(tradeRepository, never()).occupyTeamStock(anyInt(), anyInt(), anyString(), anyString());
+
+        Assert.assertFalse(lockOrderLink.apply(joiningRequest(null, INVITE_ID),
+                new LockOrderLinkFactory.DynamicContext()).getIsHeader());
+        verify(customerProfiles, times(3)).findByUserId(USER_ID);
+    }
+
+    @Test
+    public void inviteJoinUsesTheSameProfileForAnyAndAllBeforeReservingStock() throws Exception {
+        configureOldBringsNewTeam();
+        ActivityEntity activity = tradeRepository.getActivityById(ACTIVITY_ID);
+        activity.setRequiredAudienceTagIds(List.of("gold-member", "new-member"));
+        var partialMatch = new CustomerProfile(RECENTLY_REGISTERED, 0L, Set.of("gold-member"));
+        var fullMatch = new CustomerProfile(RECENTLY_REGISTERED, 0L, Set.of("gold-member", "new-member", "another"));
+        when(customerProfiles.findByUserId(USER_ID)).thenReturn(
+                Optional.of(partialMatch), Optional.of(fullMatch), Optional.of(partialMatch));
+
+        activity.setAudienceTagMatchMode("ALL");
+        assertReject(joiningRequest(null, INVITE_ID), ResponseCodeEnum.E0058);
+        verify(tradeRepository, never()).occupyTeamStock(anyInt(), anyInt(), anyString(), anyString());
+        Assert.assertFalse(lockOrderLink.apply(joiningRequest(null, INVITE_ID),
+                new LockOrderLinkFactory.DynamicContext()).getIsHeader());
+
+        activity.setAudienceTagMatchMode("ANY");
+        Assert.assertFalse(lockOrderLink.apply(joiningRequest(null, INVITE_ID),
+                new LockOrderLinkFactory.DynamicContext()).getIsHeader());
+        verify(customerProfiles, times(3)).findByUserId(USER_ID);
+        verify(tradeRepository, times(2)).occupyTeamStock(anyInt(), anyInt(), anyString(), anyString());
+    }
+
+    @Test
+    public void emptyAudienceRuleSkipsProfileLookup() throws Exception {
+        ActivityEntity activity = tradeRepository.getActivityById(ACTIVITY_ID);
+        activity.setRequiredAudienceTagId("legacy-label");
+        activity.setRequiredAudienceTagIds(List.of());
+        activity.setAudienceTagMatchMode("ALL");
+
+        Assert.assertTrue(lockOrderLink.apply(buildCheckLock(null, null),
+                new LockOrderLinkFactory.DynamicContext()).getIsHeader());
+        verifyNoInteractions(customerProfiles);
     }
 
     private void configureOldBringsNewTeam() {

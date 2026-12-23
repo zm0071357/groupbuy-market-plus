@@ -22,7 +22,8 @@ final class ShopCampaignEnrollmentDtoAssembler {
                 draft.enrollStart(), draft.enrollEnd(), draft.startAt(), draft.endAt(),
                 rules.plays().stream().map(play -> "TIERED".equals(play.name()) ? "LADDER" : play.name()).toList(),
                 rules.strategies().stream().map(Enum::name).toList(), rules.minPeople(), rules.maxPeople(),
-                rules.minMinutes(), rules.maxMinutes(), row.submittedSkus());
+                rules.minMinutes(), rules.maxMinutes(), row.submittedSkus(), rules.requiredAudienceTagId(),
+                rules.requiredAudienceTagIds(), rules.audienceTagMatchMode());
     }
 
     static Submission submission(Enrollment row) {

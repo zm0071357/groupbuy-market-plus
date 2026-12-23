@@ -9,6 +9,7 @@ import groupbuy.ops.domain.activity.daily.service.ShopDailyRules;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.trigger.http.exception.ShopSsoEndpoint;
 import groupbuy.ops.trigger.http.security.ShopWorkspaceTokens;
+import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
@@ -75,7 +76,8 @@ public class ShopDailyActivityController implements ShopDailyActivityApi {
             if (request.version() == null || request.version() < 1) {
                 throw ShopDailyRules.invalid("请提供当前活动版本");
             }
-            return view(activities.edit(session, id, request.version(), spec(request)));
+            boolean audienceProvided = request.requiredAudienceTagId() != null || request.requiredAudienceTagIds() != null;
+            return view(activities.edit(session, id, request.version(), spec(request), audienceProvided));
         });
     }
 
@@ -103,10 +105,15 @@ public class ShopDailyActivityController implements ShopDailyActivityApi {
         if (request.tiers() == null || request.tiers().stream().anyMatch(java.util.Objects::isNull)) {
             throw ShopDailyRules.invalid("请填写活动档位");
         }
-        return new ShopDailyActivity.Spec(request.skuId(), request.name(), request.playType(), request.startTime(),
-                request.endTime(), request.validMinutes(), request.userLimit(), request.tiers().stream()
-                .map(tier -> new ShopDailyActivity.Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList(),
-                request.skipGroupPrice(), request.customerNewDays(), request.customerMaxCompletedOrders());
+        try {
+            return new ShopDailyActivity.Spec(request.skuId(), request.name(), request.playType(), request.startTime(),
+                    request.endTime(), request.validMinutes(), request.userLimit(), request.tiers().stream()
+                    .map(tier -> new ShopDailyActivity.Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList(),
+                    request.skipGroupPrice(), request.customerNewDays(), request.customerMaxCompletedOrders(),
+                    request.requiredAudienceTagId(), request.requiredAudienceTagIds(), request.audienceTagMatchMode());
+        } catch (MerchantException failure) {
+            throw ShopDailyRules.invalid(failure.getMessage());
+        }
     }
 
     private static Activity view(ShopDailyActivity row) {
@@ -114,6 +121,7 @@ public class ShopDailyActivityController implements ShopDailyActivityApi {
         return new Activity(row.id(), row.version(), row.status().name(), data.skuId(), row.goodsName(), row.originalPrice(),
                 data.name(), data.playType(), data.startTime(), data.endTime(), data.validMinutes(), data.userLimit(),
                 data.tiers().stream().map(tier -> new Tier(tier.targetCount(), tier.memberPrice(), tier.leaderPrice())).toList(),
-                data.skipGroupPrice(), row.activityId(), row.reason(), data.customerNewDays(), data.customerMaxCompletedOrders());
+                data.skipGroupPrice(), row.activityId(), row.reason(), data.customerNewDays(), data.customerMaxCompletedOrders(),
+                data.requiredAudienceTagId(), data.requiredAudienceTagIds(), data.audienceTagMatchMode());
     }
 }

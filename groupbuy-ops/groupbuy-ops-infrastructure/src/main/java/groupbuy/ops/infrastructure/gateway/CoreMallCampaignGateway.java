@@ -101,7 +101,8 @@ public class CoreMallCampaignGateway implements ICampaignCorePort {
         boolean oldBringsNew = offer.play() == Play.OLD_BRINGS_NEW;
         return new Publication(campaign.mallId(), merchantId, offer.goodsId(), campaign.draft().name(),
                 campaign.draft().startAt(), campaign.draft().endAt(), offer.validMinutes(), play, tiers,
-                oldBringsNew ? rules.customerNewDays() : null, oldBringsNew ? rules.customerMaxCompletedOrders() : null);
+                oldBringsNew ? rules.customerNewDays() : null, oldBringsNew ? rules.customerMaxCompletedOrders() : null,
+                rules.requiredAudienceTagId(), rules.requiredAudienceTagIds(), rules.audienceTagMatchMode());
     }
 
     private JsonNode call(String method, String path, Object payload) {
@@ -183,6 +184,8 @@ public class CoreMallCampaignGateway implements ICampaignCorePort {
     private record Publication(String mallId, String merchantId, String goodsId, String name, Instant startTime,
                                Instant endTime, int validMinutes, String playType, List<PriceTier> tiers,
                                @JsonInclude(JsonInclude.Include.NON_NULL) Integer customerNewDays,
-                               @JsonInclude(JsonInclude.Include.NON_NULL) Integer customerMaxCompletedOrders) {}
+                               @JsonInclude(JsonInclude.Include.NON_NULL) Integer customerMaxCompletedOrders,
+                               @JsonInclude(JsonInclude.Include.NON_NULL) String requiredAudienceTagId,
+                               List<String> requiredAudienceTagIds, String audienceTagMatchMode) {}
     private record PriceTier(int targetCount, Strategy strategy, BigDecimal value, BigDecimal threshold) {}
 }

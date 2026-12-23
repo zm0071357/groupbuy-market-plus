@@ -69,6 +69,81 @@ public class ShopDailyActivityUnitTest {
     }
 
     @Test
+    public void tagRestrictionAppliesIndependentlyOfOldBringsNew() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        var base = offer("SKIP_GROUP", List.of(tier(1, "79", null)), null);
+        com.fasterxml.jackson.databind.node.ObjectNode json = mapper.valueToTree(base);
+        json.put("requiredAudienceTagId", "gold-member");
+        var configured = mapper.treeToValue(json, ShopDailyOfferVO.class);
+
+        service.publish("daily-1", OWNER, configured);
+
+        verify(repository).publish(eq("daily-1"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
+                org.mockito.ArgumentMatchers.argThat(draft ->
+                        "gold-member".equals(mapper.valueToTree(draft).path("requiredAudienceTagId").textValue())));
+    }
+
+    @Test
+    public void publishesAllTagsInStableOrderAndLetsAnEmptyListClearAnOldTag() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        var offer = offer("ORDINARY", List.of(tier(3, "79", null)), null);
+        com.fasterxml.jackson.databind.node.ObjectNode json = mapper.valueToTree(offer);
+        json.put("requiredAudienceTagId", "legacy");
+        json.put("audienceTagMatchMode", "ALL");
+        json.putArray("requiredAudienceTagIds").add("vip").add("gold").add("vip");
+
+        service.publish("daily-1", OWNER, mapper.treeToValue(json, ShopDailyOfferVO.class));
+        json.putArray("requiredAudienceTagIds");
+        service.publish("daily-2", OWNER, mapper.treeToValue(json, ShopDailyOfferVO.class));
+
+        verify(repository).publish(eq("daily-1"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
+                org.mockito.ArgumentMatchers.argThat(draft -> {
+                    var serialized = mapper.valueToTree(draft);
+                    return "[\"gold\",\"vip\"]".equals(serialized.path("requiredAudienceTagIds").toString())
+                            && "ALL".equals(serialized.path("audienceTagMatchMode").textValue());
+                }));
+        verify(repository).publish(eq("daily-2"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
+                org.mockito.ArgumentMatchers.argThat(draft -> {
+                    var serialized = mapper.valueToTree(draft);
+                    return "[]".equals(serialized.path("requiredAudienceTagIds").toString())
+                            && "ANY".equals(serialized.path("audienceTagMatchMode").textValue());
+                }));
+    }
+
+    @Test
+    public void publishesLargeAudienceRulesWithoutTruncatingTheSelection() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        var offer = offer("ORDINARY", List.of(tier(3, "79", null)), null);
+        com.fasterxml.jackson.databind.node.ObjectNode json = mapper.valueToTree(offer);
+        var tags = json.putArray("requiredAudienceTagIds");
+        for (int i = 0; i < 100; i++) {
+            tags.add("tag-" + i);
+        }
+        json.put("audienceTagMatchMode", "ALL");
+        service.publish("daily-100", OWNER, mapper.treeToValue(json, ShopDailyOfferVO.class));
+
+        verify(repository).publish(eq("daily-100"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
+                org.mockito.ArgumentMatchers.argThat(draft -> draft.requiredAudienceTagIds().size() == 100
+                        && "ALL".equals(draft.audienceTagMatchMode())));
+    }
+
+    @Test
+    public void rejectsMalformedAudienceRulesBeforePublication() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        var offer = offer("ORDINARY", List.of(tier(3, "79", null)), null);
+        com.fasterxml.jackson.databind.node.ObjectNode json = mapper.valueToTree(offer);
+        json.putArray("requiredAudienceTagIds").add((String) null);
+        var malformed = mapper.treeToValue(json, ShopDailyOfferVO.class);
+        assertThrows(AppException.class, () -> service.publish("daily-1", OWNER, malformed));
+
+        json.putArray("requiredAudienceTagIds").add("gold");
+        json.put("audienceTagMatchMode", "UNKNOWN");
+        var unknownMode = mapper.treeToValue(json, ShopDailyOfferVO.class);
+        assertThrows(AppException.class, () -> service.publish("daily-1", OWNER, unknownMode));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
     public void rejectsIncompleteCustomerRuleBeforeTouchingStorage() {
         ShopDailyOfferVO trend = offer("OLD_BRINGS_NEW", List.of(tier(3, "69", null)), null);
         var invalid = new ShopDailyOfferVO(trend.skuId(), trend.goodsName(), trend.originalPrice(),

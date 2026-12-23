@@ -98,6 +98,7 @@ public class TradeRepositoryImpl implements TradeRepository {
         if (activity == null) {
             return null;
         }
+        var audience = ActivityAudienceRuleMapper.read(activity);
         return ActivityEntity.builder()
                 .activityId(activity.getActivityId())
                 .openingEnabled(activity.getOpeningEnabled())
@@ -112,6 +113,9 @@ public class TradeRepositoryImpl implements TradeRepository {
                 .endTime(activity.getEndTime())
                 .tagId(activity.getTagId())
                 .tagScope(activity.getTagScope())
+                .requiredAudienceTagId(audience.singleTagId())
+                .requiredAudienceTagIds(audience.tagIds())
+                .audienceTagMatchMode(audience.matchMode())
                 .build();
     }
 

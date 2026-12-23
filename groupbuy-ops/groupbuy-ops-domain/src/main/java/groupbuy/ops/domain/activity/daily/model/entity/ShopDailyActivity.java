@@ -1,5 +1,6 @@
 package groupbuy.ops.domain.activity.daily.model.entity;
 
+import groupbuy.ops.domain.activity.model.valobj.ActivityAudienceRule;
 import groupbuy.ops.domain.activity.model.valobj.ActivityCustomerRule;
 
 import java.math.BigDecimal;
@@ -17,10 +18,14 @@ public record ShopDailyActivity(String id, String mallId, String merchantId, Str
     /** 保存时的完整经营配置，时间含时区。 */
     public record Spec(String skuId, String name, String playType, Instant startTime, Instant endTime,
                        int validMinutes, int userLimit, List<Tier> tiers, BigDecimal skipGroupPrice,
-                       Integer customerNewDays, Integer customerMaxCompletedOrders) {
+                       Integer customerNewDays, Integer customerMaxCompletedOrders, String requiredAudienceTagId, List<String> requiredAudienceTagIds, String audienceTagMatchMode) {
 
         /** 旧活动配置缺少门槛时，老带新使用默认值。 */
         public Spec {
+            var audience = ActivityAudienceRule.of(requiredAudienceTagId, requiredAudienceTagIds, audienceTagMatchMode);
+            requiredAudienceTagId = audience.singleTagId();
+            requiredAudienceTagIds = audience.tagIds();
+            audienceTagMatchMode = audience.matchMode();
             if ("OLD_BRINGS_NEW".equals(playType)) {
                 var rule = ActivityCustomerRule.withDefaults(customerNewDays, customerMaxCompletedOrders);
                 customerNewDays = rule.newDays();
@@ -29,6 +34,22 @@ public record ShopDailyActivity(String id, String mallId, String merchantId, Str
                 customerNewDays = null;
                 customerMaxCompletedOrders = null;
             }
+        }
+
+        /** 兼容此前的单标签配置。 */
+        public Spec(String skuId, String name, String playType, Instant startTime, Instant endTime,
+                    int validMinutes, int userLimit, List<Tier> tiers, BigDecimal skipGroupPrice,
+                    Integer customerNewDays, Integer customerMaxCompletedOrders, String requiredAudienceTagId) {
+            this(skuId, name, playType, startTime, endTime, validMinutes, userLimit, tiers, skipGroupPrice,
+                    customerNewDays, customerMaxCompletedOrders, requiredAudienceTagId, null, null);
+        }
+
+        /** 兼容不限人群的日常活动配置。 */
+        public Spec(String skuId, String name, String playType, Instant startTime, Instant endTime,
+                    int validMinutes, int userLimit, List<Tier> tiers, BigDecimal skipGroupPrice,
+                    Integer customerNewDays, Integer customerMaxCompletedOrders) {
+            this(skuId, name, playType, startTime, endTime, validMinutes, userLimit, tiers, skipGroupPrice,
+                    customerNewDays, customerMaxCompletedOrders, null);
         }
 
         public Spec(String skuId, String name, String playType, Instant startTime, Instant endTime,

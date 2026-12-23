@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activityAudienceSummary } from '../../api/audience-tags'
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ChevronLeft, RefreshCw } from 'lucide-vue-next'
@@ -235,6 +236,7 @@ onUnmounted(() => request?.abort())
 
       <div v-if="activity" class="daily-detail">
         <dl class="daily-detail-grid">
+          <div><dt>参与人群</dt><dd>{{ activityAudienceSummary(activity) }}</dd></div>
           <div><dt>状态</dt><dd><span class="daily-status" :data-status="activity.status">{{ dailyStatusLabels[activity.status] ?? activity.status }}</span></dd></div>
           <div><dt>SKU 编号</dt><dd class="technical-id">{{ activity.skuId }}</dd></div>
           <div><dt>保存时商城原价</dt><dd>{{ money(activity.originalPrice) }}</dd></div>

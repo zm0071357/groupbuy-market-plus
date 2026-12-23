@@ -8,6 +8,7 @@ import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopAuthorization;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopSsoGrant;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
+import groupbuy.ops.domain.mall.catalog.adapter.port.AudienceTagValidationPort;
 import groupbuy.ops.domain.mall.management.adapter.repository.MallGameplayRepository;
 import groupbuy.ops.domain.mall.management.model.valobj.MallGameplay;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,7 +37,8 @@ class ShopDailyCaseServiceTest {
     private final ShopDailyCorePort core = mock(ShopDailyCorePort.class);
     private final CampaignSkuReservationPort reservations = mock(CampaignSkuReservationPort.class);
     private final MallGameplayRepository gameplay = mock(MallGameplayRepository.class);
-    private final ShopDailyCaseService service = new ShopDailyCaseService(repo, sku, core, reservations, gameplay,
+    private final AudienceTagValidationPort audienceTags = mock(AudienceTagValidationPort.class);
+    private final ShopDailyCaseService service = new ShopDailyCaseService(repo, sku, core, reservations, gameplay, audienceTags,
             Clock.fixed(now, ZoneOffset.UTC));
 
     @BeforeEach
@@ -57,6 +59,26 @@ class ShopDailyCaseServiceTest {
 
         assertTrue(failure.getMessage().contains("当前商城未开放"));
         verify(repo, never()).insert(any());
+    }
+
+    @Test
+    void rejectsAnUnavailableAudienceTagBeforeScheduling() {
+        var activity = row(DRAFT, now.plusSeconds(120), List.of("gold-member", "new-member"), "ALL");
+        when(repo.withShopLock(eq("mall"), eq("merchant"), any()))
+                .thenAnswer(call -> call.<Supplier<?>>getArgument(2).get());
+        when(repo.find("mall", "merchant", activity.id())).thenReturn(Optional.of(activity));
+        when(sku.verify(eq("mall"), eq("merchant"), anyList())).thenReturn(verified(now));
+        var manager = new ShopWorkspaceSession(new ShopSsoGrant("mall", "id", "login", "merchant",
+                new ShopAuthorization("ALLOWED", "MANAGE", "a", "ACTIVE", "b", "shop")), "mall", "shop");
+        doThrow(new groupbuy.ops.types.MerchantException(groupbuy.ops.types.MerchantErrorCodeEnum.INVALID_PARAMETER,
+                "标签未开放给店铺")).when(audienceTags).validate("mall", List.of("gold-member", "new-member"), true, true);
+
+        var failure = assertThrows(groupbuy.ops.domain.shop.access.exception.ShopSsoException.class,
+                () -> service.publish(manager, activity.id(), activity.version()));
+
+        assertEquals("标签未开放给店铺", failure.getMessage());
+        verify(audienceTags).validate("mall", List.of("gold-member", "new-member"), true, true);
+        verify(repo, never()).replace(any(), any());
     }
 
     @Test
@@ -128,8 +150,12 @@ class ShopDailyCaseServiceTest {
     }
 
     private ShopDailyActivity row(ShopDailyActivity.Status status, Instant opening) {
+        return row(status, opening, List.of(), "ANY");
+    }
+
+    private ShopDailyActivity row(ShopDailyActivity.Status status, Instant opening, List<String> tagIds, String mode) {
         var spec = new ShopDailyActivity.Spec("sku-1", "茶", "ORDINARY", opening, opening.plusSeconds(3600), 30, 2,
-                List.of(new ShopDailyActivity.Tier(3, new BigDecimal("79"), null)), null);
+                List.of(new ShopDailyActivity.Tier(3, new BigDecimal("79"), null)), null, null, null, null, tagIds, mode);
         return new ShopDailyActivity("id", "mall", "merchant", "merchant", 1, status, spec, "茶",
                 new BigDecimal("100"), "publication", null, null, start);
     }

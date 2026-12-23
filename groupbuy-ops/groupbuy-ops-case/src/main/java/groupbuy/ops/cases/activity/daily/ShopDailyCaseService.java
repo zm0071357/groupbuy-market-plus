@@ -7,10 +7,12 @@ import groupbuy.ops.domain.activity.daily.adapter.port.ShopDailyCorePort;
 import groupbuy.ops.domain.activity.daily.adapter.repository.ShopDailyRepository;
 import groupbuy.ops.domain.activity.daily.service.ShopDailyRules;
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
+import groupbuy.ops.domain.mall.catalog.adapter.port.AudienceTagValidationPort;
 import groupbuy.ops.domain.mall.management.adapter.repository.MallGameplayRepository;
 import groupbuy.ops.domain.mall.management.model.valobj.MallGameplay;
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
+import groupbuy.ops.types.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -33,21 +35,25 @@ public class ShopDailyCaseService {
     private final ShopDailyCorePort core;
     private final CampaignSkuReservationPort campaignReservations;
     private final MallGameplayRepository gameplay;
+    private final AudienceTagValidationPort audienceTags;
     private final Clock clock;
 
     @Autowired
     public ShopDailyCaseService(ShopDailyRepository repository, ShopSkuPort catalog, ShopDailyCorePort core,
-                                CampaignSkuReservationPort campaignReservations, MallGameplayRepository gameplay) {
-        this(repository, catalog, core, campaignReservations, gameplay, Clock.systemUTC());
+                                CampaignSkuReservationPort campaignReservations, MallGameplayRepository gameplay,
+                                AudienceTagValidationPort audienceTags) {
+        this(repository, catalog, core, campaignReservations, gameplay, audienceTags, Clock.systemUTC());
     }
 
     ShopDailyCaseService(ShopDailyRepository repository, ShopSkuPort catalog, ShopDailyCorePort core,
-                         CampaignSkuReservationPort campaignReservations, MallGameplayRepository gameplay, Clock clock) {
+                         CampaignSkuReservationPort campaignReservations, MallGameplayRepository gameplay,
+                         AudienceTagValidationPort audienceTags, Clock clock) {
         this.repository = repository;
         this.catalog = catalog;
         this.core = core;
         this.campaignReservations = campaignReservations;
         this.gameplay = gameplay;
+        this.audienceTags = audienceTags;
         this.clock = clock;
     }
 
@@ -87,6 +93,7 @@ public class ShopDailyCaseService {
                 null, null, null, null);
         return gameplay.withCurrent(shop.mallId(), policy -> {
             requireGameplay(policy, spec);
+            validateAudienceTags(shop.mallId(), spec.requiredAudienceTagIds(), false);
             repository.insert(created);
             return created;
         });
@@ -94,9 +101,17 @@ public class ShopDailyCaseService {
 
     /** 一次保存完整的新配置，失败时不改变原排期。 */
     public ShopDailyActivity edit(ShopWorkspaceSession shop, String id, long version, Spec spec) {
+        return edit(shop, id, version, spec, true);
+    }
+
+    /** 明确提交空标签列表才能清除既有的多标签配置。 */
+    public ShopDailyActivity edit(ShopWorkspaceSession shop, String id, long version, Spec spec, boolean audienceProvided) {
         requireManager(shop);
         var current = detail(shop, id);
         requireEditable(current, version);
+        if (!audienceProvided && current.spec().requiredAudienceTagIds().size() > 1) {
+            throw conflict("请明确提交活动人群标签，清除标签时请传入空列表");
+        }
         ShopDailyRules.validateShape(spec);
         var quote = quote(shop, spec.skuId());
         validate(spec, quote, quote.sku().originalPrice());
@@ -109,6 +124,10 @@ public class ShopDailyCaseService {
                 var previous = detail(shop, id);
                 requireEditable(previous, version);
                 requireFuture(spec);
+                if (!previous.spec().requiredAudienceTagIds().equals(spec.requiredAudienceTagIds())
+                        || !previous.spec().audienceTagMatchMode().equals(spec.audienceTagMatchMode())) {
+                    validateAudienceTags(shop.mallId(), spec.requiredAudienceTagIds(), previous.status() == SCHEDULED);
+                }
                 var revised = previous.revise(spec, quote.sku().name(), quote.sku().originalPrice());
                 if (revised.status() == SCHEDULED) {
                     ensureNoOverlap(revised);
@@ -135,6 +154,7 @@ public class ShopDailyCaseService {
                 var previous = detail(shop, id);
                 requireVersion(previous, version);
                 requireFuture(previous.spec());
+                validateAudienceTags(shop.mallId(), previous.spec().requiredAudienceTagIds(), true);
                 var revised = previous.schedule();
                 ensureNoOverlap(revised);
                 return replace(previous, revised);
@@ -249,6 +269,14 @@ public class ShopDailyCaseService {
             throw ShopDailyRules.invalid("商品已下架、不存在或不属于本店");
         }
         return item;
+    }
+
+    private void validateAudienceTags(String mallId, List<String> tagIds, boolean publishing) {
+        try {
+            audienceTags.validate(mallId, tagIds, true, publishing);
+        } catch (MerchantException failure) {
+            throw ShopDailyRules.invalid(failure.getMessage());
+        }
     }
 
     private static void requireGameplay(MallGameplay policy, Spec spec) {

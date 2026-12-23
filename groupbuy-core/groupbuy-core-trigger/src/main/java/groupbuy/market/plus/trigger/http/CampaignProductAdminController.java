@@ -99,7 +99,8 @@ public class CampaignProductAdminController {
                         tier.strategy(), tier.value(), tier.threshold())).toList();
         return new CampaignProductOfferVO(type, tiers, ActivityDraftVO.resolveCustomerRule(
                 type == CampaignProductOfferVO.PlayType.OLD_BRINGS_NEW,
-                product.customerNewDays(), product.customerMaxCompletedOrders()));
+                product.customerNewDays(), product.customerMaxCompletedOrders()), product.requiredAudienceTagId(),
+                product.requiredAudienceTagIds(), product.audienceTagMatchMode());
     }
 
     private ActivityOwnerVO owner(CampaignProductDTO.Product product) {
@@ -110,7 +111,8 @@ public class CampaignProductAdminController {
         return new ActivityDraftVO(product.name(), product.goodsId(), ActivityOwnerVO.OPEN_SOURCE,
                 ActivityOwnerVO.OPEN_CHANNEL, product.startTime(), product.endTime(), product.validMinutes(), 1,
                 extended(product) ? List.of() : List.of(new GroupBuyTierVO(1L, product.targetCount(), product.memberPrice())),
-                false, null, null);
+                false, null, null, null, product.requiredAudienceTagId(),
+                product.requiredAudienceTagIds(), product.audienceTagMatchMode());
     }
 
     private <T> Response<T> success(T data) {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Plus, RefreshCw } from 'lucide-vue-next'
+import { audienceTagsApi, type LoadAudienceTags } from '../../api/audience-tags'
 import { campaignApi, PLAY_LABELS, type Campaign, type CampaignSaveInput, type CampaignGrant, type CampaignOptions, type Submission } from '../../api/campaign'
 import { errorMessage } from '../../api/merchant'
 import { useSessionStore } from '../../stores/session'
@@ -21,6 +22,8 @@ const session = useSessionStore()
 const accessLoading = ref(true)
 const accessError = ref('')
 const mallId = ref('')
+const loadAudienceTags: LoadAudienceTags = (keyword, cursor, signal) =>
+  audienceTagsApi.forCampaign(mallId.value, keyword, cursor, signal)
 const access = computed(() => session.campaignAccess.find(item => item.mallId === mallId.value))
 const list = useCampaignList((after, limit, signal) => campaignApi.listMall(mallId.value, after, limit, signal))
 const { rows, cursors, loading, error, hasNext } = list
@@ -361,6 +364,7 @@ onUnmounted(() => {
         <h2 id="campaign-edit-title" ref="formHeading" tabindex="-1">{{ editor.campaign ? '编辑活动' : '新建大促' }}</h2>
         <CampaignDraftForm v-if="editorOptions || editor.campaign?.status === 'PUBLISHED'"
           :key="editor.campaign?.id ?? 'new'" :campaign="editor.campaign" :options="editorOptions" :busy="busy" :issue="issue"
+          :load-audience-tags="loadAudienceTags"
           @submit="save" @cancel="closeEditor" />
         <div v-else class="campaign-form-footer">
           <p v-if="editorOptionsError" class="form-error" role="alert">{{ editorOptionsError }}</p>

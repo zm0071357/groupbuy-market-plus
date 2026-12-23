@@ -1,10 +1,12 @@
 package groupbuy.market.plus.test.unit.mapper;
 
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.infrastructure.dao.po.Activity;
 import groupbuy.market.plus.infrastructure.dao.po.SCSkuActivity;
 import org.apache.ibatis.session.Configuration;
 import org.junit.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertTrue;
@@ -47,6 +49,20 @@ public class LegacyActivityScopeUnitTest {
         String activity = MapperTestSupport.sql(configuration,
                 "groupbuy.market.plus.infrastructure.dao.ActivityDao.getScopedActivityById", params);
         assertTrue(activity.contains("mall_id = ? and merchant_id = ?"));
+    }
+
+    @Test
+    public void persistsAndReadsTheAudienceRuleColumns() throws Exception {
+        Configuration configuration = MapperTestSupport.parse("mybatis/mapper/activity_mapper.xml");
+        String prefix = "groupbuy.market.plus.infrastructure.dao.ActivityDao.";
+        var activity = Activity.builder().requiredAudienceTagIds("gold,vip").audienceTagMatchMode("ALL").build();
+        var insert = configuration.getMappedStatement(prefix + "insertManaged").getBoundSql(activity);
+        assertTrue(insert.getSql().contains("required_audience_tag_ids, audience_tag_match_mode"));
+        assertTrue(insert.getParameterMappings().stream().map(mapping -> mapping.getProperty()).toList()
+                .containsAll(List.of("requiredAudienceTagIds", "audienceTagMatchMode")));
+        assertTrue(MapperTestSupport.sql(configuration, prefix + "getScopedActivityById",
+                Map.of("activityId", 10L, "owner", ActivityOwnerVO.merchant("mall-a", "shop-a")))
+                .contains("required_audience_tag_ids, audience_tag_match_mode"));
     }
 
     private void assertLegacyScope(Configuration configuration, String statement, Object param) {

@@ -90,6 +90,15 @@ public class Activity {
      */
     private String tagScope;
 
+    /** 商城活动限定的参与人群标签 ID，空表示不限人群。 */
+    private String requiredAudienceTagId;
+
+    /** 已排序的商城标签 ID，以逗号分隔。空字符串表示不限，NULL 表示仍读取旧列。 */
+    private String requiredAudienceTagIds;
+
+    /** 参与资格要求命中任一标签或全部标签。 */
+    private String audienceTagMatchMode;
+
     /**
      * 创建时间
      */

@@ -1,5 +1,6 @@
 package groupbuy.market.plus.domain.activity.model.valobj;
 
+import com.alibaba.fastjson.annotation.JSONField;
 import groupbuy.market.plus.types.common.Constants;
 import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
 import lombok.*;
@@ -113,6 +114,29 @@ public class ActivityVO {
      * 人群标签规则范围
      */
     private String tagScope;
+
+    /** 商城活动限定的参与人群标签 ID，空表示不限人群。 */
+    private String requiredAudienceTagId;
+
+    /** 商城活动选择的人群标签。未写入新字段的历史快照使用单标签。 */
+    private List<String> requiredAudienceTagIds;
+
+    /** 多标签匹配方式。历史记录缺省为 ANY。 */
+    private String audienceTagMatchMode;
+
+    /** 返回活动所选标签，空集合表示不限人群。资格规则字段不写入试算日志。 */
+    @JSONField(serialize = false)
+    public List<String> getRequiredAudienceTagIds() {
+        return requiredAudienceTagIds == null
+                ? requiredAudienceTagId == null ? List.of() : List.of(requiredAudienceTagId)
+                : List.copyOf(requiredAudienceTagIds);
+    }
+
+    /** 返回当前活动的人群匹配模式。 */
+    @JSONField(serialize = false)
+    public String getAudienceTagMatchMode() {
+        return audienceTagMatchMode == null ? ActivityAudienceRuleVO.ANY : audienceTagMatchMode;
+    }
 
     @Getter
     @Builder

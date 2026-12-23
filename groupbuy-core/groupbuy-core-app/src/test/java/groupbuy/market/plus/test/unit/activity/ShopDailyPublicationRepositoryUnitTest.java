@@ -95,7 +95,14 @@ public class ShopDailyPublicationRepositoryUnitTest {
         });
         when(publications.findActivityId(OWNER, DAILY_ID)).thenReturn(ACTIVITY_ID);
 
-        ActivityDraftVO configuredDraft = oldBringsNewDraft(new CustomerRuleVO(3, 0));
+        ActivityDraftVO terms = oldBringsNewDraft(new CustomerRuleVO(3, 0));
+        var tagIds = java.util.stream.IntStream.range(0, 100)
+                .mapToObj(i -> "membership-audience-tag-" + String.format(java.util.Locale.ROOT, "%03d", i))
+                .toList();
+        ActivityDraftVO configuredDraft = new ActivityDraftVO(terms.name(), terms.goodsId(), terms.source(), terms.channel(),
+                terms.startTime(), terms.endTime(), terms.validMinutes(), terms.userLimit(), terms.tiers(),
+                terms.skipGroupEnabled(), terms.skipGroupPrice(), terms.eligibilityShopId(), terms.customerRule(),
+                null, tagIds, "ALL");
         assertEquals(ACTIVITY_ID, repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE, configuredDraft));
         assertEquals(ACTIVITY_ID, repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE, configuredDraft));
         assertEquals(Long.valueOf(ACTIVITY_ID), repository.findActivityId(DAILY_ID, OWNER));
@@ -106,7 +113,11 @@ public class ShopDailyPublicationRepositoryUnitTest {
                 SNAPSHOT_PRICE.equals(mapping.getCampaignOriginalPrice()) && mapping.getTiersJson().contains("75.00")
                         && Integer.valueOf(3).equals(mapping.getCustomerNewDays())
                         && Integer.valueOf(0).equals(mapping.getCustomerMaxCompletedOrders())));
-        verify(activityDao).insertManaged(any());
+        verify(activityDao).insertManaged(argThat(activity -> activity.getRequiredAudienceTagId() == null
+                && String.join(",", tagIds).equals(activity.getRequiredAudienceTagIds())
+                && "ALL".equals(activity.getAudienceTagMatchMode())));
+        assertEquals("E0041", assertThrows(AppException.class,
+                () -> repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE, terms)).getCode());
     }
 
     @Test
@@ -117,6 +128,9 @@ public class ShopDailyPublicationRepositoryUnitTest {
         stored.put("originalPrice", SNAPSHOT_PRICE);
         ObjectNode previousDraft = (ObjectNode) mapper.readTree(mapper.writeValueAsString(oldBringsNewDraft(null)));
         previousDraft.remove("customerRule");
+        previousDraft.remove("requiredAudienceTagId");
+        previousDraft.remove("requiredAudienceTagIds");
+        previousDraft.remove("audienceTagMatchMode");
         stored.set("draft", previousDraft);
         publication.setRequest(mapper.writeValueAsString(stored));
         publication.setActivityId(ACTIVITY_ID);
@@ -132,6 +146,31 @@ public class ShopDailyPublicationRepositoryUnitTest {
                 oldBringsNewDraft(new CustomerRuleVO(3, 0))));
         assertEquals("E0041", assertThrows(AppException.class, () -> repository.publish(DAILY_ID, OWNER, "礼盒",
                 SNAPSHOT_PRICE, oldBringsNewDraft(CustomerRuleVO.DEFAULT))).getCode());
+    }
+
+    @Test
+    public void replaysHistoricalSingletonAndRejectsSwitchingTheAudienceAfterPublication() throws Exception {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        var previous = (ObjectNode) mapper.valueToTree(new PublicationSnapshot("礼盒", SNAPSHOT_PRICE, DRAFT));
+        var previousDraft = (ObjectNode) previous.path("draft");
+        previousDraft.put("requiredAudienceTagId", "vip");
+        previousDraft.remove("requiredAudienceTagIds");
+        previousDraft.remove("audienceTagMatchMode");
+        publication.setRequest(mapper.writeValueAsString(previous));
+        publication.setActivityId(ACTIVITY_ID);
+
+        var sameDraft = previousDraft.deepCopy();
+        sameDraft.remove("requiredAudienceTagId");
+        sameDraft.putArray("requiredAudienceTagIds").add("vip");
+        sameDraft.put("audienceTagMatchMode", "ANY");
+        assertEquals(ACTIVITY_ID, repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE,
+                mapper.treeToValue(sameDraft, ActivityDraftVO.class)));
+
+        sameDraft.putArray("requiredAudienceTagIds").add("vip").add("gold");
+        sameDraft.put("audienceTagMatchMode", "ALL");
+        var changed = mapper.treeToValue(sameDraft, ActivityDraftVO.class);
+        assertEquals("E0041", assertThrows(AppException.class,
+                () -> repository.publish(DAILY_ID, OWNER, "礼盒", SNAPSHOT_PRICE, changed)).getCode());
     }
 
     private record PublicationSnapshot(String goodsName, BigDecimal originalPrice, ActivityDraftVO draft) {}

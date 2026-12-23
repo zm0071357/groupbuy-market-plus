@@ -1,5 +1,6 @@
 package groupbuy.ops.domain.activity.campaign.model.valobj;
 
+import groupbuy.ops.domain.activity.model.valobj.ActivityAudienceRule;
 import groupbuy.ops.domain.activity.model.valobj.ActivityCustomerRule;
 
 import java.math.BigDecimal;
@@ -15,10 +16,15 @@ public final class CampaignModels {
     public enum CampaignStatus { DRAFT, PUBLISHED, ENDED }
     public enum SubmissionStatus { PENDING, REJECTED, APPROVED, AUDIT_TIMEOUT, WITHDRAWN, ACTIVE, NOT_EFFECTIVE, OFFLINE }
     public record Rules(List<Play> plays, List<Strategy> strategies, int minPeople, int maxPeople,
-                        int minMinutes, int maxMinutes, Integer customerNewDays, Integer customerMaxCompletedOrders) {
+                        int minMinutes, int maxMinutes, Integer customerNewDays, Integer customerMaxCompletedOrders,
+                        String requiredAudienceTagId, List<String> requiredAudienceTagIds, String audienceTagMatchMode) {
 
         /** 旧大促规则缺少门槛时，只为老带新玩法补齐默认值。 */
         public Rules {
+            var audience = ActivityAudienceRule.of(requiredAudienceTagId, requiredAudienceTagIds, audienceTagMatchMode);
+            requiredAudienceTagId = audience.singleTagId();
+            requiredAudienceTagIds = audience.tagIds();
+            audienceTagMatchMode = audience.matchMode();
             if (plays != null && plays.contains(Play.OLD_BRINGS_NEW)) {
                 var rule = ActivityCustomerRule.withDefaults(customerNewDays, customerMaxCompletedOrders);
                 customerNewDays = rule.newDays();
@@ -27,6 +33,20 @@ public final class CampaignModels {
                 customerNewDays = null;
                 customerMaxCompletedOrders = null;
             }
+        }
+
+        /** 兼容此前的单标签配置。 */
+        public Rules(List<Play> plays, List<Strategy> strategies, int minPeople, int maxPeople, int minMinutes, int maxMinutes,
+                     Integer customerNewDays, Integer customerMaxCompletedOrders, String requiredAudienceTagId) {
+            this(plays, strategies, minPeople, maxPeople, minMinutes, maxMinutes,
+                    customerNewDays, customerMaxCompletedOrders, requiredAudienceTagId, null, null);
+        }
+
+        /** 兼容不限人群的大促规则。 */
+        public Rules(List<Play> plays, List<Strategy> strategies, int minPeople, int maxPeople,
+                     int minMinutes, int maxMinutes, Integer customerNewDays, Integer customerMaxCompletedOrders) {
+            this(plays, strategies, minPeople, maxPeople, minMinutes, maxMinutes,
+                    customerNewDays, customerMaxCompletedOrders, null);
         }
 
         public Rules(List<Play> plays, List<Strategy> strategies, int minPeople, int maxPeople,

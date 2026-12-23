@@ -1,9 +1,10 @@
+import type { ActivityAudience } from './audience-tags'
 import type { Strategy } from './campaign'
 import { requestMerchant } from './merchant'
 import type { DailyPlay, Money, ShopSku } from './shop-daily'
 import { requestShopWorkspace, type WorkspacePage, type WorkspaceRequest } from './shop-workspace'
 
-export interface WorkspaceCampaign {
+export interface WorkspaceCampaign extends ActivityAudience {
   id: string
   name: string
   description?: string | null

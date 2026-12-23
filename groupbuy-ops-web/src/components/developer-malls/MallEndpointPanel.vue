@@ -19,10 +19,10 @@ const { title, urlLabel, panelId, description } = {
     description: '提供已关联店铺的名称和拼团资格，供商城运营查看。',
   },
   customerProfile: {
-    title: '老带新资格查询',
+    title: '用户资格查询',
     urlLabel: '查询地址',
     panelId: 'mall-customer-profile',
-    description: '团一团通过此接口查询该商城用户的注册时间和已完成订单数，用于老带新试算和锁单。',
+    description: '团一团通过此接口查询用户注册时间、已完成订单数与人群标签，按活动设置校验参与资格。',
   },
 }[props.kind]
 const saved = ref<MallEndpointConfig>()
