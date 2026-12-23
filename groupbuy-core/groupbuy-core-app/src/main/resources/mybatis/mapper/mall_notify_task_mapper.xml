@@ -18,6 +18,11 @@
         <result column="refund_result_time" property="completedAt"/>
     </resultMap>
 
+    <!-- 成团、虚拟成团余单关单和整团超时使用相同的投递与重试范围。 -->
+    <sql id="deliverableMallEventTypes">
+        task_type in (6, 7, 9)
+    </sql>
+
     <insert id="enqueue">
         INSERT INTO notify_task (task_id, mall_event_id, mall_id, merchant_id, activity_id, team_id, mall_out_trade_no,
                                  task_type, notify_type, notify_url, notify_count, notify_status, parameter_json, refund_result_status,
@@ -38,7 +43,7 @@
     <select id="listPending" resultType="java.lang.String">
         select mall_event_id
         from notify_task
-        where mall_event_id is not null and notify_status in (0, 2) and task_type in (6, 9)
+        where mall_event_id is not null and notify_status in (0, 2) and <include refid="deliverableMallEventTypes"/>
         order by id
         limit #{limit}
     </select>
@@ -46,7 +51,7 @@
     <select id="findPending" resultMap="mallTask">
         select mall_event_id, mall_id, notify_count, parameter_json, notify_url
         from notify_task
-        where mall_event_id = #{eventId} and notify_status in (0, 2) and task_type in (6, 9)
+        where mall_event_id = #{eventId} and notify_status in (0, 2) and <include refid="deliverableMallEventTypes"/>
     </select>
 
     <update id="updateDelivery">
@@ -67,7 +72,7 @@
     <update id="retry">
         update notify_task
         set notify_status = 2, notify_count = 0, update_time = now()
-        where mall_id = #{mallId} and mall_event_id = #{eventId} and notify_status = 3 and task_type in (6, 9)
+        where mall_id = #{mallId} and mall_event_id = #{eventId} and notify_status = 3 and <include refid="deliverableMallEventTypes"/>
     </update>
 
     <!-- 资金退款终态与发送确认独立，重复回传禁止覆盖已保存的终态。 -->

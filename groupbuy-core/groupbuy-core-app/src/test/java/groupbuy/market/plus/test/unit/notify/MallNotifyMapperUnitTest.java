@@ -34,4 +34,17 @@ public class MallNotifyMapperUnitTest {
         String retry = MapperTestSupport.sql(mapper, DAO + "retry", Map.of("mallId", "mall-b", "eventId", "evt"));
         assertTrue(retry.contains("mall_id = ? and mall_event_id = ? and notify_status = 3"));
     }
+
+    @Test
+    public void closeOrderEventsAreEligibleForDeliveryAndRetry() throws Exception {
+        Configuration mapper = MapperTestSupport.parse("mybatis/mapper/mall_notify_task_mapper.xml");
+        String eventTypes = "task_type in (6, 7, 9)";
+        assertTrue("扫描须包含虚拟成团后的关单任务",
+                MapperTestSupport.sql(mapper, DAO + "listPending", 20).contains(eventTypes));
+        assertTrue("投递前须能读取关单任务",
+                MapperTestSupport.sql(mapper, DAO + "findPending", "MALL_CLOSE:ORDER1").contains(eventTypes));
+        assertTrue("失败后须允许按商城和事件编号重试关单任务",
+                MapperTestSupport.sql(mapper, DAO + "retry",
+                        Map.of("mallId", "mall-a", "eventId", "MALL_CLOSE:ORDER1")).contains(eventTypes));
+    }
 }
