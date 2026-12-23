@@ -4,8 +4,10 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ChevronLeft, RefreshCw } from 'lucide-vue-next'
 import BrandMark from '../../components/BrandMark.vue'
 import Button from '../../components/ui/Button.vue'
+import MallActivityPolicyPanel from '../../components/workbenches/MallActivityPolicyPanel.vue'
 import MallCustomerEligibilityRulePanel from '../../components/workbenches/MallCustomerEligibilityRulePanel.vue'
 import MallShopSelect from '../../components/workbenches/MallShopSelect.vue'
+import MallSkipGroupThresholdPanel from '../../components/workbenches/MallSkipGroupThresholdPanel.vue'
 import WorkbenchOrders from '../../components/workbenches/WorkbenchOrders.vue'
 import WorkbenchPagination from '../../components/workbenches/WorkbenchPagination.vue'
 import {
@@ -302,8 +304,14 @@ onUnmounted(() => request?.abort())
 
       <WorkbenchOrders v-if="pane === 'orders'" scope="mall" :token="session.workspaceToken" :merchant-id="merchantId" :activity-id="activityId" @session-failure="fail" />
 
-      <MallCustomerEligibilityRulePanel v-else-if="pane === 'settings'" :key="session.mallId"
-        :token="session.workspaceToken" @session-failure="fail" />
+      <template v-else-if="pane === 'settings'">
+        <MallActivityPolicyPanel :key="'activity-policy-' + session.mallId"
+          :token="session.workspaceToken" @session-failure="fail" />
+        <MallCustomerEligibilityRulePanel :key="'customer-' + session.mallId"
+          :token="session.workspaceToken" @session-failure="fail" />
+        <MallSkipGroupThresholdPanel :key="'skip-group-' + session.mallId"
+          :token="session.workspaceToken" @session-failure="fail" />
+      </template>
 
       <template v-else-if="dailyId">
         <section class="wb-panel">

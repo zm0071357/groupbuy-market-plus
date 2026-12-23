@@ -4,6 +4,7 @@
 
 ## 报名与开场
 
+- 商城新建或编辑大促草稿时，在当前开放的玩法和优惠方式中选择本场可用项。店铺只能按本场范围报价，提交与审批都检查商城最新设置。商城关闭某项后，已批准的报价继续按原方案开场，使用该项的新报价或待审核版本无法通过。
 - 活动发布后固定报名窗口、售卖时段、玩法和优惠规则。一条报名对应商城、店铺、大促和 SKU，换 SKU 单独报名。报名截止前可以提交或修改，商城在开场前完成审核。
 - 首次待审核可以更新。审批过的记录可以有待复审完整方案，当前批准方案继续有效。复审通过原子替换，驳回或超时保留原批准方案。未获首次批准，到开场后不生效。
 - 商城审核各档最终价格和原价快照，开场用批准价。复核只更新归属、可售和店铺资格事实。商城原价变化不会自动调价。
@@ -17,6 +18,6 @@
 
 ## 联调与部署
 
-商城 SKU 搜索和批量复核沿用[商品服务协议](mall-sku-service-contract.md)。商家通过 `/workspace/api/v1/shop/campaigns` 查大促及本店报名，商城从 `/merchant/api/v1/malls/{mallId}/campaigns/{campaignId}/workspace-submissions` 读取新版报名并审核。组队、订单和退款通知继续沿用已有契约。
+商城 SKU 搜索和批量复核沿用[商品服务协议](mall-sku-service-contract.md)。商家通过 `/workspace/api/v1/shop/campaigns` 查大促及本店报名，商城从 `/merchant/api/v1/malls/{mallId}/campaigns/{campaignId}/workspace-submissions` 读取新版报名并审核。拥有商城大促发布权限的账号可通过 `GET /merchant/api/v1/malls/{mallId}/campaigns/options` 获取草稿编辑的当前玩法与优惠选项。组队、订单和退款通知继续沿用已有契约。
 
 已有库执行 [OPS 报名迁移](../groupbuy-ops/db/migration/2026-12-21-7-shop-campaign-enrollment.sql)，新库使用初始化脚本。核心复用固定价发布记录，使用独立大促命名空间。先部署核心，再部署 OPS 和前端；确认商城商品服务与单店授权正常后，启用 `GROUPBUY_SHOP_CAMPAIGN_SCHEDULER_ENABLED=true`。回退前关闭新版报名入口和排期任务，保留批准方案、核心活动和已有订单。

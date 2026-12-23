@@ -66,7 +66,7 @@ class ShopCampaignGameplayCaseTest {
         configure(enrollment(null));
         var failure = assertThrows(ShopSsoException.class,
                 () -> service.review(OWNER, MALL_ID, CAMPAIGN_ID, ENROLLMENT_ID, 2, true, null));
-        assertTrue(failure.getMessage().contains("平台未开放"));
+        assertTrue(failure.getMessage().contains("当前商城未开放"));
         verify(repository, never()).replace(any(), any());
     }
 
@@ -78,9 +78,29 @@ class ShopCampaignGameplayCaseTest {
 
         var failure = assertThrows(ShopSsoException.class,
                 () -> service.review(OWNER, MALL_ID, CAMPAIGN_ID, ENROLLMENT_ID, 2, true, null));
-        assertTrue(failure.getMessage().contains("平台未开放"));
+        assertTrue(failure.getMessage().contains("当前商城未开放"));
         assertSame(approved, existing.approved());
         verify(repository, never()).replace(any(), any());
+    }
+
+    @Test
+    void discountRestrictionBlocksApprovalButAllowsRejection() {
+        var existing = enrollment(offer("ORDINARY"));
+        configure(existing);
+        when(gameplay.withCurrent(eq(MALL_ID), any()))
+                .thenAnswer(call -> call.<Function<MallGameplay, ?>>getArgument(1)
+                        .apply(new MallGameplay(15, 1)));
+
+        var failure = assertThrows(ShopSsoException.class,
+                () -> service.review(OWNER, MALL_ID, CAMPAIGN_ID, ENROLLMENT_ID, 2, true, null));
+        assertTrue(failure.getMessage().contains("优惠方式"));
+        verify(repository, never()).replace(any(), any());
+
+        when(repository.replace(eq(existing), any())).thenReturn(true);
+        var rejected = service.review(OWNER, MALL_ID, CAMPAIGN_ID, ENROLLMENT_ID, 2, false, "请调整优惠方式");
+        assertEquals(Status.APPROVED, rejected.status());
+        assertEquals(ReviewStatus.REJECTED, rejected.reviewStatus());
+        assertSame(existing.approved(), rejected.approved());
     }
 
     @Test

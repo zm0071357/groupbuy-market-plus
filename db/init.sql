@@ -1124,24 +1124,6 @@ ALTER TABLE ops_shop_campaign_enrollment
     MODIFY COLUMN merchant_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL COMMENT '商城侧店铺编号',
     MODIFY COLUMN external_shop_id VARCHAR(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL COMMENT '商城侧店铺编号';
 
--- groupbuy-ops/db/migration/2026-12-22-1-platform-gameplay.sql
--- 同批升级 OPS 和核心服务前执行。已有商城首次读写时按所有玩法开放处理。
-CREATE TABLE ops_mall_gameplay_policy (
-    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '正式商城编号',
-    allowed_mask TINYINT UNSIGNED NOT NULL DEFAULT 15 COMMENT '普通=1、阶梯=2、老带新=4、免拼=8，0 表示均关闭',
-    PRIMARY KEY (mall_id),
-    CONSTRAINT chk_ops_mall_gameplay_policy_mask CHECK (allowed_mask BETWEEN 0 AND 15)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='平台按商城授权的拼团玩法';
-
-INSERT INTO ops_permission (code, parent_code, label, permission_kind, sort_order)
-VALUES ('config:mall:gameplay', 'config:mall', '商城玩法授权', 'ACTION', 66);
-
-INSERT INTO ops_role_permission (role_code, permission_code)
-VALUES ('OPERATOR', 'config:mall:gameplay');
-
--- 平台运营只查询指定商城的最新玩法变更，按动作和目标定位最新审计。
-CREATE INDEX idx_ops_audit_action_target ON ops_audit_log (action, target, id);
-
 -- groupbuy-ops/db/migration/2026-12-22-2-platform-activity-enforcement.sql
 -- 已有库按日期顺序执行。回退应用时保留已确认下架和审计；回退前核对所有下架任务完成。
 CREATE TABLE ops_activity_takedown (
@@ -1200,3 +1182,25 @@ ALTER TABLE group_buy_team
         OR (customer_new_days IS NOT NULL AND customer_max_completed_orders IS NOT NULL
             AND customer_new_days >= 1 AND customer_max_completed_orders >= 0)
     );
+
+-- groupbuy-ops/db/migration/2026-12-22-5-mall-skip-group-rule.sql
+-- 每个商城独立设置免拼机会门槛，未单独配置时使用 2 笔。
+CREATE TABLE ops_mall_skip_group_rule (
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '团一团商城编号',
+    enabled BOOLEAN NOT NULL DEFAULT FALSE COMMENT '商城是否开放免拼',
+    required_orders INT NOT NULL DEFAULT 2 COMMENT '获得一次免拼机会所需的有效订单数',
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最近配置更新时间',
+    PRIMARY KEY (mall_id),
+    CONSTRAINT chk_ops_mall_skip_group_rule_orders CHECK (required_orders >= 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- groupbuy-ops/db/migration/2026-12-23-1-mall-activity-policy.sql
+-- 每个商城分别保存常规玩法和优惠方式范围。
+CREATE TABLE ops_mall_activity_policy (
+    mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '团一团商城编号',
+    play_mask TINYINT UNSIGNED NOT NULL DEFAULT 7 COMMENT '普通、阶梯、老带新的启用位',
+    discount_mask TINYINT UNSIGNED NOT NULL DEFAULT 31 COMMENT '直减、满减、折扣、满折、N 元购的启用位',
+    PRIMARY KEY (mall_id),
+    CONSTRAINT chk_ops_mall_activity_play_mask CHECK (play_mask <= 7),
+    CONSTRAINT chk_ops_mall_activity_discount_mask CHECK (discount_mask <= 31)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

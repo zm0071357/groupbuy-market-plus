@@ -27,6 +27,13 @@ public interface ShopDailyActivityApi {
     @GetMapping("/{id}")
     ResponseEntity<Response<Activity>> detail(@PathVariable("id") @Pattern(regexp = ACTIVITY_ID) String id);
 
+    /** 查询本店可选择的日常拼团玩法和辅助算价方式。 */
+    @GetMapping("/activity-policy")
+    ResponseEntity<Response<ActivityPolicy>> activityPolicy();
+
+    /** 商城及平台授权合并后可用的日常玩法和优惠方式。 */
+    record ActivityPolicy(List<String> allowedPlayTypes, List<String> allowedDiscountStrategies) {}
+
     /** 按商城 SKU 服务查询本店可选商品。 */
     @GetMapping("/skus")
     ResponseEntity<Response<SkuPage>> search(@RequestParam(name = "keyword", required = false) @Size(max = 64) String keyword,

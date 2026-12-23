@@ -1,21 +1,36 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import type { Strategy } from '../../api/campaign'
 import type { Money } from '../../api/shop-daily'
 import Button from '../ui/Button.vue'
-import { estimatePrice, money, pricingOptions, type PricingRule } from './daily-activity-fields'
+import { estimatePrice, money, pricingOptions, pricingRuleByStrategy, type PricingRule } from './daily-activity-fields'
 
-const props = defineProps<{ base: Money | null; audience: '团员' | '团长'; disabled: boolean; savedQuote?: boolean }>()
+const props = defineProps<{
+  base: Money | null
+  audience: '团员' | '团长'
+  disabled: boolean
+  strategies: Strategy[]
+  savedQuote?: boolean
+}>()
 const emit = defineEmits<{ apply: [price: string] }>()
-const rule = ref<PricingRule>('FIXED')
+const rules = computed(() => props.strategies.map(strategy => pricingRuleByStrategy[strategy]))
+const rule = ref<PricingRule>()
 const value = ref('')
 const threshold = ref('')
 const full = computed(() => rule.value === 'FULL_REDUCTION' || rule.value === 'FULL_DISCOUNT')
 const ratio = computed(() => rule.value === 'DISCOUNT' || rule.value === 'FULL_DISCOUNT')
-const result = computed(() => props.base === null ? null : estimatePrice(props.base, rule.value, value.value, threshold.value))
+const result = computed(() => props.base === null || !rule.value
+  ? null : estimatePrice(props.base, rule.value, value.value, threshold.value))
+
+watch(rules, (available) => {
+  if (!rule.value || !available.includes(rule.value)) {
+    rule.value = available.includes('FIXED') ? 'FIXED' : available[0]
+  }
+}, { immediate: true })
 </script>
 
 <template>
-  <details class="price-helper">
+  <details v-if="rules.length" class="price-helper">
     <summary>{{ audience }}优惠试算</summary>
     <div class="price-helper-body">
       <p v-if="base === null" class="price-helper-note">请先{{ audience === '团长' ? '填有效团员价' : '选择商品' }}。</p>
@@ -25,7 +40,7 @@ const result = computed(() => props.base === null ? null : estimatePrice(props.b
           <label class="field-label">
             优惠方式
             <select v-model="rule" class="field-input" :disabled="disabled">
-              <option v-for="(label, key) in pricingOptions" :key="key" :value="key">{{ label }}</option>
+              <option v-for="key in rules" :key="key" :value="key">{{ pricingOptions[key] }}</option>
             </select>
           </label>
           <label v-if="full" class="field-label">

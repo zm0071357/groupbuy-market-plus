@@ -57,6 +57,12 @@ public class ShopDailyCaseService {
         return catalog.search(shop.mallId(), shop.grant().externalShopId(), keyword, cursor, limit);
     }
 
+    /** 查询本店当前可用的日常玩法和辅助算价方式。 */
+    public MallGameplay activityPolicy(ShopWorkspaceSession shop) {
+        requireManager(shop);
+        return gameplay.effective(shop.mallId());
+    }
+
     /** 分页读取本店草稿、排期和已开场的日常活动。 */
     public Page list(ShopWorkspaceSession shop, int page, int size) {
         var rows = repository.list(shop.mallId(), shop.merchantId(), (page - 1) * size, size + 1);
@@ -247,7 +253,7 @@ public class ShopDailyCaseService {
 
     private static void requireGameplay(MallGameplay policy, Spec spec) {
         if (!policy.allows(spec.playType())) {
-            throw ShopDailyRules.invalid("团一团平台未开放此拼团玩法");
+            throw ShopDailyRules.invalid("当前商城未开放此拼团玩法");
         }
     }
 

@@ -109,12 +109,49 @@ class MallCampaignWorkflowIntegrationTest {
         allow(MallGameplay.parse(List.of("ORDINARY")));
 
         assertThatThrownBy(() -> service.review(OWNER, MALL, campaignId, pending.id(), true, null))
-                .isInstanceOf(MerchantException.class).hasMessageContaining("平台未开放");
+                .isInstanceOf(MerchantException.class).hasMessageContaining("当前商城未开放");
         assertThat(service.shopSubmissions(SHOPPER, 101, campaignId, 0, 20).get(0).status())
                 .isEqualTo(SubmissionStatus.PENDING);
         assertThat(service.shopSubmissions(SHOPPER, 100, campaignId, 0, 20).get(0).status())
                 .isEqualTo(SubmissionStatus.APPROVED);
         assertThat(service.publish(OWNER, MALL, campaignId).status()).isEqualTo(CampaignStatus.PUBLISHED);
+    }
+
+    @Test
+    void campaignEditorOptionsRequirePublishAccessToSelectedMall() {
+        var policy = new MallGameplay(3, 16);
+        when(gameplay.effective(MALL)).thenReturn(policy);
+        service.saveGrant(OWNER, MALL, new Grant(REVIEWER.accountId(), false, true));
+
+        assertThat(service.options(OWNER, MALL)).isEqualTo(policy);
+        assertThatThrownBy(() -> service.options(REVIEWER, MALL)).isInstanceOf(MerchantException.class);
+        assertThatThrownBy(() -> service.options(OWNER, "mall-b")).isInstanceOf(MerchantException.class);
+        verify(gameplay, times(1)).effective(MALL);
+        verify(gameplay, never()).effective("mall-b");
+    }
+
+    @Test
+    void discountRestrictionAppliesToDraftsSubmissionsAndApprovals() {
+        long publishedId = service.create(OWNER, MALL, draft()).id();
+        service.publish(OWNER, MALL, publishedId);
+        Submission approved = service.submit(SHOPPER, 100, publishedId, OFFER);
+        service.review(OWNER, MALL, publishedId, approved.id(), true, null);
+        Submission pending = service.submit(SHOPPER, 101, publishedId, OFFER);
+        long draftId = service.create(OWNER, MALL, draft()).id();
+
+        allow(new MallGameplay(15, 16));
+
+        assertThatThrownBy(() -> service.create(OWNER, MALL, draft())).hasMessageContaining("优惠方式");
+        assertThatThrownBy(() -> service.edit(OWNER, MALL, draftId, draft())).hasMessageContaining("优惠方式");
+        assertThatThrownBy(() -> service.publish(OWNER, MALL, draftId)).hasMessageContaining("优惠方式");
+        assertThatThrownBy(() -> service.submit(SHOPPER, 101, publishedId, OFFER)).hasMessageContaining("优惠方式");
+        assertThatThrownBy(() -> service.review(OWNER, MALL, publishedId, pending.id(), true, null))
+                .hasMessageContaining("优惠方式");
+        assertThat(service.review(OWNER, MALL, publishedId, pending.id(), false, "请调整优惠方式").status())
+                .isEqualTo(SubmissionStatus.REJECTED);
+        assertThat(service.mallSubmissions(OWNER, MALL, publishedId, 0, 20))
+                .anyMatch(row -> row.id() == approved.id() && row.status() == SubmissionStatus.APPROVED);
+        assertThat(service.publish(OWNER, MALL, publishedId).status()).isEqualTo(CampaignStatus.PUBLISHED);
     }
 
     @Test

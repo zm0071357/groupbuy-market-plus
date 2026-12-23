@@ -8,6 +8,9 @@ import org.apache.ibatis.annotations.Param;
 /** 同一账户的时间及次数变更由数据库串行处理。 */
 @Mapper
 public interface SkipGroupDao {
+    /** 读取商城当前门槛，未配置时由 SQL 返回默认值。 */
+    int getRequiredOrders(@Param("mallId") String mallId);
+
     /** 读取用户免拼账户。 */
     SkipGroupAccount getAccount(SkipGroupAccount scope);
 

@@ -10,7 +10,6 @@ public enum MallManagementPermissionEnum {
     MENU("config:mall", false),
     LIST("config:mall:list", false),
     RENAME("config:mall:update", false),
-    GAMEPLAY("config:mall:gameplay", false),
     REGISTER("config:mall:register", true),
     ENABLE("config:mall:enable", true),
     ROTATE("config:mall:rotate-credential", true);
@@ -41,6 +40,6 @@ public enum MallManagementPermissionEnum {
         if (actor.roles().contains(RoleCodeEnum.SUPER_ADMIN)) {
             return true;
         }
-        return this == GAMEPLAY ? actor.roles().contains(RoleCodeEnum.OPERATOR) : !superAdminOnly;
+        return !superAdminOnly;
     }
 }

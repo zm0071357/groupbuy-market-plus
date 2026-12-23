@@ -1,4 +1,5 @@
-import { requestShopWorkspace, type WorkspacePage, type WorkspaceRequest } from './shop-workspace'
+import { STRATEGY_LABELS, type Strategy } from './campaign'
+import { requestShopWorkspace, ShopWorkspaceError, type WorkspacePage, type WorkspaceRequest } from './shop-workspace'
 
 export const dailyPlayLabels = {
   ORDINARY: '普通拼团',
@@ -21,6 +22,19 @@ export const dailyStatusLabels = {
 export type DailyPlay = keyof typeof dailyPlayLabels
 export type DailyStatus = keyof typeof dailyStatusLabels
 export type Money = number | string
+
+export interface ShopDailyActivityPolicy {
+  allowedPlayTypes: DailyPlay[]
+  allowedDiscountStrategies: Strategy[]
+}
+
+export function isDailyPlay(value: unknown): value is DailyPlay {
+  return typeof value === 'string' && Object.hasOwn(dailyPlayLabels, value)
+}
+
+export function isDiscountStrategy(value: unknown): value is Strategy {
+  return typeof value === 'string' && Object.hasOwn(STRATEGY_LABELS, value)
+}
 
 export interface DailyTier {
   targetCount: number
@@ -70,6 +84,16 @@ const path = (id: string) => base + '/' + encodeURIComponent(id)
 type Options = WorkspaceRequest & { token: string }
 
 export const shopDailyApi = {
+  async activityPolicy(options: Options): Promise<ShopDailyActivityPolicy> {
+    const { allowedPlayTypes, allowedDiscountStrategies } = await requestShopWorkspace<Partial<ShopDailyActivityPolicy>>(
+      base + '/activity-policy', options,
+    )
+    if (!Array.isArray(allowedPlayTypes) || !allowedPlayTypes.every(isDailyPlay)
+        || !Array.isArray(allowedDiscountStrategies) || !allowedDiscountStrategies.every(isDiscountStrategy)) {
+      throw new ShopWorkspaceError(200, 'INVALID_RESPONSE')
+    }
+    return { allowedPlayTypes, allowedDiscountStrategies }
+  },
   list(page: number, options: Options) {
     return requestShopWorkspace<WorkspacePage<DailyActivity>>(base + '?' + new URLSearchParams({ page: String(page), size: '20' }), options)
   },

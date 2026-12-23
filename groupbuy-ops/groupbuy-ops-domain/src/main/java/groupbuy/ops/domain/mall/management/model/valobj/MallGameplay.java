@@ -7,8 +7,12 @@ import java.util.Arrays;
 import java.util.List;
 
 /** 商城可用玩法，数据库掩码中的每一位对应一个稳定的玩法标识。 */
-public record MallGameplay(int mask) {
+public record MallGameplay(int mask, int discountMask) {
     public static final MallGameplay ALL = new MallGameplay(15);
+
+    public MallGameplay(int mask) {
+        this(mask, 31);
+    }
 
     /** 解析运营选择，空集合表示关闭全部玩法。 */
     public static MallGameplay parse(List<String> playTypes) {
@@ -36,6 +40,26 @@ public record MallGameplay(int mask) {
     public boolean allows(String playType) {
         String name = "TIERED".equals(playType) ? "LADDER" : playType;
         return Arrays.stream(Play.values()).anyMatch(play -> play.name().equals(name) && contains(play));
+    }
+
+    /** 商城关闭免拼时，仅收窄活动提交的有效玩法。 */
+    public MallGameplay withoutSkipGroup() {
+        return new MallGameplay(mask & ~Play.SKIP_GROUP.bit, discountMask);
+    }
+
+    /** 叠加商城常规玩法和优惠方式，免拼继续由独立开关控制。 */
+    public MallGameplay withMallSelection(int playMask, int enabledDiscountMask) {
+        return new MallGameplay(mask & (playMask | Play.SKIP_GROUP.bit), enabledDiscountMask);
+    }
+
+    /** 返回当前商城允许的优惠方式。 */
+    public List<String> discountStrategies() {
+        return new MallActivityPolicy(0, discountMask).enabledDiscountStrategies();
+    }
+
+    /** 判断活动是否可使用指定优惠方式。 */
+    public boolean allowsDiscount(String strategy) {
+        return new MallActivityPolicy(0, discountMask).allowsDiscount(strategy);
     }
 
     /** 返回审计中可阅读的玩法范围。 */

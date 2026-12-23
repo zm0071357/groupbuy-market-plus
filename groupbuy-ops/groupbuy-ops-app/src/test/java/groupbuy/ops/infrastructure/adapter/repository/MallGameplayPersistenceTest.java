@@ -1,7 +1,5 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.account.ops.adapter.repository.ISystemRepository;
-import groupbuy.ops.domain.mall.management.model.valobj.MallGameplay;
 import groupbuy.ops.infrastructure.dao.MallGameplayDao;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,71 +15,60 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 class MallGameplayPersistenceTest {
     private static final String MALL_ID = "mall-a";
-    private final ISystemRepository system = mock(ISystemRepository.class);
     private MallGameplayRepositoryAdapter repository;
     private TransactionTemplate transaction;
+    private JdbcTemplate jdbc;
 
     @BeforeEach
     void prepare() throws Exception {
         var dataSource = new DriverManagerDataSource("jdbc:h2:mem:" + UUID.randomUUID()
                 + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
-        var jdbc = new JdbcTemplate(dataSource);
+        jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("""
-                CREATE TABLE ops_mall_gameplay_policy (
+                CREATE TABLE ops_mall_activity_policy (
                     mall_id VARCHAR(32) PRIMARY KEY,
-                    allowed_mask TINYINT NOT NULL DEFAULT 15
+                    play_mask TINYINT NOT NULL DEFAULT 7,
+                    discount_mask TINYINT NOT NULL DEFAULT 31
                 )
                 """);
         jdbc.execute("""
-                CREATE TABLE ops_audit_log (
-                    id BIGINT AUTO_INCREMENT PRIMARY KEY, actor_id BIGINT NOT NULL,
-                    action VARCHAR(64), target VARCHAR(128), outcome VARCHAR(32),
-                    created_at TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3)
+                CREATE TABLE ops_mall_skip_group_rule (
+                    mall_id VARCHAR(32) PRIMARY KEY,
+                    enabled BOOLEAN NOT NULL DEFAULT FALSE
                 )
                 """);
-        doAnswer(call -> {
-            jdbc.update("INSERT INTO ops_audit_log (actor_id, action, target, outcome) VALUES (?, ?, ?, ?)",
-                    call.getArguments());
-            return null;
-        }).when(system).appendAudit(anyLong(), anyString(), anyString(), anyString());
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(dataSource);
         factory.setMapperLocations(new ClassPathResource("mybatis/mapper/mall_gameplay_mapper.xml"));
         var dao = new SqlSessionTemplate(factory.getObject()).getMapper(MallGameplayDao.class);
-        repository = new MallGameplayRepositoryAdapter(dao, system);
+        repository = new MallGameplayRepositoryAdapter(dao);
         transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
     }
 
     @Test
-    void distinguishesDefaultPermissionsFromExplicitlyDisabledPermissions() {
-        assertNull(repository.view(MALL_ID).latestChange());
-        assertEquals(MallGameplay.ALL, transaction.execute(status ->
-                repository.withCurrent(MALL_ID, policy -> policy)));
-
-        transaction.executeWithoutResult(status -> repository.change(MALL_ID, MallGameplay.parse(List.of()), 8));
-
-        var view = repository.view(MALL_ID);
-        assertEquals(List.of(), view.gameplay().playTypes());
-        assertEquals(8, view.latestChange().actorId());
-        assertNotNull(view.latestChange().changedAt());
-        assertEquals("成功：普通、阶梯、老带新、免拼→全部关闭", view.latestChange().description());
-        assertNull(repository.view("mall-b").latestChange());
-        verify(system).appendAudit(8, "UPDATE_MALL_GAMEPLAY", MALL_ID, "成功：普通、阶梯、老带新、免拼→全部关闭");
+    void defaultsPermitAllRegularPlaysAndDiscounts() {
+        var defaults = repository.effective(MALL_ID);
+        assertEquals(List.of("ORDINARY", "LADDER", "OLD_BRINGS_NEW"), defaults.playTypes());
+        assertEquals(List.of("ZJ", "MJ", "ZK", "MZK", "N"), defaults.discountStrategies());
+        assertEquals(defaults, transaction.execute(status -> repository.withCurrent(MALL_ID, policy -> policy)));
     }
 
     @Test
-    void auditFailureRollsBackNewPolicy() {
-        doThrow(new IllegalStateException("audit unavailable")).when(system)
-                .appendAudit(anyLong(), anyString(), anyString(), anyString());
+    void activityWritesFollowOnlyTheMallSelections() {
+        transaction.executeWithoutResult(status -> repository.withMallPolicyLock(MALL_ID, () -> {
+            jdbc.update("UPDATE ops_mall_activity_policy SET play_mask = 6, discount_mask = 4 WHERE mall_id = ?", MALL_ID);
+            jdbc.update("INSERT INTO ops_mall_skip_group_rule (mall_id, enabled) VALUES (?, TRUE)", MALL_ID);
+            return null;
+        }));
 
-        assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(status ->
-                repository.change(MALL_ID, MallGameplay.parse(List.of("ORDINARY")), 8)));
-
-        assertEquals(MallGameplay.ALL, repository.view(MALL_ID).gameplay());
-        assertNull(repository.view(MALL_ID).latestChange());
+        var effective = repository.effective(MALL_ID);
+        assertEquals(List.of("LADDER", "OLD_BRINGS_NEW", "SKIP_GROUP"), effective.playTypes());
+        assertEquals(List.of("ZK"), effective.discountStrategies());
+        assertEquals(effective, transaction.execute(status -> repository.withCurrent(MALL_ID, policy -> policy)));
+        assertFalse(repository.effective("mall-b").allows("SKIP_GROUP"));
+        assertTrue(repository.effective("mall-b").allowsDiscount("ZJ"));
     }
 }

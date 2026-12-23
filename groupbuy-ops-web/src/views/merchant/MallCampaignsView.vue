@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Plus, RefreshCw } from 'lucide-vue-next'
-import { campaignApi, PLAY_LABELS, type Campaign, type CampaignDraft, type CampaignGrant, type Submission } from '../../api/campaign'
+import { campaignApi, PLAY_LABELS, type Campaign, type CampaignDraft, type CampaignGrant, type CampaignOptions, type Submission } from '../../api/campaign'
 import { errorMessage } from '../../api/merchant'
 import { useSessionStore } from '../../stores/session'
 import Button from '../../components/ui/Button.vue'
@@ -32,6 +32,9 @@ const { rows: submitted, cursors: submittedCursors, loading: submittedLoading,
   error: submittedError, hasNext: submittedHasNext } = submissions
 const submission = ref<Submission | null>(null)
 const editor = ref<{ campaign: Campaign | null } | null>(null)
+const editorOptions = ref<CampaignOptions | null>(null)
+const editorOptionsError = ref('')
+let editorOptionsRequest: AbortController | undefined
 const busy = ref(false)
 const issue = ref('')
 const notice = ref('')
@@ -107,6 +110,29 @@ function selectCampaign(campaign: Campaign | null, focus = false) {
 function selectSubmission(product: Submission) {
   submission.value = product
   void nextTick(() => submissionHeading.value?.focus())
+}
+
+watch(editor, current => {
+  editorOptionsRequest?.abort()
+  editorOptions.value = null
+  editorOptionsError.value = ''
+  if (current && current.campaign?.status !== 'PUBLISHED') void loadEditorOptions()
+})
+
+async function loadEditorOptions() {
+  editorOptionsRequest?.abort()
+  const request = new AbortController()
+  editorOptionsRequest = request
+  const current = editor.value
+  editorOptionsError.value = ''
+  try {
+    const options = await campaignApi.options(mallId.value, request.signal)
+    if (!request.signal.aborted && editor.value === current) editorOptions.value = options
+  } catch (failure) {
+    if (!request.signal.aborted && editor.value === current) {
+      editorOptionsError.value = errorMessage(failure, '商城可用玩法和优惠方式加载失败，请重试。')
+    }
+  }
 }
 
 function edit(campaign: Campaign | null) {
@@ -240,6 +266,7 @@ onMounted(loadAccess)
 onUnmounted(() => {
   window.clearInterval(clock)
   grantsRequest?.abort()
+  editorOptionsRequest?.abort()
 })
 </script>
 
@@ -332,8 +359,17 @@ onUnmounted(() => {
 
       <section v-if="editor" class="workflow-panel workflow-panel-body" aria-labelledby="campaign-edit-title">
         <h2 id="campaign-edit-title" ref="formHeading" tabindex="-1">{{ editor.campaign ? '编辑活动' : '新建大促' }}</h2>
-        <CampaignDraftForm :key="editor.campaign?.id ?? 'new'" :campaign="editor.campaign" :busy="busy" :issue="issue"
+        <CampaignDraftForm v-if="editorOptions || editor.campaign?.status === 'PUBLISHED'"
+          :key="editor.campaign?.id ?? 'new'" :campaign="editor.campaign" :options="editorOptions" :busy="busy" :issue="issue"
           @submit="save" @cancel="closeEditor" />
+        <div v-else class="campaign-form-footer">
+          <p v-if="editorOptionsError" class="form-error" role="alert">{{ editorOptionsError }}</p>
+          <p v-else class="workflow-state" role="status">正在加载商城可用玩法和优惠方式</p>
+          <div class="workflow-actions">
+            <Button v-if="editorOptionsError" variant="secondary" @click="loadEditorOptions">重试</Button>
+            <Button variant="secondary" @click="closeEditor">取消</Button>
+          </div>
+        </div>
       </section>
 
       <section v-else-if="selected" class="workflow-panel workflow-panel-body" aria-labelledby="campaign-detail-title">

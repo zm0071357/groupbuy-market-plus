@@ -140,11 +140,6 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
     }
 
     @Override
-    public boolean exists(String mallId) {
-        return findProfile(mallId).isPresent();
-    }
-
-    @Override
     public List<MallVO> listMalls(String afterMallId, int limit) {
         if (afterMallId == null || (!afterMallId.isEmpty() && !MALL_ID.matcher(afterMallId).matches())
                 || limit < 1 || limit > 100) {

@@ -38,8 +38,10 @@ public class SkipGroupLedger {
     public SkipGroupBalanceVO balance(ActivityOwnerVO owner, String userId, String source, String channel) {
         SkipGroupAccount account = dao.getAccount(new SkipGroupRecord(null, userId, source, channel, null,
                 owner.getMallId(), owner.getMerchantId()).account());
-        return account == null ? SkipGroupBalanceVO.from(0, 0, 0)
-                : SkipGroupBalanceVO.from(account.getEarnedCount(), account.getHeldCount(), account.getUsedCount());
+        int requiredOrders = dao.getRequiredOrders(owner.getMallId());
+        return account == null ? SkipGroupBalanceVO.from(0, 0, 0, requiredOrders)
+                : SkipGroupBalanceVO.from(account.getEarnedCount(), account.getHeldCount(),
+                        account.getUsedCount(), requiredOrders);
     }
 
     /** 锁单时原子占用一次机会。 */

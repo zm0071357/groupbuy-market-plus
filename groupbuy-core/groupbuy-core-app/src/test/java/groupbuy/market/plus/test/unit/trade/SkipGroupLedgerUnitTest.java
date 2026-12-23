@@ -5,6 +5,7 @@ import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupBalanceVO;
 import groupbuy.market.plus.infrastructure.adapter.repository.SkipGroupLedger;
 import groupbuy.market.plus.infrastructure.dao.SkipGroupDao;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder;
+import groupbuy.market.plus.infrastructure.dao.po.SkipGroupAccount;
 import groupbuy.market.plus.infrastructure.dao.po.SkipGroupRecord;
 import groupbuy.market.plus.types.exception.AppException;
 import org.junit.Before;
@@ -26,6 +27,7 @@ public class SkipGroupLedgerUnitTest {
     public void init() {
         ReflectionTestUtils.setField(ledger, "dao", dao);
         when(dao.updateCounts(any())).thenReturn(1);
+        when(dao.getRequiredOrders(anyString())).thenReturn(2);
     }
 
     @Test
@@ -36,6 +38,21 @@ public class SkipGroupLedgerUnitTest {
         assertEquals(new SkipGroupBalanceVO(0, 2), SkipGroupBalanceVO.from(2, 1, 0));
         assertEquals(new SkipGroupBalanceVO(0, 3), SkipGroupBalanceVO.from(1, 0, 1));
         assertEquals(new SkipGroupBalanceVO(1, 2), SkipGroupBalanceVO.from(4, 0, 1));
+    }
+
+    @Test
+    public void configuredThresholdControlsBalanceForEachMall() {
+        when(dao.getRequiredOrders("mall-a")).thenReturn(3);
+        when(dao.getAccount(any())).thenAnswer(invocation -> {
+            var account = new SkipGroupAccount();
+            account.setEarnedCount(2);
+            return account;
+        });
+
+        assertEquals(new SkipGroupBalanceVO(0, 1),
+                ledger.balance(ActivityOwnerVO.merchant("mall-a", "store"), "u", "s", "c"));
+        assertEquals(new SkipGroupBalanceVO(1, 2),
+                ledger.balance(ActivityOwnerVO.merchant("mall-b", "store"), "u", "s", "c"));
     }
 
     @Test

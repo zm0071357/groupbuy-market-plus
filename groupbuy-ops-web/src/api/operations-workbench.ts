@@ -1,4 +1,5 @@
-import type { DailyActivity, Money } from './shop-daily'
+import type { Strategy } from './campaign'
+import { isDiscountStrategy, type DailyActivity, type Money } from './shop-daily'
 import { requestShopWorkspace, ShopWorkspaceError, type WorkspacePage, type WorkspaceRequest } from './shop-workspace'
 
 export interface MallWorkspaceSession {
@@ -18,6 +19,29 @@ export const maxCustomerEligibilityRuleValue = 2_147_483_647
 export function isCustomerEligibilityRuleValue(value: unknown, minimum: number): value is number {
   return typeof value === 'number' && Number.isInteger(value)
     && value >= minimum && value <= maxCustomerEligibilityRuleValue
+}
+
+export const maxSkipGroupThreshold = 2_147_483_647
+
+export function isSkipGroupThreshold(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= maxSkipGroupThreshold
+}
+
+export interface MallSkipGroupRule {
+  enabled: boolean
+  requiredOrders: number
+}
+
+export const mallActivityPlayTypes = ['ORDINARY', 'LADDER', 'OLD_BRINGS_NEW'] as const
+type MallActivityPlay = (typeof mallActivityPlayTypes)[number]
+
+export interface MallActivityPolicy {
+  enabledPlayTypes: MallActivityPlay[]
+  enabledDiscountStrategies: Strategy[]
+}
+
+function isMallActivityPlay(value: unknown): value is MallActivityPlay {
+  return mallActivityPlayTypes.some(play => play === value)
 }
 
 export interface MallDailyActivity extends DailyActivity {
@@ -143,6 +167,27 @@ async function customerEligibilityRule(options: Options, body?: CustomerEligibil
   return { newCustomerDays, maxCompletedOrders }
 }
 
+async function skipGroupThreshold(options: Options, body?: MallSkipGroupRule): Promise<MallSkipGroupRule> {
+  const data = await requestShopWorkspace<Partial<MallSkipGroupRule>>('/mall/skip-group-threshold',
+    body === undefined ? options : { ...options, method: 'PUT', body })
+  const { enabled, requiredOrders } = data
+  if (typeof enabled !== 'boolean' || !isSkipGroupThreshold(requiredOrders)) {
+    throw new ShopWorkspaceError(200, 'INVALID_RESPONSE')
+  }
+  return { enabled, requiredOrders }
+}
+
+async function mallActivityPolicy(options: Options, body?: MallActivityPolicy): Promise<MallActivityPolicy> {
+  const data = await requestShopWorkspace<Partial<MallActivityPolicy>>('/mall/activity-policy',
+    body === undefined ? options : { ...options, method: 'PUT', body })
+  const { enabledPlayTypes, enabledDiscountStrategies } = data
+  if (!Array.isArray(enabledPlayTypes) || !enabledPlayTypes.every(isMallActivityPlay)
+      || !Array.isArray(enabledDiscountStrategies) || !enabledDiscountStrategies.every(isDiscountStrategy)) {
+    throw new ShopWorkspaceError(200, 'INVALID_RESPONSE')
+  }
+  return { enabledPlayTypes, enabledDiscountStrategies }
+}
+
 export const operationsWorkbench = {
   async exchange(launchCode: string, signal: AbortSignal) {
     const data = await requestShopWorkspace<unknown>('/mall-sso/exchanges', { launchCode, signal })
@@ -151,6 +196,10 @@ export const operationsWorkbench = {
   },
   getCustomerEligibilityRule: (options: Options) => customerEligibilityRule(options),
   saveCustomerEligibilityRule: (body: CustomerEligibilityRule, options: Options) => customerEligibilityRule(options, body),
+  getSkipGroupThreshold: (options: Options) => skipGroupThreshold(options),
+  saveSkipGroupThreshold: (body: MallSkipGroupRule, options: Options) => skipGroupThreshold(options, body),
+  getMallActivityPolicy: (options: Options) => mallActivityPolicy(options),
+  saveMallActivityPolicy: (body: MallActivityPolicy, options: Options) => mallActivityPolicy(options, body),
   daily: (query: PageQuery, options: Options) => page<MallDailyActivity>('/mall/daily-activities', query, options),
   dailyDetail: (id: string, options: Options) =>
     requestShopWorkspace<MallDailyActivity>('/mall/daily-activities/' + encodeURIComponent(id), options),

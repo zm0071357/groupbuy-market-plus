@@ -50,6 +50,11 @@ export interface Campaign extends CampaignDraft {
   status: 'DRAFT' | 'PUBLISHED' | 'ENDED'
 }
 
+export interface CampaignOptions {
+  plays: Play[]
+  strategies: Strategy[]
+}
+
 export interface CampaignAccess {
   mallId: string
   canPublish: boolean
@@ -116,6 +121,9 @@ export const campaignApi = {
   },
   listMall(mallId: string, after: string, limit: number, signal?: AbortSignal) {
     return list<Campaign>(campaignPath(mallPath(mallId)), after, limit, signal)
+  },
+  options(mallId: string, signal?: AbortSignal) {
+    return requestMerchant<CampaignOptions>(`${campaignPath(mallPath(mallId))}/options`, { signal })
   },
   save(mallId: string, draft: CampaignDraft, id?: string) {
     return requestMerchant<Campaign>(campaignPath(mallPath(mallId), id), {

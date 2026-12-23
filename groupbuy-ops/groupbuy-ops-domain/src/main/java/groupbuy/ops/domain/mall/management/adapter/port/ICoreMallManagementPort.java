@@ -7,9 +7,6 @@ public interface ICoreMallManagementPort {
     /** 按商城 ID 分页，空游标表示从头开始。 */
     List<MallVO> listMalls(String afterMallId, int limit);
 
-    /** 查询正式商城是否存在，包括已停用的商城。 */
-    boolean exists(String mallId);
-
     /** 直接登记商城并返回首份凭证。 */
     CredentialVO registerMall(String mallId, String name);
 

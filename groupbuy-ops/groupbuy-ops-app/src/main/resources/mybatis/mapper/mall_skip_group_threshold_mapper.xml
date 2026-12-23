@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.MallSkipGroupThresholdDao">
+    <resultMap id="threshold" type="groupbuy.ops.infrastructure.dao.po.MallSkipGroupThresholdPO">
+        <constructor>
+            <arg column="enabled" javaType="_boolean"/>
+            <arg column="required_orders" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <select id="find" resultMap="threshold">
+        SELECT enabled, required_orders FROM ops_mall_skip_group_rule WHERE mall_id = #{mallId}
+    </select>
+
+    <!-- 一个商城只保存一份免拼设置，开关和门槛一起更新。 -->
+    <insert id="save">
+        INSERT INTO ops_mall_skip_group_rule (mall_id, enabled, required_orders)
+        VALUES (#{mallId}, #{enabled}, #{requiredOrders})
+        ON DUPLICATE KEY UPDATE enabled = #{enabled}, required_orders = #{requiredOrders}
+    </insert>
+</mapper>

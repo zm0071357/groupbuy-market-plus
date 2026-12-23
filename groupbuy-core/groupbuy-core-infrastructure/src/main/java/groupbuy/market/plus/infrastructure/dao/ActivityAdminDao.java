@@ -57,8 +57,8 @@ public interface ActivityAdminDao {
     /** 为尚未配置的商城补一条默认策略，与 OPS 玩法调整使用同一行锁。 */
     void ensureGameplayPolicy(@Param("mallId") String mallId);
 
-    /** 在活动写入事务中读取当前商城玩法。 */
-    Integer lockGameplayMask(@Param("mallId") String mallId);
+    /** 读取并锁定商城经营配置。 */
+    Integer lockMallActivityPlayMask(@Param("mallId") String mallId);
 
     /** 检查同归属商品已有可售活动的时段冲突。 */
     boolean hasCampaignConflict(@Param("owner") ActivityOwnerVO owner, @Param("goodsId") String goodsId,

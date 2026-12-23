@@ -17,7 +17,6 @@ export const USER_PERMISSIONS = {
 
 export const CONFIG_PERMISSIONS = {
   mallList: 'config:mall:list',
-  mallGameplay: 'config:mall:gameplay',
   activityEnforcement: 'activity:enforcement',
   mallUpdate: 'config:mall:update',
   mallRegister: 'config:mall:register',
@@ -123,26 +122,6 @@ export interface WorkbenchQueuePage {
 export interface WorkbenchCounts {
   pendingReview: number
   pendingActivation: number
-}
-
-export const GAMEPLAY_LABELS = {
-  ORDINARY: '普通拼团',
-  LADDER: '阶梯拼团',
-  OLD_BRINGS_NEW: '老带新',
-  SKIP_GROUP: '免拼',
-} as const
-
-export type Gameplay = keyof typeof GAMEPLAY_LABELS
-
-export interface MallGameplayChange {
-  actorId: string
-  changedAt: string
-  description: string
-}
-
-interface MallGameplay {
-  allowedPlayTypes: Gameplay[]
-  latestChange?: MallGameplayChange | null
 }
 
 export type EnforcementActivityType = 'DAILY' | 'CAMPAIGN_SKU'
@@ -400,19 +379,6 @@ async function workflowList<T extends { id: number }>(
   return rows
 }
 
-function checkGameplay(data: MallGameplay | null): MallGameplay {
-  if (!data || !Array.isArray(data.allowedPlayTypes)
-    || data.allowedPlayTypes.some(type => typeof type !== 'string' || !Object.hasOwn(GAMEPLAY_LABELS, type))) {
-    throw invalidResponse()
-  }
-  const change = data.latestChange
-  if (change != null && (typeof change.actorId !== 'string' || typeof change.changedAt !== 'string'
-    || typeof change.description !== 'string')) {
-    throw invalidResponse()
-  }
-  return data
-}
-
 function checkEnforcementActivity(item: EnforcementActivity | null): EnforcementActivity {
   if (!item || (item.type !== 'DAILY' && item.type !== 'CAMPAIGN_SKU')
     || typeof item.id !== 'string' || typeof item.mallId !== 'string' || typeof item.merchantId !== 'string'
@@ -513,18 +479,6 @@ export const opsApi = {
       method: 'POST',
     })
     return checkMallCredential(credential, mallId)
-  },
-
-  async getMallGameplay(mallId: string, signal?: AbortSignal) {
-    const data = await request<MallGameplay>(`/config/malls/${encodeURIComponent(mallId)}/gameplay`, { signal })
-    return checkGameplay(data)
-  },
-
-  async updateMallGameplay(mallId: string, allowedPlayTypes: Gameplay[]) {
-    const data = await request<MallGameplay>(`/config/malls/${encodeURIComponent(mallId)}/gameplay`, {
-      method: 'PUT', body: { allowedPlayTypes },
-    })
-    return checkGameplay(data)
   },
 
   async listEnforcementActivities(filters: EnforcementFilters, page: number, signal?: AbortSignal) {

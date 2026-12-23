@@ -1,5 +1,6 @@
 import { ShopWorkspaceError } from '../../api/shop-workspace'
 import type { DailyActivity, Money } from '../../api/shop-daily'
+import type { Strategy } from '../../api/campaign'
 
 export const maxPrice = 999_999.99
 export const maxTiers = 10
@@ -65,6 +66,14 @@ export const pricingOptions = {
 } as const
 
 export type PricingRule = keyof typeof pricingOptions
+
+export const pricingRuleByStrategy: Record<Strategy, PricingRule> = {
+  ZJ: 'REDUCTION',
+  MJ: 'FULL_REDUCTION',
+  ZK: 'DISCOUNT',
+  MZK: 'FULL_DISCOUNT',
+  N: 'FIXED',
+}
 
 export function estimatePrice(base: Money, rule: PricingRule, value: string, threshold: string) {
   if (!isPrice(String(base)) || !decimal.test(value) || Number(value) <= 0) return null
