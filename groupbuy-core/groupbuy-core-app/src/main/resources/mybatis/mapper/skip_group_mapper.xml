@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="groupbuy.market.plus.infrastructure.dao.SkipGroupDao">
+    <!-- 查询和占用共用当前商城的门槛，缺少独立配置时使用首版默认值。 -->
+    <sql id="requiredOrders">
+        coalesce((select required_orders from ops_mall_skip_group_rule where mall_id = #{mallId}), 2)
+    </sql>
+    <select id="getRequiredOrders" resultType="int">
+        select <include refid="requiredOrders"/>
+    </select>
     <select id="getAccount" resultType="groupbuy.market.plus.infrastructure.dao.po.SkipGroupAccount">
         select earned_count as earnedCount, held_count as heldCount, used_count as usedCount
         from group_buy_skip_account
@@ -17,7 +24,7 @@
         update group_buy_skip_account set held_count = held_count + 1
         where mall_id = #{mallId} and merchant_id = #{merchantId}
           and user_id = #{userId} and source = #{source} and channel = #{channel}
-          and earned_count div 2 > held_count + used_count
+          and earned_count div <include refid="requiredOrders"/> > held_count + used_count
     </update>
     <!-- 计数更新随订单事务提交，退款可能使已消耗次数高于当前可赚取次数。 -->
     <update id="updateCounts">
