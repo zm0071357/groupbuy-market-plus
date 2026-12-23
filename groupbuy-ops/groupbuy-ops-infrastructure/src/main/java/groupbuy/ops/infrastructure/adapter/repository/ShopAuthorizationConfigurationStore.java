@@ -50,14 +50,20 @@ public class ShopAuthorizationConfigurationStore implements ShopAuthorizationCon
 
     @Override
     public Optional<View> findView(String mallId) {
-        return Optional.ofNullable(dao.findUrl(mallId)).map(url -> new View(url, true));
+        return Optional.ofNullable(dao.findSettings(mallId))
+                .map(settings -> new View(settings.verificationUrl(), settings.credentialConfigured(), settings.bearerEnabled()));
     }
 
     @Override
-    public void save(String mallId, String verificationUrl, String credential) {
-        if (!isAllowed(verificationUrl) || credential.length() < 32 || credential.length() > 512
-                || !credential.matches("[A-Za-z0-9._~+/\\-]+=*")) {
-            throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "核验地址或服务凭证不符合接入要求");
+    public void save(String mallId, String verificationUrl, String credential, boolean bearerEnabled,
+                     boolean retainCredential) {
+        if (!isAllowed(verificationUrl) || (credential != null && (credential.length() < 32
+                || credential.length() > 512 || !credential.matches("[A-Za-z0-9._~+/-]+=*")))) {
+            throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "店铺授权核验地址或凭证不符合接入要求");
+        }
+        if (credential == null) {
+            dao.save(mallId, verificationUrl, null, bearerEnabled, retainCredential);
+            return;
         }
         if (key == null) {
             throw new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE, "授权核验配置暂不可用");
@@ -68,7 +74,7 @@ public class ShopAuthorizationConfigurationStore implements ShopAuthorizationCon
             byte[] encrypted = cipher(Cipher.ENCRYPT_MODE, mallId, verificationUrl, nonce)
                     .doFinal(credential.getBytes(StandardCharsets.UTF_8));
             dao.save(mallId, verificationUrl, ByteBuffer.allocate(nonce.length + encrypted.length)
-                    .put(nonce).put(encrypted).array());
+                    .put(nonce).put(encrypted).array(), bearerEnabled, false);
         } catch (GeneralSecurityException failure) {
             throw new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE, "授权核验配置暂不可用");
         }
@@ -77,8 +83,14 @@ public class ShopAuthorizationConfigurationStore implements ShopAuthorizationCon
     /** 供出站调用读取，重新检查当前部署允许的目标。 */
     public Destination destination(String mallId) {
         var stored = dao.find(mallId);
-        if (key == null || stored == null || !isAllowed(stored.verificationUrl())
-                || stored.credential() == null || stored.credential().length <= NONCE_BYTES + 16) {
+        if (stored == null || !isAllowed(stored.verificationUrl())) {
+            throw ShopSsoException.unavailable();
+        }
+        URI uri = URI.create(stored.verificationUrl());
+        if (!stored.effectiveBearerEnabled()) {
+            return new Destination(uri, null);
+        }
+        if (key == null || stored.credential() == null || stored.credential().length <= NONCE_BYTES + 16) {
             throw ShopSsoException.unavailable();
         }
         var packed = ByteBuffer.wrap(stored.credential());
@@ -89,7 +101,7 @@ public class ShopAuthorizationConfigurationStore implements ShopAuthorizationCon
         try {
             String credential = new String(cipher(Cipher.DECRYPT_MODE, mallId, stored.verificationUrl(), nonce)
                     .doFinal(ciphertext), StandardCharsets.UTF_8);
-            return new Destination(URI.create(stored.verificationUrl()), credential);
+            return new Destination(uri, credential);
         } catch (GeneralSecurityException failure) {
             throw ShopSsoException.unavailable();
         }

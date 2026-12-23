@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.MallBearerPolicyDao">
+    <select id="findGlobalEnabled" resultType="java.lang.Boolean">
+        SELECT global_enabled FROM ops_mall_bearer_policy WHERE mall_id = #{mallId}
+    </select>
+
+    <!-- 全局只检查已经登记的地址。SKU 搜索和复核各有一份凭证，缺失时分别提示。 -->
+    <select id="findConfiguredEndpointsWithoutCredential" resultType="string">
+        SELECT endpoint_name
+        FROM (
+            SELECT 1 AS sort_order, '店铺授权核验' AS endpoint_name
+            FROM ops_shop_authorization_configuration WHERE mall_id = #{mallId} AND credential_ciphertext IS NULL
+            UNION ALL
+            SELECT 2, '店铺资料服务'
+            FROM ops_mall_shop_directory_configuration WHERE mall_id = #{mallId} AND credential_ciphertext IS NULL
+            UNION ALL
+            SELECT 3, 'SKU 搜索'
+            FROM ops_mall_sku_service
+            WHERE mall_id = #{mallId} AND search_url IS NOT NULL AND search_credential_ciphertext IS NULL
+            UNION ALL
+            SELECT 4, 'SKU 复核'
+            FROM ops_mall_sku_service
+            WHERE mall_id = #{mallId} AND verify_url IS NOT NULL AND verify_credential_ciphertext IS NULL
+            UNION ALL
+            SELECT 5, '用户资格查询'
+            FROM ops_mall_customer_profile_configuration WHERE mall_id = #{mallId} AND credential_ciphertext IS NULL
+        ) missing_credentials
+        ORDER BY sort_order
+    </select>
+
+    <insert id="saveGlobalEnabled">
+        INSERT INTO ops_mall_bearer_policy (mall_id, global_enabled)
+        VALUES (#{mallId}, #{enabled})
+        ON DUPLICATE KEY UPDATE global_enabled = #{enabled}
+    </insert>
+</mapper>

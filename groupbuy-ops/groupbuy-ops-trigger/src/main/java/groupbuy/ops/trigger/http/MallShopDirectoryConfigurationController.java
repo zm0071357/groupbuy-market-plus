@@ -29,7 +29,7 @@ public class MallShopDirectoryConfigurationController implements MallShopDirecto
 
     @Override
     public ResponseEntity<Response<ConfigurationView>> save(String mallId, ConfigurationRequest request) {
-        return response(configurations.save(actor(), mallId, request.directoryUrl(), request.credential()));
+        return response(configurations.save(actor(), mallId, request.directoryUrl(), request.credential(), request.bearerEnabled()));
     }
 
     private static long actor() {
@@ -38,6 +38,6 @@ public class MallShopDirectoryConfigurationController implements MallShopDirecto
 
     private static ResponseEntity<Response<ConfigurationView>> response(View view) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(Response.success(new ConfigurationView(view.directoryUrl(), view.credentialConfigured())));
+                .body(Response.success(new ConfigurationView(view.directoryUrl(), view.credentialConfigured(), view.bearerEnabled())));
     }
 }

@@ -29,7 +29,8 @@ public class MallSkuConfigurationController implements MallSkuConfigurationApi {
 
     @Override
     public ResponseEntity<Response<ConfigurationView>> save(String mallId, ConfigurationRequest request) {
-        return response(configurations.save(actor(), mallId, request.searchUrl(), request.verifyUrl(), request.credential()));
+        return response(configurations.save(actor(), mallId, request.searchUrl(), request.verifyUrl(), request.credential(),
+                request.searchCredential(), request.verifyCredential(), request.searchBearerEnabled(), request.verifyBearerEnabled()));
     }
 
     private static long actor() {
@@ -38,6 +39,8 @@ public class MallSkuConfigurationController implements MallSkuConfigurationApi {
 
     private static ResponseEntity<Response<ConfigurationView>> response(View view) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Response.success(
-                new ConfigurationView(view.searchUrl(), view.verifyUrl(), view.credentialConfigured())));
+                new ConfigurationView(view.searchUrl(), view.verifyUrl(), view.searchCredentialConfigured() && view.verifyCredentialConfigured(),
+                        view.searchCredentialConfigured(), view.verifyCredentialConfigured(),
+                        view.searchBearerEnabled(), view.verifyBearerEnabled())));
     }
 }

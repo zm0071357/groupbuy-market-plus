@@ -31,9 +31,10 @@ class MallShopDirectoryConfigurationPersistenceTest {
         jdbc = new JdbcTemplate(ds);
         jdbc.execute("""
                 CREATE TABLE ops_mall_shop_directory_configuration (
-                    mall_id VARCHAR(64) PRIMARY KEY, directory_url VARCHAR(1024), credential_ciphertext VARBINARY(640)
+                    mall_id VARCHAR(64) PRIMARY KEY, directory_url VARCHAR(1024), bearer_enabled BOOLEAN NOT NULL DEFAULT FALSE, credential_ciphertext VARBINARY(640)
                 )
                 """);
+        jdbc.execute("CREATE TABLE ops_mall_bearer_policy (mall_id VARCHAR(64) PRIMARY KEY, global_enabled BOOLEAN)");
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(ds);
         factory.setMapperLocations(new ClassPathResource("mybatis/mapper/mall_shop_directory_configuration_mapper.xml"));
@@ -44,21 +45,21 @@ class MallShopDirectoryConfigurationPersistenceTest {
 
     @Test
     void savesOnlyCiphertextAndReadsLatestConfiguration() {
-        store.save("mall-a", URL, CREDENTIAL);
+        store.save("mall-a", URL, CREDENTIAL, true, false);
         assertEquals(URL, store.findView("mall-a").orElseThrow().directoryUrl());
         assertEquals(CREDENTIAL, store.destination("mall-a").credential());
         byte[] raw = jdbc.queryForObject("SELECT credential_ciphertext FROM ops_mall_shop_directory_configuration", byte[].class);
         assertFalse(new String(raw, StandardCharsets.ISO_8859_1).contains(CREDENTIAL));
-        store.save("mall-a", SECOND, CREDENTIAL + "next");
+        store.save("mall-a", SECOND, CREDENTIAL + "next", true, false);
         assertEquals(SECOND, store.destination("mall-a").uri().toString());
         assertEquals(CREDENTIAL + "next", store.destination("mall-a").credential());
     }
 
     @Test
     void deniesUnapprovedAddressAndInvalidatesARecordWhoseAddressWasChangedSeparately() {
-        assertThrows(MerchantException.class, () -> store.save("mall-a", "https://unapproved.example/directory", CREDENTIAL));
+        assertThrows(MerchantException.class, () -> store.save("mall-a", "https://unapproved.example/directory", CREDENTIAL, true, false));
         assertTrue(store.findView("mall-a").isEmpty());
-        store.save("mall-a", URL, CREDENTIAL);
+        store.save("mall-a", URL, CREDENTIAL, true, false);
         jdbc.update("UPDATE ops_mall_shop_directory_configuration SET directory_url = ? WHERE mall_id = ?", SECOND, "mall-a");
         assertThrows(ShopSsoException.class, () -> store.destination("mall-a"));
     }

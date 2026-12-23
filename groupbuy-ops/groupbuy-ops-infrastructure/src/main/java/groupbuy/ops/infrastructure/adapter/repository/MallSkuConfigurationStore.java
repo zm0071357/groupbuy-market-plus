@@ -3,6 +3,7 @@ package groupbuy.ops.infrastructure.adapter.repository;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallSkuConfigurationRepository;
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
 import groupbuy.ops.infrastructure.dao.MallSkuConfigurationDao;
+import groupbuy.ops.infrastructure.dao.MallSkuConfigurationDao.EndpointWrite;
 import groupbuy.ops.types.MerchantErrorCodeEnum;
 import groupbuy.ops.types.MerchantException;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,7 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** 只连接部署已批准的商城商品服务地址，库中保存与两个地址绑定的凭证密文。 */
+/** 只连接部署已批准的商城商品服务地址，库中分别保存与端点和地址绑定的凭证密文。 */
 @Repository
 public class MallSkuConfigurationStore implements MallSkuConfigurationRepository {
     private static final int NONCE_BYTES = 12;
@@ -43,15 +44,29 @@ public class MallSkuConfigurationStore implements MallSkuConfigurationRepository
 
     @Override
     public Optional<View> findView(String mallId) {
-        return Optional.ofNullable(dao.findAddresses(mallId))
-                .map(addresses -> new View(addresses.searchUrl(), addresses.verifyUrl(), true));
+        return Optional.ofNullable(dao.findSettings(mallId))
+                .map(settings -> new View(settings.searchUrl(), settings.verifyUrl(), settings.searchCredentialConfigured(),
+                        settings.verifyCredentialConfigured(), settings.searchBearerEnabled(), settings.verifyBearerEnabled(),
+                        settings.legacySharedCredential()));
     }
 
     @Override
-    public void save(String mallId, String searchUrl, String verifyUrl, String credential) {
-        if (!isAllowed(searchUrl) || !isAllowed(verifyUrl) || credential == null || credential.length() < 32
-                || credential.length() > 512 || !credential.matches("[A-Za-z0-9._~+/-]+=*")) {
+    public void save(String mallId, EndpointChange search, EndpointChange verify, boolean legacySharedMode) {
+        dao.save(mallId, write(mallId, search, false), write(mallId, verify, true), legacySharedMode);
+    }
+
+    private EndpointWrite write(String mallId, EndpointChange endpoint, boolean verify) {
+        if (endpoint == null) {
+            return new EndpointWrite(null, null, false, true, false);
+        }
+        String url = endpoint.url();
+        String credential = endpoint.credential();
+        if ((url != null && !isAllowed(url)) || (credential != null && (url == null || credential.length() < 32
+                || credential.length() > 512 || !credential.matches("[A-Za-z0-9._~+/-]+=*")))) {
             throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "商品服务地址或凭证不符合接入要求");
+        }
+        if (credential == null) {
+            return new EndpointWrite(url, null, endpoint.bearerEnabled(), endpoint.retainCredential(), true);
         }
         if (key == null) {
             throw new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE, "商品服务配置暂不可用");
@@ -59,35 +74,57 @@ public class MallSkuConfigurationStore implements MallSkuConfigurationRepository
         byte[] nonce = new byte[NONCE_BYTES];
         random.nextBytes(nonce);
         try {
-            byte[] ciphertext = cipher(Cipher.ENCRYPT_MODE, mallId, searchUrl, verifyUrl, nonce)
+            byte[] ciphertext = cipher(Cipher.ENCRYPT_MODE, endpointBinding(mallId, url, verify), nonce)
                     .doFinal(credential.getBytes(StandardCharsets.UTF_8));
-            dao.save(mallId, searchUrl, verifyUrl, ByteBuffer.allocate(nonce.length + ciphertext.length)
-                    .put(nonce).put(ciphertext).array());
+            return new EndpointWrite(url, ByteBuffer.allocate(nonce.length + ciphertext.length)
+                    .put(nonce).put(ciphertext).array(), endpoint.bearerEnabled(), false, true);
         } catch (GeneralSecurityException failure) {
             throw new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE, "商品服务配置暂不可用");
         }
     }
 
-    /** 取得本次调用地址和对应凭证，并重新核对部署允许的地址。 */
+    /** 按本次调用端点重新校验地址并按有效开关取出对应凭证。 */
     public Destination destination(String mallId, boolean verify) {
         var stored = dao.find(mallId);
-        if (key == null || stored == null || !isAllowed(stored.searchUrl()) || !isAllowed(stored.verifyUrl())
-                || stored.credential() == null || stored.credential().length <= NONCE_BYTES + TAG_BYTES) {
+        if (stored == null) {
             throw ShopSkuPort.unavailable();
         }
-        var packed = ByteBuffer.wrap(stored.credential());
+        String url = verify ? stored.verifyUrl() : stored.searchUrl();
+        if (!isAllowed(url)) {
+            throw ShopSkuPort.unavailable();
+        }
+        URI destination = URI.create(url);
+        if (!(verify ? stored.verifyBearerEnabled() : stored.searchBearerEnabled())) {
+            return new Destination(destination, null);
+        }
+        byte[] credential = verify ? stored.verifyCredential() : stored.searchCredential();
+        if (key == null || credential == null || credential.length <= NONCE_BYTES + TAG_BYTES) {
+            throw ShopSkuPort.unavailable();
+        }
+        boolean legacy = verify ? stored.verifyCredentialLegacy() : stored.searchCredentialLegacy();
+        String binding = endpointBinding(mallId, url, verify);
+        if (legacy) {
+            // 历史密文绑定迁移前的两个地址。端点一旦换址，旧凭证不得继续发送。
+            if (!url.equals(verify ? stored.legacyVerifyUrl() : stored.legacySearchUrl())) {
+                throw ShopSkuPort.unavailable();
+            }
+            binding = "mall-sku-service\n" + mallId + "\n" + stored.legacySearchUrl() + "\n" + stored.legacyVerifyUrl();
+        }
+        var packed = ByteBuffer.wrap(credential);
         byte[] nonce = new byte[NONCE_BYTES];
         packed.get(nonce);
         byte[] ciphertext = new byte[packed.remaining()];
         packed.get(ciphertext);
         try {
-            byte[] decoded = cipher(Cipher.DECRYPT_MODE, mallId, stored.searchUrl(), stored.verifyUrl(), nonce)
-                    .doFinal(ciphertext);
-            return new Destination(URI.create(verify ? stored.verifyUrl() : stored.searchUrl()),
-                    new String(decoded, StandardCharsets.UTF_8));
+            byte[] decoded = cipher(Cipher.DECRYPT_MODE, binding, nonce).doFinal(ciphertext);
+            return new Destination(destination, new String(decoded, StandardCharsets.UTF_8));
         } catch (GeneralSecurityException failure) {
             throw ShopSkuPort.unavailable();
         }
+    }
+
+    private static String endpointBinding(String mallId, String url, boolean verify) {
+        return (verify ? "mall-sku-service-verify" : "mall-sku-service-search") + "\n" + mallId + "\n" + url;
     }
 
     private boolean isAllowed(String url) {
@@ -103,12 +140,11 @@ public class MallSkuConfigurationStore implements MallSkuConfigurationRepository
         }
     }
 
-    private Cipher cipher(int mode, String mallId, String searchUrl, String verifyUrl, byte[] nonce)
+    private Cipher cipher(int mode, String binding, byte[] nonce)
             throws GeneralSecurityException {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(mode, key, new GCMParameterSpec(TAG_BYTES * Byte.SIZE, nonce));
-        cipher.updateAAD(("mall-sku-service\n" + mallId + "\n" + searchUrl + "\n" + verifyUrl)
-                .getBytes(StandardCharsets.UTF_8));
+        cipher.updateAAD(binding.getBytes(StandardCharsets.UTF_8));
         return cipher;
     }
 

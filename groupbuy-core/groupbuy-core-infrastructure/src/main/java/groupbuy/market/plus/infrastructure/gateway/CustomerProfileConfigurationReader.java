@@ -43,9 +43,9 @@ public class CustomerProfileConfigurationReader {
         this.key = configuredKey(encryptionKey);
     }
 
-    /** 每次读取当前商城配置。缺少配置或无法确认可信地址和凭证时返回空。 */
+    /** 每次读取当前商城配置。地址无效或启用 Bearer 后无法读取有效凭证时返回空。 */
     public Optional<Destination> find(String mallId) {
-        if (key == null || !ActivityOwnerVO.isValidMallId(mallId)) {
+        if (!ActivityOwnerVO.isValidMallId(mallId)) {
             return Optional.empty();
         }
         try {
@@ -54,8 +54,15 @@ public class CustomerProfileConfigurationReader {
                 return Optional.empty();
             }
             HttpUrl url = allowedDestination(mallId, stored.profileUrl());
+            if (url == null) {
+                return Optional.empty();
+            }
+            if (!stored.bearerEnabled()) {
+                // 保留的凭证只在重新开启时使用。
+                return Optional.of(new Destination(url, ""));
+            }
             byte[] packed = stored.credentialCiphertext();
-            if (url == null || packed == null || packed.length < NONCE_BYTES + TAG_BYTES + 32
+            if (key == null || packed == null || packed.length < NONCE_BYTES + TAG_BYTES + 32
                     || packed.length > NONCE_BYTES + TAG_BYTES + MAX_CREDENTIAL_LENGTH) {
                 return Optional.empty();
             }
@@ -100,7 +107,7 @@ public class CustomerProfileConfigurationReader {
         }
     }
 
-    /** 只供单次出站请求使用的商城服务配置。 */
+    /** 只供单次出站请求使用的商城服务配置，关闭 Bearer 时凭证为空字符串。 */
     public record Destination(HttpUrl url, String credential) {
         @Override
         public String toString() {

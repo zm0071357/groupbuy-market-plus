@@ -54,14 +54,20 @@ public class MallCustomerProfileConfigurationStore implements MallCustomerProfil
 
     @Override
     public Optional<View> findView(String mallId) {
-        return Optional.ofNullable(dao.findUrl(mallId)).map(url -> new View(url, true));
+        return Optional.ofNullable(dao.findSettings(mallId))
+                .map(settings -> new View(settings.profileUrl(), settings.credentialConfigured(), settings.bearerEnabled()));
     }
 
     @Override
-    public void save(String mallId, String profileUrl, String credential) {
-        if (!isAllowed(mallId, profileUrl) || credential == null || credential.length() < 32 || credential.length() > 512
-                || !credential.matches("[A-Za-z0-9._~+/\\-]+=*")) {
-            throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "老带新用户资格查询服务地址或凭证不符合接入要求");
+    public void save(String mallId, String profileUrl, String credential, boolean bearerEnabled,
+                     boolean retainCredential) {
+        if (!isAllowed(mallId, profileUrl) || (credential != null && (credential.length() < 32
+                || credential.length() > 512 || !credential.matches("[A-Za-z0-9._~+/-]+=*")))) {
+            throw new MerchantException(MerchantErrorCodeEnum.INVALID_PARAMETER, "用户资格查询地址或凭证不符合接入要求");
+        }
+        if (credential == null) {
+            dao.save(mallId, profileUrl, null, bearerEnabled, retainCredential);
+            return;
         }
         if (key == null) {
             throw new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE, "老带新用户资格查询服务配置暂不可用");
@@ -72,7 +78,7 @@ public class MallCustomerProfileConfigurationStore implements MallCustomerProfil
             byte[] encrypted = cipher(mallId, profileUrl, nonce)
                     .doFinal(credential.getBytes(StandardCharsets.UTF_8));
             dao.save(mallId, profileUrl, ByteBuffer.allocate(nonce.length + encrypted.length)
-                    .put(nonce).put(encrypted).array());
+                    .put(nonce).put(encrypted).array(), bearerEnabled, false);
         } catch (GeneralSecurityException failure) {
             throw new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE, "老带新用户资格查询服务配置暂不可用");
         }

@@ -42,7 +42,7 @@ class MallCustomerProfileConfigurationPersistenceTest {
                 CREATE TABLE ops_mall_customer_profile_configuration (
                     mall_id VARCHAR(32) PRIMARY KEY,
                     profile_url VARCHAR(1024) NOT NULL,
-                    credential_ciphertext VARBINARY(1024) NOT NULL
+                    bearer_enabled BOOLEAN NOT NULL DEFAULT FALSE, credential_ciphertext VARBINARY(1024)
                 )
                 """);
         var factory = new SqlSessionFactoryBean();
@@ -57,15 +57,15 @@ class MallCustomerProfileConfigurationPersistenceTest {
 
     @Test
     void storesIndependentMallDestinationsAndCredentialsUsingSharedFormat() throws Exception {
-        store.save("mall-a", URL_A, TOKEN_A);
-        store.save("mall-b", URL_B, TOKEN_B);
+        store.save("mall-a", URL_A, TOKEN_A, true, false);
+        store.save("mall-b", URL_B, TOKEN_B, true, false);
         assertEquals(URL_A, store.findView("mall-a").orElseThrow().profileUrl());
         assertEquals(URL_B, store.findView("mall-b").orElseThrow().profileUrl());
         assertTrue(store.findView("mall-b").orElseThrow().credentialConfigured());
         assertEquals(TOKEN_A, readUsingCoreFormat("mall-a", URL_A));
         assertEquals(TOKEN_B, readUsingCoreFormat("mall-b", URL_B));
 
-        store.save("mall-a", URL_A_NEXT, TOKEN_A + "-next");
+        store.save("mall-a", URL_A_NEXT, TOKEN_A + "-next", true, false);
         assertEquals(URL_A_NEXT, store.findView("mall-a").orElseThrow().profileUrl());
         assertEquals(TOKEN_A + "-next", readUsingCoreFormat("mall-a", URL_A_NEXT));
         assertEquals(TOKEN_B, readUsingCoreFormat("mall-b", URL_B));
@@ -73,16 +73,16 @@ class MallCustomerProfileConfigurationPersistenceTest {
 
     @Test
     void rejectsUnapprovedOrNonHttpsDestinationAndInvalidBearerValue() {
-        assertThrows(MerchantException.class, () -> store.save("mall-a", URL_A + "?other=1", TOKEN_A));
-        assertThrows(MerchantException.class, () -> store.save("mall-a", "http://mall-a.example.test/customer-profile", TOKEN_A));
-        assertThrows(MerchantException.class, () -> store.save("mall-a", URL_A, TOKEN_A + "\n"));
+        assertThrows(MerchantException.class, () -> store.save("mall-a", URL_A + "?other=1", TOKEN_A, true, false));
+        assertThrows(MerchantException.class, () -> store.save("mall-a", "http://mall-a.example.test/customer-profile", TOKEN_A, true, false));
+        assertThrows(MerchantException.class, () -> store.save("mall-a", URL_A, TOKEN_A + "\n", true, false));
         assertTrue(store.findView("mall-a").isEmpty());
     }
 
     @Test
     void cannotUseDestinationApprovedForAnotherMall() {
-        assertThrows(MerchantException.class, () -> store.save("mall-a", URL_B, TOKEN_A));
-        assertThrows(MerchantException.class, () -> store.save("mall-b", URL_A, TOKEN_B));
+        assertThrows(MerchantException.class, () -> store.save("mall-a", URL_B, TOKEN_A, true, false));
+        assertThrows(MerchantException.class, () -> store.save("mall-b", URL_A, TOKEN_B, true, false));
         assertTrue(store.findView("mall-a").isEmpty());
         assertTrue(store.findView("mall-b").isEmpty());
     }

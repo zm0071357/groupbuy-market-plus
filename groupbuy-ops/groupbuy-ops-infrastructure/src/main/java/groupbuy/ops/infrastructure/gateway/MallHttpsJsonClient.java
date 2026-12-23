@@ -20,7 +20,9 @@ final class MallHttpsJsonClient {
             connection.setConnectTimeout(1500);
             connection.setReadTimeout(2000);
             connection.setRequestMethod("POST");
-            connection.setRequestProperty("Authorization", "Bearer " + credential);
+            if (credential != null) {
+                connection.setRequestProperty("Authorization", "Bearer " + credential);
+            }
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setRequestProperty("Cache-Control", "no-store");
             connection.setDoOutput(true);

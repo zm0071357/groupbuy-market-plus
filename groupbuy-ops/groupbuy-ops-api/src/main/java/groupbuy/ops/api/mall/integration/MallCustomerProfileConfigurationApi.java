@@ -27,9 +27,9 @@ public interface MallCustomerProfileConfigurationApi {
     ResponseEntity<Response<ConfigurationView>> save(@PathVariable("mallId") @Pattern(regexp = MALL_ID_PATTERN) String mallId,
                                                       @Valid @RequestBody ConfigurationRequest request);
 
-    /** 已批准的 HTTPS 地址以及新配置的 Bearer 凭证。 */
+    /** 已批准的 HTTPS 地址及可选的 Bearer 开关和凭证。 */
     record ConfigurationRequest(@NotBlank @Size(max = 1024) String profileUrl,
-                                @Size(min = 32, max = 512) String credential) {
+                                @Size(min = 32, max = 512) String credential, Boolean bearerEnabled) {
         @Override
         public String toString() {
             return "CustomerProfileConfigurationRequest[credential=protected]";
@@ -37,5 +37,5 @@ public interface MallCustomerProfileConfigurationApi {
     }
 
     /** 公开地址及凭证是否存在。 */
-    record ConfigurationView(String profileUrl, boolean credentialConfigured) {}
+    record ConfigurationView(String profileUrl, boolean credentialConfigured, boolean bearerEnabled) {}
 }

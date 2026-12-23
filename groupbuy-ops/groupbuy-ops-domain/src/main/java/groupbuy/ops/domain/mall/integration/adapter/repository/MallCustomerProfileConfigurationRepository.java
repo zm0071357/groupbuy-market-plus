@@ -8,8 +8,8 @@ public interface MallCustomerProfileConfigurationRepository {
     Optional<View> findView(String mallId);
 
     /** 保存商城查询地址和新的调用凭证。 */
-    void save(String mallId, String profileUrl, String credential);
+    void save(String mallId, String profileUrl, String credential, boolean bearerEnabled, boolean retainCredential);
 
     /** 公开的商城用户资格查询配置，只显示凭证存在状态。 */
-    record View(String profileUrl, boolean credentialConfigured) {}
+    record View(String profileUrl, boolean credentialConfigured, boolean bearerEnabled) {}
 }

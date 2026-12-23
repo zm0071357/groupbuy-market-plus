@@ -8,8 +8,8 @@ public interface ShopAuthorizationConfigurationRepository {
     Optional<View> findView(String mallId);
 
     /** 保存授权核验地址及对应的新服务凭证。 */
-    void save(String mallId, String verificationUrl, String credential);
+    void save(String mallId, String verificationUrl, String credential, boolean bearerEnabled, boolean retainCredential);
 
     /** 可展示的核验配置。 */
-    record View(String verificationUrl, boolean credentialConfigured) {}
+    record View(String verificationUrl, boolean credentialConfigured, boolean bearerEnabled) {}
 }

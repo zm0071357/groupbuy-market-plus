@@ -2,6 +2,7 @@ package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.cases.IMerchantAuthCaseService;
 import groupbuy.ops.cases.mall.integration.MallCustomerProfileConfigurationCase;
+import groupbuy.ops.cases.mall.integration.MallBearerPolicyCase;
 import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepository;
@@ -61,7 +62,7 @@ class MallCustomerProfileConfigurationControllerTest {
         var session = new MerchantSessionInterceptor();
         ReflectionTestUtils.setField(session, "auth", auth);
         var controller = new MallCustomerProfileConfigurationController(
-                new MallCustomerProfileConfigurationCase(mallService, malls, configuration));
+                new MallCustomerProfileConfigurationCase(mallService, malls, configuration, mock(MallBearerPolicyCase.class)));
         mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new MerchantExceptionAdvice())
                 .addInterceptors(session).build();
     }
@@ -77,7 +78,7 @@ class MallCustomerProfileConfigurationControllerTest {
                 .andExpect(jsonPath("$.data.profileUrl").value(URL))
                 .andExpect(jsonPath("$.data.credentialConfigured").value(true))
                 .andExpect(jsonPath("$.data.credential").doesNotExist());
-        verify(configuration).save(MALL, URL, TOKEN);
+        verify(configuration).save(MALL, URL, TOKEN, false, false);
     }
 
     @Test
@@ -91,12 +92,10 @@ class MallCustomerProfileConfigurationControllerTest {
     }
 
     @Test
-    void requiresNewCredentialOnlyForFirstSetupOrAddressChange() throws Exception {
-        mvc.perform(payload(MALL, URL, null)).andExpect(status().isBadRequest());
-
-        when(configuration.findView(MALL)).thenReturn(Optional.of(new View(URL, true)));
-        mvc.perform(payload(MALL, URL, null)).andExpect(status().isOk());
-        mvc.perform(payload(MALL, URL + "-new", null)).andExpect(status().isBadRequest());
+    void acceptsFirstConfigurationWithoutBearerCredentialByDefault() throws Exception {
+        mvc.perform(payload(MALL, URL, null)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.credentialConfigured").value(false))
+                .andExpect(jsonPath("$.data.bearerEnabled").value(false));
     }
 
     private MockHttpServletRequestBuilder payload(String mallId, String url, String credential) {

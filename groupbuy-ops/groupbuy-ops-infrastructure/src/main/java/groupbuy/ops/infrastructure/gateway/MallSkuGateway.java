@@ -51,7 +51,7 @@ public class MallSkuGateway implements ShopSkuPort {
 
     @Override
     public Optional<Verification> verifyIfConfigured(String mallId, String externalShopId, List<String> skuIds) {
-        if (configurations.findView(mallId).isEmpty()) {
+        if (configurations.findView(mallId).filter(view -> view.verifyUrl() != null).isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(verify(mallId, externalShopId, skuIds));
@@ -67,7 +67,9 @@ public class MallSkuGateway implements ShopSkuPort {
             connection.setConnectTimeout(1500);
             connection.setReadTimeout(2000);
             connection.setRequestMethod("POST");
-            connection.setRequestProperty("Authorization", "Bearer " + destination.credential());
+            if (destination.credential() != null) {
+                connection.setRequestProperty("Authorization", "Bearer " + destination.credential());
+            }
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setRequestProperty("Cache-Control", "no-store");
             connection.setDoOutput(true);

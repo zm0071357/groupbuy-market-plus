@@ -8,8 +8,8 @@ public interface MallShopDirectoryConfigurationRepository {
     Optional<View> findView(String mallId);
 
     /** 保存商城目录地址和新的调用凭证。 */
-    void save(String mallId, String directoryUrl, String credential);
+    void save(String mallId, String directoryUrl, String credential, boolean bearerEnabled, boolean retainCredential);
 
     /** 公开的商城目录配置，只显示凭证存在状态。 */
-    record View(String directoryUrl, boolean credentialConfigured) {}
+    record View(String directoryUrl, boolean credentialConfigured, boolean bearerEnabled) {}
 }

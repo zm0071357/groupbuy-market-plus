@@ -19,15 +19,20 @@ public interface ShopAuthorizationConfigurationApi {
     @GetMapping
     ResponseEntity<Response<ConfigurationView>> get(@PathVariable("mallId") @Pattern(regexp = MALL_ID_PATTERN) String mallId);
 
-    /** 保存核验地址，首次配置或变更地址时同时提交新凭证。 */
+    /** 保存核验地址，支持单独调整 Bearer 开关。 */
     @PutMapping
     ResponseEntity<Response<ConfigurationView>> save(@PathVariable("mallId") @Pattern(regexp = MALL_ID_PATTERN) String mallId,
                                                       @Valid @RequestBody ConfigurationRequest request);
 
-    /** HTTPS 核验地址及可选的新凭证。 */
+    /** HTTPS 核验地址及可选的 Bearer 开关和凭证。 */
     record ConfigurationRequest(@NotBlank @Size(max = 1024) String verificationUrl,
-                                @Size(min = 32, max = 512) String credential) {}
+                                @Size(min = 32, max = 512) String credential, Boolean bearerEnabled) {
+        @Override
+        public String toString() {
+            return "ConfigurationRequest[credential=protected]";
+        }
+    }
 
     /** 凭证已配置时只返回存在标记。 */
-    record ConfigurationView(String verificationUrl, boolean credentialConfigured) {}
+    record ConfigurationView(String verificationUrl, boolean credentialConfigured, boolean bearerEnabled) {}
 }
