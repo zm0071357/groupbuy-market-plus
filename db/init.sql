@@ -142,7 +142,7 @@ CREATE TABLE group_buy_team (
 
 CREATE TABLE group_buy_team_order (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
-    user_id VARCHAR(64) NOT NULL COMMENT '下单用户编号',
+    user_id VARCHAR(64) COLLATE utf8mb4_0900_bin NOT NULL COMMENT '下单用户编号，按原始标识比较',
     team_id VARCHAR(64) NOT NULL COMMENT '拼团组队编号',
     order_id VARCHAR(64) NOT NULL COMMENT '拼团订单编号',
     invite_user_id VARCHAR(64) NULL COMMENT '无邀请人时为空',
