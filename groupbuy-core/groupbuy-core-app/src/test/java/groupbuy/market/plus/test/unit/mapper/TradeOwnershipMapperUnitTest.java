@@ -42,13 +42,24 @@ public class TradeOwnershipMapperUnitTest {
 
     @Test
     public void timeoutProjectionIncludesOwnershipAndInternalOrderId() {
-        String timeout = sql("GroupBuyTeamOrderDao.getTimeoutOrderList",
-                Map.of("timeoutTeamIdList", java.util.List.of("TEAM-1")));
+        String timeout = sql("GroupBuyTeamOrderDao.getTimeoutOrderPage",
+                Map.of("timeoutTeamIdList", java.util.List.of("TEAM-1"), "afterOrderId", 14L, "limit", 100));
         assertTrue(timeout.contains("order_id"));
         assertTrue(timeout.contains("mall_id"));
         assertTrue(timeout.contains("merchant_id"));
         assertTrue(timeout.contains("t.virtual_completion_blocked = 1"));
         assertTrue(timeout.contains("t.complete_count < t.minimum_real_paid_count"));
+        assertTrue(timeout.contains("o.id > ?"));
+        assertTrue(timeout.contains("order by o.id limit ?"));
+    }
+
+    @Test
+    public void timeoutTeamPageUsesTheFixedDeadlineAndPrimaryKeyCursor() {
+        String timeout = sql("GroupBuyTeamDao.getTimeoutTeamPage", Map.of(
+                "cutoff", new Date(2000), "afterDeadline", new Date(1000), "afterTeamId", 14L, "limit", 100));
+        assertTrue(timeout.contains("status = 0 and payment_report_deadline <= ?"));
+        assertTrue(timeout.contains("payment_report_deadline > ? or (payment_report_deadline = ? and id > ?)"));
+        assertTrue(timeout.contains("order by payment_report_deadline, id limit ?"));
     }
 
     @Test

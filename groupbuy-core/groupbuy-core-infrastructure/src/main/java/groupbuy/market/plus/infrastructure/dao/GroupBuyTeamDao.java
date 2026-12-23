@@ -14,7 +14,7 @@ import java.util.Set;
 public interface GroupBuyTeamDao {
 
     /** 自然停止售卖后，为待成团组队固定补报截止时间。 */
-    int openExpiredPaymentWindows();
+    int openExpiredPaymentWindows(@Param("cutoff") Date cutoff, @Param("limit") int limit);
 
     /** 支付补报可能先于超时扫描到达，在组队行锁下固定该团窗口。 */
     int openTeamPaymentWindow(@Param("teamId") String teamId);
@@ -30,7 +30,7 @@ public interface GroupBuyTeamDao {
     int blockActivityVirtualCompletion(@Param("owner") ActivityOwnerVO owner, @Param("activityId") long activityId);
 
     /** 分批获取已过补报截止且可能满足虚拟成团条件的组队。 */
-    List<GroupBuyTeam> listVirtualTeamsReadyToComplete();
+    List<GroupBuyTeam> listVirtualTeamsReadyToComplete(@Param("timeoutTeamIdList") List<String> timeoutTeamIdList);
 
     /** 将满足虚拟成团条件的组队置为成功，保存本次补足名额。 */
     int completeVirtualTeam(GroupBuyTeam team);
@@ -141,20 +141,21 @@ public interface GroupBuyTeamDao {
      */
     Integer updateTeamByTeamCompletePaidRefund(GroupBuyTeam groupBuyTeamReq);
 
-    /**
-     * 获取超时的拼团ID集合
-     * @return
-     */
-    List<String> getTimeoutTeamIdList();
+    /** 读取数据库当前时间，固定本轮超时扫描范围。 */
+    Date getTimeoutScanCutoff();
+
+    /** 按补报截止时间和组队主键读取下一批超时组队。 */
+    List<GroupBuyTeam> getTimeoutTeamPage(@Param("cutoff") Date cutoff, @Param("afterDeadline") Date afterDeadline,
+                                        @Param("afterTeamId") Long afterTeamId, @Param("limit") int limit);
 
     /**
      * 将超时且订单已全部退单的拼团组队标记为失败
      * @return 更新行数
      */
-    Integer updateTimeoutTeamFail();
+    Integer updateTimeoutTeamFail(@Param("timeoutTeamIdList") List<String> timeoutTeamIdList);
 
     /** 分批查询已到期且没有有效订单的商城组队。 */
-    List<GroupBuyTeam> listScopedTeamsReadyToFail();
+    List<GroupBuyTeam> listScopedTeamsReadyToFail(@Param("timeoutTeamIdList") List<String> timeoutTeamIdList);
 
     /** 将符合超时失败条件的指定商城组队置为失败，返回受影响行数。 */
     int failScopedTimeoutTeam(GroupBuyTeam team);

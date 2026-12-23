@@ -18,7 +18,9 @@ import org.springframework.scheduling.support.CronExpression;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -60,23 +62,22 @@ public class TeamTimeOutRefundJobUnitTest {
     @Test
     public void test_caseRunsUnderLockAndFailureReleasesLock() throws Exception {
         when(redissonClient.getLock(GroupBuyConstants.TeamTimeoutRefundJobLock)).thenReturn(lock);
-        when(lock.tryLock(3, 30, TimeUnit.SECONDS)).thenReturn(true);
-        when(lock.isLocked()).thenReturn(true);
+        when(lock.tryLock(3, TimeUnit.SECONDS)).thenReturn(true);
         when(lock.isHeldByCurrentThread()).thenReturn(true);
-        doThrow(new IllegalStateException("超时处理失败")).when(teamTimeoutCaseService).processTimeoutTeams();
+        doThrow(new IllegalStateException("超时处理失败")).when(teamTimeoutCaseService).processTimeoutTeams(any(BooleanSupplier.class));
 
         job.exec();
 
         InOrder order = inOrder(lock, teamTimeoutCaseService);
-        order.verify(lock).tryLock(3, 30, TimeUnit.SECONDS);
-        order.verify(teamTimeoutCaseService).processTimeoutTeams();
+        order.verify(lock).tryLock(3, TimeUnit.SECONDS);
+        order.verify(teamTimeoutCaseService).processTimeoutTeams(any(BooleanSupplier.class));
         order.verify(lock).unlock();
     }
 
     @Test
     public void test_lockUnavailable_skipsCase() throws Exception {
         when(redissonClient.getLock(GroupBuyConstants.TeamTimeoutRefundJobLock)).thenReturn(lock);
-        when(lock.tryLock(3, 30, TimeUnit.SECONDS)).thenReturn(false);
+        when(lock.tryLock(3, TimeUnit.SECONDS)).thenReturn(false);
 
         job.exec();
 

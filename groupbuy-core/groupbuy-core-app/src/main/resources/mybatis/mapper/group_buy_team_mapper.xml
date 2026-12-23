@@ -84,14 +84,14 @@
 
     <select id="listVirtualTeamsReadyToComplete" resultMap="dataMap">
         select team_id, activity_id, mall_id, merchant_id, notify_url
-        from group_buy_team
+        from group_buy_team t
         where status = 0 and payment_report_deadline &lt;= now(3)
+          and <include refid="timeoutTeamIds"/>
           and mall_id != '' and merchant_id != '' and skip_group = 0
           and virtual_completion_blocked = 0
           and minimum_real_paid_count >= 2
           and complete_count >= minimum_real_paid_count and complete_count &lt; target_count
         order by payment_report_deadline, id
-        limit 500
     </select>
 
     <!-- 付款量保留真实订单数，补足量单独保存。 -->
@@ -246,8 +246,16 @@
         set t.status = 2, t.update_time = now()
         where t.status = 0 and t.payment_report_deadline &lt;= now(3)
           and t.mall_id = '' and t.merchant_id = ''
+          and <include refid="timeoutTeamIds"/>
           and <include refid="timeoutTeamHasNoActiveOrders"/>
     </update>
+
+    <sql id="timeoutTeamIds">
+        t.team_id in
+        <foreach item="teamId" collection="timeoutTeamIdList" open="(" separator="," close=")">
+            #{teamId}
+        </foreach>
+    </sql>
 
     <sql id="timeoutTeamHasNoActiveOrders">
         not exists (
@@ -261,9 +269,9 @@
         select t.team_id, t.activity_id, t.mall_id, t.merchant_id, t.notify_url
         from group_buy_team t
         where t.status = 0 and t.payment_report_deadline &lt;= now(3) and t.mall_id != '' and t.merchant_id != ''
+          and <include refid="timeoutTeamIds"/>
           and <include refid="timeoutTeamHasNoActiveOrders"/>
         order by t.end_time, t.id
-        limit 100
     </select>
 
     <!-- 以实际更新的组队为准，防止候选扫描后并发结算已成团。 -->
@@ -306,8 +314,8 @@
     <update id="openExpiredPaymentWindows">
         update group_buy_team
         set payment_report_deadline = <include refid="paymentReportDeadlineAtEnd"/>
-        where status = 0 and end_time &lt;= now(3) and payment_report_deadline is null
-        order by end_time, id limit 500
+        where status = 0 and end_time &lt;= #{cutoff} and payment_report_deadline is null
+        order by end_time, id limit #{limit}
     </update>
 
     <update id="openTeamPaymentWindow">
@@ -320,10 +328,21 @@
         select payment_report_deadline from group_buy_team where team_id = #{teamId}
     </select>
 
-    <select id="getTimeoutTeamIdList" resultType="java.lang.String">
-        select team_id
+    <select id="getTimeoutScanCutoff" resultType="java.util.Date">
+        select now(3)
+    </select>
+
+    <!-- 同一轮固定补报截止上限，按截止时间与主键越过本轮已扫描的组队。 -->
+    <select id="getTimeoutTeamPage" resultMap="dataMap">
+        select id, team_id, payment_report_deadline
         from group_buy_team
-        where payment_report_deadline &lt;= now(3) and status = 0
+        where status = 0 and payment_report_deadline &lt;= #{cutoff}
+        <if test="afterDeadline != null">
+            and (payment_report_deadline > #{afterDeadline}
+                or (payment_report_deadline = #{afterDeadline} and id > #{afterTeamId}))
+        </if>
+        order by payment_report_deadline, id
+        limit #{limit}
     </select>
 
 </mapper>

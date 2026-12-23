@@ -1118,14 +1118,30 @@ public class TradeRepositoryImpl implements TradeRepository {
     }
 
     @Override
-    public List<String> getTimeoutTeamIdList() {
-        groupBuyTeamDao.openExpiredPaymentWindows();
-        return groupBuyTeamDao.getTimeoutTeamIdList();
+    public Date getTimeoutScanCutoff() {
+        return groupBuyTeamDao.getTimeoutScanCutoff();
     }
 
     @Override
-    public List<TimedOutMallTeamVO> findMallTeamsReadyForVirtualCompletion() {
-        return groupBuyTeamDao.listVirtualTeamsReadyToComplete().stream()
+    public int openExpiredPaymentWindows(Date cutoff, int limit) {
+        return groupBuyTeamDao.openExpiredPaymentWindows(cutoff, limit);
+    }
+
+    @Override
+    public List<TimeoutTeamVO> getTimeoutTeamPage(Date cutoff, TimeoutTeamVO afterTeam, int limit) {
+        Date afterDeadline = afterTeam == null ? null : afterTeam.deadline();
+        Long afterTeamId = afterTeam == null ? null : afterTeam.id();
+        return groupBuyTeamDao.getTimeoutTeamPage(cutoff, afterDeadline, afterTeamId, limit).stream()
+                .map(team -> new TimeoutTeamVO(team.getId(), team.getTeamId(), team.getPaymentReportDeadline()))
+                .toList();
+    }
+
+    @Override
+    public List<TimedOutMallTeamVO> findMallTeamsReadyForVirtualCompletion(List<String> timeoutTeamIdList) {
+        if (timeoutTeamIdList.isEmpty()) {
+            return List.of();
+        }
+        return groupBuyTeamDao.listVirtualTeamsReadyToComplete(timeoutTeamIdList).stream()
                 .map(team -> new TimedOutMallTeamVO(ActivityOwnerVO.merchant(team.getMallId(), team.getMerchantId()),
                         team.getActivityId(), team.getTeamId(), team.getNotifyUrl()))
                 .toList();
@@ -1184,13 +1200,16 @@ public class TradeRepositoryImpl implements TradeRepository {
     }
 
     @Override
-    public int failExpiredLegacyTeams() {
-        return groupBuyTeamDao.updateTimeoutTeamFail();
+    public int failExpiredLegacyTeams(List<String> timeoutTeamIdList) {
+        return timeoutTeamIdList.isEmpty() ? 0 : groupBuyTeamDao.updateTimeoutTeamFail(timeoutTeamIdList);
     }
 
     @Override
-    public List<TimedOutMallTeamVO> findMallTeamsReadyToFail() {
-        return groupBuyTeamDao.listScopedTeamsReadyToFail().stream()
+    public List<TimedOutMallTeamVO> findMallTeamsReadyToFail(List<String> timeoutTeamIdList) {
+        if (timeoutTeamIdList.isEmpty()) {
+            return List.of();
+        }
+        return groupBuyTeamDao.listScopedTeamsReadyToFail(timeoutTeamIdList).stream()
                 .map(team -> new TimedOutMallTeamVO(ActivityOwnerVO.merchant(team.getMallId(), team.getMerchantId()),
                         team.getActivityId(), team.getTeamId(), team.getNotifyUrl()))
                 .toList();
@@ -1206,22 +1225,26 @@ public class TradeRepositoryImpl implements TradeRepository {
     }
 
     @Override
-    public List<PreRefundEntity> getTimeoutOrderList(List<String> timeoutTeamIdList) {
-        List<PreRefundEntity> preRefundEntityList = new ArrayList<>();
-        List<GroupBuyTeamOrder> groupBuyTeamOrderList = groupBuyTeamOrderDao.getTimeoutOrderList(timeoutTeamIdList);
-        for (GroupBuyTeamOrder groupBuyTeamOrder : groupBuyTeamOrderList) {
-            ActivityOwnerVO owner = StringUtils.isBlank(groupBuyTeamOrder.getMallId()) ? null
-                    : ActivityOwnerVO.merchant(groupBuyTeamOrder.getMallId(), groupBuyTeamOrder.getMerchantId());
-            preRefundEntityList.add(PreRefundEntity.builder()
-                            .owner(owner)
-                            .orderId(groupBuyTeamOrder.getOrderId())
-                            .userId(groupBuyTeamOrder.getUserId())
-                            .outTradeNo(groupBuyTeamOrder.getOutTradeNo())
-                            .source(groupBuyTeamOrder.getSource())
-                            .channel(groupBuyTeamOrder.getChannel())
-                    .build());
+    public List<TimeoutOrderVO> getTimeoutOrderPage(List<String> timeoutTeamIdList, long afterOrderId, int limit) {
+        if (timeoutTeamIdList.isEmpty()) {
+            return List.of();
         }
-        return preRefundEntityList;
+        List<GroupBuyTeamOrder> orders = groupBuyTeamOrderDao.getTimeoutOrderPage(timeoutTeamIdList, afterOrderId, limit);
+        List<TimeoutOrderVO> result = new ArrayList<>(orders.size());
+        for (GroupBuyTeamOrder order : orders) {
+            ActivityOwnerVO owner = StringUtils.isBlank(order.getMallId()) ? null
+                    : ActivityOwnerVO.merchant(order.getMallId(), order.getMerchantId());
+            PreRefundEntity preRefund = PreRefundEntity.builder()
+                    .owner(owner)
+                    .orderId(order.getOrderId())
+                    .userId(order.getUserId())
+                    .outTradeNo(order.getOutTradeNo())
+                    .source(order.getSource())
+                    .channel(order.getChannel())
+                    .build();
+            result.add(new TimeoutOrderVO(order.getId(), preRefund));
+        }
+        return result;
     }
 
     @Override

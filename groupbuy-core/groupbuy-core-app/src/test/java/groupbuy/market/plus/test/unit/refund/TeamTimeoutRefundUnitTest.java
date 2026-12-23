@@ -1,6 +1,5 @@
 package groupbuy.market.plus.test.unit.refund;
 
-import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.model.entity.PreRefundEntity;
 import groupbuy.market.plus.domain.trade.model.entity.RefundResEntity;
 import groupbuy.market.plus.domain.trade.model.valobj.RefundStatusEnum;
@@ -16,8 +15,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -30,9 +27,6 @@ import static org.mockito.Mockito.*;
  */
 @RunWith(MockitoJUnitRunner.class)
 public class TeamTimeoutRefundUnitTest {
-
-    @Mock
-    private TradeRepository tradeRepository;
 
     @Mock
     private DefaultRefundStrategyFactory defaultRefundStrategyFactory;
@@ -49,9 +43,6 @@ public class TeamTimeoutRefundUnitTest {
         PreRefundEntity order2 = buildOrder("OUT0002");
         PreRefundEntity order3 = buildOrder("OUT0003");
         PreRefundEntity order4 = buildOrder("OUT0004");
-        List<String> teamIdList = Collections.singletonList("TEAM12345678");
-        when(tradeRepository.getTimeoutTeamIdList()).thenReturn(teamIdList);
-        when(tradeRepository.getTimeoutOrderList(teamIdList)).thenReturn(Arrays.asList(order1, order2, order3, order4));
         when(defaultRefundStrategyFactory.strategyHandler()).thenReturn(strategyHandler);
         RefundResEntity success = RefundResEntity.builder().refundStatusEnum(RefundStatusEnum.SUCCESS).build();
         when(strategyHandler.apply(eq(order1), any())).thenReturn(success);
@@ -60,7 +51,7 @@ public class TeamTimeoutRefundUnitTest {
                 RefundResEntity.builder().refundStatusEnum(RefundStatusEnum.SKIPPED).build());
         when(strategyHandler.apply(eq(order4), any())).thenReturn(success);
 
-        Map<String, Integer> result = refundOrderService.teamTimeoutRefund();
+        Map<String, Integer> result = refundOrderService.teamTimeoutRefund(List.of(order1, order2, order3, order4));
 
         // 失败和跳过均不影响后续订单处理。
         verify(strategyHandler).apply(eq(order4), any());

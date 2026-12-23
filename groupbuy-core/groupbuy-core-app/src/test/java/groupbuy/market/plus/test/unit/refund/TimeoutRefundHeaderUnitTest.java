@@ -40,19 +40,15 @@ public class TimeoutRefundHeaderUnitTest {
     @Test
     @SuppressWarnings("unchecked")
     public void test_timeoutRefund_markFlag() throws Exception {
-        TradeRepository tradeRepository = mock(TradeRepository.class);
         DefaultRefundStrategyFactory factory = mock(DefaultRefundStrategyFactory.class);
         StrategyHandler<PreRefundEntity, DefaultRefundStrategyFactory.DynamicContext, RefundResEntity> handler = mock(StrategyHandler.class);
-        List<String> teamIdList = Collections.singletonList("TEAM12345678");
-        when(tradeRepository.getTimeoutTeamIdList()).thenReturn(teamIdList);
-        when(tradeRepository.getTimeoutOrderList(teamIdList)).thenReturn(Collections.singletonList(PreRefundEntity.builder().userId("user01").outTradeNo("OUT0001").build()));
         when(factory.strategyHandler()).thenReturn(handler);
         when(handler.apply(any(), any())).thenReturn(RefundResEntity.builder().refundStatusEnum(RefundStatusEnum.SUCCESS).build());
         RefundOrderServiceImpl service = new RefundOrderServiceImpl();
-        ReflectionTestUtils.setField(service, "tradeRepository", tradeRepository);
         ReflectionTestUtils.setField(service, "defaultRefundStrategyFactory", factory);
 
-        service.teamTimeoutRefund();
+        PreRefundEntity order = PreRefundEntity.builder().userId("user01").outTradeNo("OUT0001").build();
+        service.teamTimeoutRefund(List.of(order));
 
         ArgumentCaptor<PreRefundEntity> captor = ArgumentCaptor.forClass(PreRefundEntity.class);
         verify(handler).apply(captor.capture(), any());

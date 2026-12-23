@@ -1,6 +1,10 @@
 package groupbuy.market.plus.test.unit.refund;
 
 import groupbuy.market.plus.cases.trade.TeamTimeoutCaseService;
+import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
+import groupbuy.market.plus.domain.trade.model.entity.PreRefundEntity;
+import groupbuy.market.plus.domain.trade.model.valobj.TimeoutOrderVO;
+import groupbuy.market.plus.domain.trade.model.valobj.TimeoutTeamVO;
 import groupbuy.market.plus.domain.trade.service.invite.InviteService;
 import groupbuy.market.plus.domain.trade.service.refund.RefundOrderService;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
@@ -14,7 +18,10 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import java.io.InputStream;
-import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.mockito.Mockito.*;
 
@@ -25,6 +32,9 @@ import static org.mockito.Mockito.*;
 public class TeamTimeoutFailUnitTest {
 
     @Mock
+    private TradeRepository tradeRepository;
+
+    @Mock
     private RefundOrderService refundOrderService;
 
     @Mock
@@ -33,33 +43,68 @@ public class TeamTimeoutFailUnitTest {
     @InjectMocks
     private TeamTimeoutCaseService teamTimeoutCaseService;
 
-    /**
-     * 执行顺序：超时退单 → 邀请码失效 → 标记组队失败
-     */
     @Test
-    public void test_case_order() throws Exception {
-        when(refundOrderService.teamTimeoutRefund()).thenReturn(Collections.emptyMap());
-        when(refundOrderService.teamTimeoutFail()).thenReturn(1);
+    public void processesTeamAndOrderPagesInOrder() throws Exception {
+        Date cutoff = new Date(2000L);
+        TimeoutTeamVO firstTeam = new TimeoutTeamVO(1L, "team-1", new Date(1000L));
+        TimeoutTeamVO nextTeam = new TimeoutTeamVO(2L, "team-2", firstTeam.deadline());
+        List<String> firstTeamIds = List.of(firstTeam.teamId());
+        List<String> nextTeamIds = List.of(nextTeam.teamId());
+        PreRefundEntity firstOrder = PreRefundEntity.builder().orderId("order-1").build();
+        PreRefundEntity nextOrder = PreRefundEntity.builder().orderId("order-2").build();
+        when(tradeRepository.getTimeoutScanCutoff()).thenReturn(cutoff);
+        when(tradeRepository.getTimeoutTeamPage(eq(cutoff), isNull(), anyInt())).thenReturn(List.of(firstTeam));
+        when(tradeRepository.getTimeoutTeamPage(eq(cutoff), eq(firstTeam), anyInt())).thenReturn(List.of(nextTeam));
+        when(tradeRepository.getTimeoutOrderPage(eq(firstTeamIds), eq(0L), anyInt()))
+                .thenReturn(List.of(new TimeoutOrderVO(11L, firstOrder)));
+        when(tradeRepository.getTimeoutOrderPage(eq(firstTeamIds), eq(11L), anyInt()))
+                .thenReturn(List.of(new TimeoutOrderVO(12L, nextOrder)));
+        when(refundOrderService.teamTimeoutRefund(anyList())).thenReturn(Map.of("successCount", 1));
 
-        teamTimeoutCaseService.processTimeoutTeams();
+        teamTimeoutCaseService.processTimeoutTeams(() -> true);
 
-        InOrder inOrder = inOrder(refundOrderService, inviteService);
-        inOrder.verify(refundOrderService).teamTimeoutRefund();
-        inOrder.verify(inviteService).inviteExpire();
-        inOrder.verify(refundOrderService).teamTimeoutFail();
+        InOrder inOrder = inOrder(tradeRepository, refundOrderService, inviteService);
+        inOrder.verify(tradeRepository).openExpiredPaymentWindows(eq(cutoff), anyInt());
+        inOrder.verify(refundOrderService).tryVirtualCompletion(firstTeamIds);
+        inOrder.verify(refundOrderService).teamTimeoutRefund(List.of(firstOrder));
+        inOrder.verify(refundOrderService).teamTimeoutRefund(List.of(nextOrder));
+        inOrder.verify(inviteService).inviteExpire(firstTeamIds);
+        inOrder.verify(refundOrderService).teamTimeoutFail(firstTeamIds);
+        inOrder.verify(refundOrderService).tryVirtualCompletion(nextTeamIds);
+        inOrder.verify(inviteService).inviteExpire(nextTeamIds);
+        inOrder.verify(refundOrderService).teamTimeoutFail(nextTeamIds);
     }
 
     @Test
-    public void test_inviteExpireFailure_keepsTeamFromBeingMarkedFailed() throws Exception {
+    public void inviteExpireFailureKeepsTeamFromBeingMarkedFailed() {
+        Date cutoff = new Date(2000L);
+        List<String> teamIds = List.of("team-1");
+        when(tradeRepository.getTimeoutScanCutoff()).thenReturn(cutoff);
+        when(tradeRepository.getTimeoutTeamPage(eq(cutoff), isNull(), anyInt()))
+                .thenReturn(List.of(new TimeoutTeamVO(1L, "team-1", new Date(1000L))));
         IllegalStateException inviteFailure = new IllegalStateException("处理邀请码失败");
-        doThrow(inviteFailure).when(inviteService).inviteExpire();
+        doThrow(inviteFailure).when(inviteService).inviteExpire(teamIds);
 
         IllegalStateException actualFailure = Assert.assertThrows(IllegalStateException.class,
-                teamTimeoutCaseService::processTimeoutTeams);
+                () -> teamTimeoutCaseService.processTimeoutTeams(() -> true));
 
         Assert.assertSame(inviteFailure, actualFailure);
-        verify(refundOrderService).teamTimeoutRefund();
-        verify(refundOrderService, never()).teamTimeoutFail();
+        verify(refundOrderService, never()).teamTimeoutFail(anyList());
+    }
+
+    @Test
+    public void losingLockWhileReadingPagePreventsWrites() {
+        Date cutoff = new Date(2000L);
+        AtomicBoolean hasLock = new AtomicBoolean(true);
+        when(tradeRepository.getTimeoutScanCutoff()).thenReturn(cutoff);
+        when(tradeRepository.getTimeoutTeamPage(eq(cutoff), isNull(), anyInt())).thenAnswer(invocation -> {
+            hasLock.set(false);
+            return List.of(new TimeoutTeamVO(1L, "team-1", new Date(1000L)));
+        });
+
+        Assert.assertThrows(IllegalStateException.class, () -> teamTimeoutCaseService.processTimeoutTeams(hasLock::get));
+
+        verifyNoInteractions(inviteService, refundOrderService);
     }
 
     /**
@@ -73,7 +118,7 @@ public class TeamTimeoutFailUnitTest {
             new XMLMapperBuilder(inputStream, configuration, resource, configuration.getSqlFragments()).parse();
         }
         String sql = configuration.getMappedStatement("groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao.updateTimeoutTeamFail")
-                .getBoundSql(null).getSql().replaceAll("\\s+", " ");
+                .getBoundSql(Map.of("timeoutTeamIdList", List.of("team-1"))).getSql().replaceAll("\\s+", " ");
 
         Assert.assertTrue(sql, sql.contains("set t.status = 2"));
         Assert.assertTrue(sql, sql.contains("where t.status = 0 and t.payment_report_deadline <= now(3)"));

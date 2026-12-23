@@ -8,7 +8,6 @@ import groupbuy.market.plus.domain.trade.model.entity.PreRefundEntity;
 import groupbuy.market.plus.domain.trade.model.entity.RefundNotifyEntity;
 import groupbuy.market.plus.domain.trade.model.entity.RefundOrderEntity;
 import groupbuy.market.plus.domain.trade.model.entity.RefundResEntity;
-import groupbuy.market.plus.domain.trade.model.valobj.RefundStatusEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.RefundTypeEnum;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
 import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
@@ -21,8 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -67,68 +64,61 @@ public class RefundOrderServiceImpl implements RefundOrderService {
     }
 
     @Override
-    public Map<String, Integer> teamTimeoutRefund() throws Exception {
-        // 获取超时的拼团ID集合
-        List<String> timeoutTeamIdList = tradeRepository.getTimeoutTeamIdList();
-        for (TimedOutMallTeamVO team : tradeRepository.findMallTeamsReadyForVirtualCompletion()) {
+    public void tryVirtualCompletion(List<String> timeoutTeamIdList) throws InterruptedException {
+        for (TimedOutMallTeamVO team : tradeRepository.findMallTeamsReadyForVirtualCompletion(timeoutTeamIdList)) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("虚拟成团任务已中断");
+            }
             try {
                 tradeRepository.completeExpiredVirtualTeam(team.owner(), team.teamId());
             } catch (RuntimeException exception) {
                 log.error("虚拟成团处理失败，组队ID：{}，等待下次扫描重试", team.teamId(), exception);
             }
         }
-        // 获取超时的拼团订单集合
-        List<PreRefundEntity> preRefundEntityList = new ArrayList<>();
-        if (timeoutTeamIdList != null && !timeoutTeamIdList.isEmpty()) {
-            preRefundEntityList = tradeRepository.getTimeoutOrderList(timeoutTeamIdList);
-        }
+    }
 
-        Integer successCount = 0;
-        Integer repeatCount = 0;
-        Integer failCount = 0;
-        Integer skippedCount = 0;
+    @Override
+    public Map<String, Integer> teamTimeoutRefund(List<PreRefundEntity> orders) throws InterruptedException {
+        int successCount = 0;
+        int repeatCount = 0;
+        int failCount = 0;
+        int skippedCount = 0;
 
-        if (!preRefundEntityList.isEmpty()) {
-            // 遍历订单集合进行退单
-            for (PreRefundEntity preRefundEntity : preRefundEntityList) {
-                preRefundEntity.setTimeoutRefund(true);
-                // 单条退单失败不影响后续订单处理
-                RefundResEntity refundResEntity;
-                try {
-                    refundResEntity = this.refundOrder(preRefundEntity);
-                } catch (Exception e) {
-                    log.error("拼团超时退单失败，用户ID：{}，外部交易单号：{}", preRefundEntity.getUserId(), preRefundEntity.getOutTradeNo(), e);
-                    failCount ++;
-                    continue;
-                }
-                if (refundResEntity.getRefundStatusEnum().equals(RefundStatusEnum.SUCCESS)) {
-                    successCount ++;
-                } else if (refundResEntity.getRefundStatusEnum().equals(RefundStatusEnum.REPEAT)) {
-                    repeatCount ++;
-                } else if (refundResEntity.getRefundStatusEnum().equals(RefundStatusEnum.SKIPPED)) {
-                    skippedCount ++;
-                } else {
-                    failCount ++;
-                }
+        for (PreRefundEntity order : orders) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("超时退单任务已中断");
+            }
+            order.setTimeoutRefund(true);
+            RefundResEntity result;
+            try {
+                result = refundOrder(order);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw exception;
+            } catch (Exception exception) {
+                // 本次退单失败的订单保留有效状态，下轮扫描可以重试。
+                log.error("拼团超时退单失败，用户ID：{}，外部交易单号：{}", order.getUserId(), order.getOutTradeNo(), exception);
+                failCount++;
+                continue;
+            }
+            switch (result.getRefundStatusEnum()) {
+                case SUCCESS -> successCount++;
+                case REPEAT -> repeatCount++;
+                case SKIPPED -> skippedCount++;
+                default -> failCount++;
             }
         }
 
-        Map<String, Integer> resultMap = new HashMap<>();
-        resultMap.put("size", preRefundEntityList.size());
-        resultMap.put("successCount", successCount);
-        resultMap.put("repeatCount", repeatCount);
-        resultMap.put("failCount", failCount);
-        resultMap.put("skippedCount", skippedCount);
-
-        return resultMap;
+        return Map.of("size", orders.size(), "successCount", successCount, "repeatCount", repeatCount,
+                "failCount", failCount, "skippedCount", skippedCount);
     }
 
     /** 确认组队超时结果，失败终态与商城通知任务在同一事务提交。 */
     @Override
     @Transactional(timeout = 500)
-    public Integer teamTimeoutFail() {
-        int failedTeams = tradeRepository.failExpiredLegacyTeams();
-        for (TimedOutMallTeamVO team : tradeRepository.findMallTeamsReadyToFail()) {
+    public Integer teamTimeoutFail(List<String> timeoutTeamIdList) {
+        int failedTeams = tradeRepository.failExpiredLegacyTeams(timeoutTeamIdList);
+        for (TimedOutMallTeamVO team : tradeRepository.findMallTeamsReadyToFail(timeoutTeamIdList)) {
             Optional<List<String>> outTradeNos = tradeRepository.failTimedOutMallTeam(team.owner(), team.teamId());
             if (outTradeNos.isEmpty()) {
                 continue;

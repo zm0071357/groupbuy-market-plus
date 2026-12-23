@@ -38,11 +38,10 @@ public class TeamStockExpireUnitTest {
     @Test
     public void test_inviteExpire_emptyList_skip() {
         TradeRepository tradeRepository = mock(TradeRepository.class);
-        when(tradeRepository.getTimeoutTeamIdList()).thenReturn(Collections.emptyList());
         InviteServiceImpl inviteService = new InviteServiceImpl();
         ReflectionTestUtils.setField(inviteService, "tradeRepository", tradeRepository);
 
-        inviteService.inviteExpire();
+        inviteService.inviteExpire(Collections.emptyList());
 
         verify(tradeRepository, never()).inviteExpire(anyList());
     }

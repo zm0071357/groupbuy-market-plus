@@ -305,12 +305,13 @@ public class MallTradeRepositoryUnitTest {
     public void timeoutCandidatesKeepTheTeamOwnerAndNotificationSnapshot() {
         GroupBuyTeam team = GroupBuyTeam.builder().mallId(OWNER.getMallId()).merchantId(OWNER.getMerchantId())
                 .activityId(1L).teamId(TEAM).notifyUrl(CALLBACK_URL).build();
-        when(teams.listScopedTeamsReadyToFail()).thenReturn(List.of(team));
-        when(teams.updateTimeoutTeamFail()).thenReturn(2);
+        List<String> teamIds = List.of(TEAM);
+        when(teams.listScopedTeamsReadyToFail(teamIds)).thenReturn(List.of(team));
+        when(teams.updateTimeoutTeamFail(teamIds)).thenReturn(2);
 
-        assertEquals(2, repository.failExpiredLegacyTeams());
+        assertEquals(2, repository.failExpiredLegacyTeams(teamIds));
         assertEquals(List.of(new TimedOutMallTeamVO(OWNER, 1L, TEAM, CALLBACK_URL)),
-                repository.findMallTeamsReadyToFail());
+                repository.findMallTeamsReadyToFail(teamIds));
         verifyNoInteractions(notifications);
     }
 

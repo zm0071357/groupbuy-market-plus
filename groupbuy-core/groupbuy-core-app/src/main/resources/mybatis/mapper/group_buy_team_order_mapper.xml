@@ -267,11 +267,11 @@
         </choose>
     </update>
 
-    <select id="getTimeoutOrderList" resultMap="dataMap">
-        select o.order_id, o.mall_id, o.merchant_id, o.user_id, o.out_trade_no, o.source, o.channel
+    <select id="getTimeoutOrderPage" resultMap="dataMap">
+        select o.id, o.order_id, o.mall_id, o.merchant_id, o.user_id, o.out_trade_no, o.source, o.channel
         from group_buy_team_order o
         inner join group_buy_team t on t.team_id = o.team_id and t.mall_id = o.mall_id and t.merchant_id = o.merchant_id
-        where o.status in (0, 1) and t.status = 0 and o.team_id in
+        where o.id > #{afterOrderId} and o.status in (0, 1) and t.status = 0 and o.team_id in
         <foreach item="teamId" collection="timeoutTeamIdList" open="(" separator="," close=")">
             #{teamId}
         </foreach>
@@ -279,6 +279,8 @@
         and (t.mall_id = '' or t.merchant_id = '' or t.skip_group = 1 or t.virtual_completion_blocked = 1
              or t.minimum_real_paid_count is null or t.minimum_real_paid_count &lt; 2
              or t.complete_count &lt; t.minimum_real_paid_count or t.complete_count >= t.target_count)
+        order by o.id
+        limit #{limit}
     </select>
 
     <update id="updateRefundNoAndRefundTime" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">

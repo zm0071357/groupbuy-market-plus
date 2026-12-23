@@ -52,7 +52,7 @@
     <update id="inviteExpire">
         update invite
         set status = 1, update_time = now()
-        where team_id in
+        where status = 0 and team_id in
         <foreach item="teamId" collection="timeoutTeamIdList" open="(" separator="," close=")">
             #{teamId}
         </foreach>

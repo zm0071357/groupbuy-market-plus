@@ -135,7 +135,8 @@ public interface GroupBuyTeamOrderDao {
      * @param timeoutTeamIdList 超时的拼团组队ID集合
      * @return
      */
-    List<GroupBuyTeamOrder> getTimeoutOrderList(@Param("timeoutTeamIdList") List<String> timeoutTeamIdList);
+    List<GroupBuyTeamOrder> getTimeoutOrderPage(@Param("timeoutTeamIdList") List<String> timeoutTeamIdList,
+                                               @Param("afterOrderId") long afterOrderId, @Param("limit") int limit);
 
     /**
      * 更新订单的退款外部单号和退款完成时间

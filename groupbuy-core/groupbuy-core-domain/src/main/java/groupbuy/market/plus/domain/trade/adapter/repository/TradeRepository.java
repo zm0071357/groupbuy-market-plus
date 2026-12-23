@@ -10,6 +10,8 @@ import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
 import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupBalanceVO;
 import groupbuy.market.plus.domain.trade.model.valobj.RefundNotifyTasks;
 import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
+import groupbuy.market.plus.domain.trade.model.valobj.TimeoutOrderVO;
+import groupbuy.market.plus.domain.trade.model.valobj.TimeoutTeamVO;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -210,23 +212,26 @@ public interface TradeRepository {
      */
     NotifyTaskEntity teamCompletePaidRefund(RefundOrderAggregate teamCompletePaidRefundAggregate);
 
-    /**
-     * 获取超时的拼团ID集合
-     * @return
-     */
-    List<String> getTimeoutTeamIdList();
+    /** 读取数据库当前时间，固定本轮扫描的判断时点。 */
+    Date getTimeoutScanCutoff();
 
-    /** 分批查询补报截止后可能虚拟成团的组队。 */
-    List<TimedOutMallTeamVO> findMallTeamsReadyForVirtualCompletion();
+    /** 为已停止售卖的待成团组队补写截止时间，返回本批更新数量。 */
+    int openExpiredPaymentWindows(Date cutoff, int limit);
+
+    /** 按补报截止时间和记录主键读取下一批超时组队。 */
+    List<TimeoutTeamVO> getTimeoutTeamPage(Date cutoff, TimeoutTeamVO afterTeam, int limit);
+
+    /** 从本批超时组队查询可能虚拟成团的商城组队。 */
+    List<TimedOutMallTeamVO> findMallTeamsReadyForVirtualCompletion(List<String> timeoutTeamIdList);
 
     /** 在锁住组队后重新校验，成团、关单和结果通知必须一次提交。 */
     boolean completeExpiredVirtualTeam(ActivityOwnerVO owner, String teamId);
 
     /** 将超时且没有有效订单的旧链路组队标记为失败，返回更新数量。 */
-    int failExpiredLegacyTeams();
+    int failExpiredLegacyTeams(List<String> timeoutTeamIdList);
 
     /** 按超时时间读取本批次可尝试关闭的商城组队。 */
-    List<TimedOutMallTeamVO> findMallTeamsReadyToFail();
+    List<TimedOutMallTeamVO> findMallTeamsReadyToFail(List<String> timeoutTeamIdList);
 
     /**
      * 在当前事务中尝试标记商城组队失败，成功时返回由该团超时处理的商城订单号。
@@ -234,12 +239,8 @@ public interface TradeRepository {
      */
     Optional<List<String>> failTimedOutMallTeam(ActivityOwnerVO owner, String teamId);
 
-    /**
-     * 获取超时的拼团订单集合
-     * @param timeoutTeamIdList 超时的拼团ID集合
-     * @return
-     */
-    List<PreRefundEntity> getTimeoutOrderList(List<String> timeoutTeamIdList);
+    /** 按订单记录主键读取本批超时组队内的下一批有效订单。 */
+    List<TimeoutOrderVO> getTimeoutOrderPage(List<String> timeoutTeamIdList, long afterOrderId, int limit);
 
     /**
      * 获取未完成的退单回调通知任务集合

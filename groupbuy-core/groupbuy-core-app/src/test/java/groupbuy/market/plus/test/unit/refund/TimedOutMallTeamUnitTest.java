@@ -39,13 +39,14 @@ public class TimedOutMallTeamUnitTest {
 
     @Test
     public void onlyTeamsThatTransitionedProduceAnEventIncludingEmptyRosters() {
-        when(repository.failExpiredLegacyTeams()).thenReturn(2);
-        when(repository.findMallTeamsReadyToFail()).thenReturn(List.of(team("expired"), team("settled"), team("empty")));
+        List<String> teamIds = List.of("expired", "settled", "empty");
+        when(repository.failExpiredLegacyTeams(teamIds)).thenReturn(2);
+        when(repository.findMallTeamsReadyToFail(teamIds)).thenReturn(List.of(team("expired"), team("settled"), team("empty")));
         when(repository.failTimedOutMallTeam(OWNER, "expired")).thenReturn(Optional.of(List.of("order-1", "order-2")));
         when(repository.failTimedOutMallTeam(OWNER, "settled")).thenReturn(Optional.empty());
         when(repository.failTimedOutMallTeam(OWNER, "empty")).thenReturn(Optional.of(List.of()));
 
-        assertEquals(Integer.valueOf(4), service.teamTimeoutFail());
+        assertEquals(Integer.valueOf(4), service.teamTimeoutFail(teamIds));
 
         verify(notifications).enqueueTeamTimeout(OWNER, 1L, "expired", List.of("order-1", "order-2"), CALLBACK_URL);
         verify(notifications).enqueueTeamTimeout(OWNER, 1L, "empty", List.of(), CALLBACK_URL);
@@ -60,12 +61,13 @@ public class TimedOutMallTeamUnitTest {
         ProxyFactory factory = new ProxyFactory(service);
         factory.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
         RefundOrderService transactionalService = (RefundOrderService) factory.getProxy();
-        when(repository.findMallTeamsReadyToFail()).thenReturn(List.of(team("expired")));
+        List<String> teamIds = List.of("expired");
+        when(repository.findMallTeamsReadyToFail(teamIds)).thenReturn(List.of(team("expired")));
         when(repository.failTimedOutMallTeam(OWNER, "expired")).thenReturn(Optional.of(List.of("order-1")));
         doThrow(IllegalStateException.class).when(notifications)
                 .enqueueTeamTimeout(OWNER, 1L, "expired", List.of("order-1"), CALLBACK_URL);
 
-        assertThrows(IllegalStateException.class, transactionalService::teamTimeoutFail);
+        assertThrows(IllegalStateException.class, () -> transactionalService.teamTimeoutFail(teamIds));
 
         var transaction = inOrder(manager, repository, notifications);
         transaction.verify(manager).getTransaction(argThat(definition -> definition.getTimeout() == 500));
