@@ -120,7 +120,7 @@ public class ShopCampaignEnrollmentCase {
         PriceSnapshot proposal = snapshot(initial, input, sku.name(), sku.originalPrice(), verification.allowedPlayTypes(),
                 verification.minimumDiscountRatio(), verification.maximumDiscountAmount(), clock.instant());
         return gameplay.withCurrent(shop.mallId(), policy -> {
-            requireGameplay(policy, proposal.offer().playType());
+            requireOfferPolicy(policy, proposal.offer());
             return daily.withShopLock(shop.mallId(), shop.merchantId(), () -> {
                 Campaign locked = visible(shop.mallId(), campaignId, true);
                 Instant now = clock.instant();
@@ -209,7 +209,7 @@ public class ShopCampaignEnrollmentCase {
                 return replace(row, row.reject(note));
             }
             requireSkuCanSell(mallId, row.merchantId(), campaignId, row.skuId());
-            requireGameplay(policy, row.pending().offer().playType());
+            requireOfferPolicy(policy, row.pending().offer());
             if (daily.overlaps(asDaily(locked, row)) || repository.hasOtherReservation(row)) {
                 throw scheduleConflict();
             }
@@ -261,9 +261,12 @@ public class ShopCampaignEnrollmentCase {
         }
     }
 
-    private static void requireGameplay(MallGameplay policy, String playType) {
-        if (!policy.allows(playType)) {
-            throw invalid("团一团平台未开放此拼团玩法");
+    private static void requireOfferPolicy(MallGameplay policy, EnrollmentInput offer) {
+        if (!policy.allows(offer.playType())) {
+            throw invalid("当前商城未开放此拼团玩法");
+        }
+        if (offer.tiers().stream().anyMatch(tier -> !policy.allowsDiscount(tier.strategy()))) {
+            throw invalid("商城未开放所选优惠方式");
         }
     }
 

@@ -64,6 +64,15 @@ public class MerchantMallCampaignController {
         return list(campaigns.listForMall(actor(), mallId, afterId, limit), MerchantMallCampaignController::campaign);
     }
 
+    /** 查询商城当前对大促开放的选项，仅供有大促发布权限的账号使用。 */
+    @GetMapping(MALL + "/options")
+    public Response<CampaignOptionsDTO> options(@PathVariable String mallId) {
+        var policy = campaigns.options(actor(), mallId);
+        List<String> plays = policy.playTypes().stream()
+                .map(play -> "LADDER".equals(play) ? "TIERED" : play).toList();
+        return Response.success(new CampaignOptionsDTO(plays, policy.discountStrategies()));
+    }
+
     @GetMapping(MALL + "/{id}")
     public Response<CampaignResponseDTO> mallDetail(@PathVariable String mallId, @PathVariable long id) {
         return Response.success(campaign(campaigns.detailForMall(actor(), mallId, id)));

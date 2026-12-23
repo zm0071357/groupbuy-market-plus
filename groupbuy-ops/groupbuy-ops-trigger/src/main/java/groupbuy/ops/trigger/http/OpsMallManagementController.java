@@ -1,19 +1,14 @@
 package groupbuy.ops.trigger.http;
 
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.CredentialResponseDTO;
-import groupbuy.ops.api.mall.management.dto.MallManagementDTO.GameplayChangeDTO;
-import groupbuy.ops.api.mall.management.dto.MallManagementDTO.GameplayDTO;
-import groupbuy.ops.cases.mall.management.MallGameplayCaseService;
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.MallResponseDTO;
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.RegisterRequestDTO;
-import groupbuy.ops.api.mall.management.dto.MallManagementDTO.SetGameplayRequestDTO;
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.UpdateEnabledRequestDTO;
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.UpdateNameRequestDTO;
 import groupbuy.ops.api.mall.management.OpsMallManagementApi;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.IMallManagementCaseService;
 import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;
-import groupbuy.ops.domain.mall.management.adapter.repository.MallGameplayRepository.View;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import jakarta.annotation.Resource;
 import org.springframework.http.CacheControl;
@@ -27,8 +22,6 @@ import java.util.List;
 public class OpsMallManagementController implements OpsMallManagementApi {
     @Resource
     private IMallManagementCaseService malls;
-    @Resource
-    private MallGameplayCaseService gameplay;
 
     @Override
     public Response<List<MallResponseDTO>> list(String afterMallId, int limit) {
@@ -56,23 +49,6 @@ public class OpsMallManagementController implements OpsMallManagementApi {
     @Override
     public ResponseEntity<Response<CredentialResponseDTO>> rotateCredential(String mallId) {
         return credential(malls.rotateCredential(OpsSessionInterceptor.requireIdentity(), mallId));
-    }
-
-    @Override
-    public Response<GameplayDTO> gameplay(String mallId) {
-        return Response.success(gameplayResponse(gameplay.read(OpsSessionInterceptor.requireIdentity(), mallId)));
-    }
-
-    @Override
-    public Response<GameplayDTO> setGameplay(String mallId, SetGameplayRequestDTO request) {
-        return Response.success(gameplayResponse(gameplay.update(OpsSessionInterceptor.requireIdentity(), mallId,
-                request.allowedPlayTypes())));
-    }
-
-    private static GameplayDTO gameplayResponse(View view) {
-        var change = view.latestChange();
-        return new GameplayDTO(view.gameplay().playTypes(), change == null ? null :
-                new GameplayChangeDTO(Long.toString(change.actorId()), change.changedAt(), change.description()));
     }
 
     private ResponseEntity<Response<CredentialResponseDTO>> credential(CredentialVO value) {

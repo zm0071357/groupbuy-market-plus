@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, shallowRef } from 'vue'
 import { Plus, Trash2 } from 'lucide-vue-next'
-import { dailyPlayLabels, type DailyActivity, type DailyActivityInput, type DailyPlay, type DailyTier, type ShopSku } from '../../api/shop-daily'
+import { dailyPlayLabels, shopDailyApi, type DailyActivity, type DailyActivityInput, type DailyPlay,
+  type DailyTier, type ShopDailyActivityPolicy, type ShopSku } from '../../api/shop-daily'
 import Button from '../ui/Button.vue'
 import ShopDailyPriceHelper from './ShopDailyPriceHelper.vue'
 import ShopDailySkuPicker from './ShopDailySkuPicker.vue'
-import { fromBeijingInput, isPrice, maxTiers, toBeijingInput } from './daily-activity-fields'
+import { dailyFailure, fromBeijingInput, isPrice, isWorkspaceSessionFailure, maxTiers, toBeijingInput } from './daily-activity-fields'
 
 const props = defineProps<{
   activity?: DailyActivity
@@ -45,8 +46,38 @@ const draft = reactive({
   tiers: initial?.tiers.map(tier => tierInput(tier)) ?? [tierInput()],
 })
 const error = ref('')
+const policyError = ref('')
+const loadingPolicy = ref(true)
+const policy = shallowRef<ShopDailyActivityPolicy>()
+const allowedPlays = computed(() => (Object.keys(dailyPlayLabels) as DailyPlay[]).filter(play => policy.value?.allowedPlayTypes.includes(play)))
+const playAllowed = computed(() => allowedPlays.value.includes(draft.playType))
+let policyRequest: AbortController | undefined
 const ladder = computed(() => draft.playType === 'LADDER')
 const skip = computed(() => draft.playType === 'SKIP_GROUP')
+
+async function loadPolicy(interactive = false) {
+  policyRequest?.abort()
+  const current = new AbortController()
+  policyRequest = current
+  loadingPolicy.value = true
+  policyError.value = ''
+  try {
+    const result = await shopDailyApi.activityPolicy({ token: props.token, signal: current.signal, interactive })
+    if (current.signal.aborted) return
+    policy.value = result
+    const defaultPlay = allowedPlays.value[0]
+    if (!initial && !playAllowed.value && defaultPlay) {
+      draft.playType = defaultPlay
+      changePlay()
+    }
+  } catch (failure) {
+    if (current.signal.aborted) return
+    if (isWorkspaceSessionFailure(failure)) emit('sessionFailure', failure)
+    else policyError.value = dailyFailure(failure, '加载商城活动规则失败，请重试。')
+  } finally {
+    if (policyRequest === current) loadingPolicy.value = false
+  }
+}
 
 function changePlay() {
   error.value = ''
@@ -84,6 +115,7 @@ function validInteger(value: number | '', min: number, max: number): value is nu
 
 function submit() {
   error.value = ''
+  if (loadingPolicy.value || !playAllowed.value) return
   const sku = selected.value
   const name = draft.name.trim()
   const startTime = fromBeijingInput(draft.start)
@@ -128,10 +160,13 @@ function submit() {
     ...(initial ? { version: initial.version } : {}),
   })
 }
+
+onMounted(() => void loadPolicy())
+onUnmounted(() => policyRequest?.abort())
 </script>
 
 <template>
-  <form class="daily-editor" :aria-busy="saving" @submit.prevent="submit" @input="error = ''">
+  <form class="daily-editor" :aria-busy="saving || loadingPolicy" @submit.prevent="submit" @input="error = ''">
     <fieldset class="daily-editor-fields" :disabled="saving">
       <section class="daily-editor-section" aria-labelledby="daily-sku-heading">
         <h3 id="daily-sku-heading">活动商品</h3>
@@ -140,6 +175,13 @@ function submit() {
 
       <section class="daily-editor-section" aria-labelledby="daily-schedule-heading">
         <h3 id="daily-schedule-heading">活动与排期</h3>
+        <p v-if="loadingPolicy" class="daily-editor-note" role="status">正在加载商城活动规则…</p>
+        <div v-else-if="policyError" class="daily-policy-error">
+          <p class="form-error" role="alert">{{ policyError }}</p>
+          <Button variant="secondary" @click="loadPolicy(true)">重试</Button>
+        </div>
+        <p v-else-if="!allowedPlays.length" class="daily-editor-note">商城当前未开放可用的拼团玩法。</p>
+        <p v-else-if="!playAllowed" class="daily-editor-note">原玩法已停用，请选择当前开放的玩法。</p>
         <div class="daily-form-grid">
           <label class="field-label">
             活动名称
@@ -147,8 +189,11 @@ function submit() {
           </label>
           <label class="field-label">
             拼团玩法
-            <select v-model="draft.playType" class="field-input" @change="changePlay">
-              <option v-for="(label, value) in dailyPlayLabels" :key="value" :value="value">{{ label }}</option>
+            <select v-model="draft.playType" class="field-input" :disabled="loadingPolicy || !allowedPlays.length" @change="changePlay">
+              <option v-if="!playAllowed" :value="draft.playType" disabled>
+                {{ initial ? dailyPlayLabels[draft.playType] : '请选择拼团玩法' }}
+              </option>
+              <option v-for="play in allowedPlays" :key="play" :value="play">{{ dailyPlayLabels[play] }}</option>
             </select>
           </label>
           <label class="field-label">
@@ -179,6 +224,9 @@ function submit() {
         </div>
         <p class="daily-editor-note" v-if="ladder">同一 SKU，成团人数逐档增加，团员价逐档降低。</p>
         <p class="daily-editor-note" v-else-if="skip">免拼活动由消费者直接参与，按最终拼团价锁单。</p>
+        <p v-if="policy && !policy.allowedDiscountStrategies.length" class="daily-editor-note">
+          商城当前未开放辅助优惠试算，可以直接填写最终价格。
+        </p>
 
         <fieldset v-for="(tier, index) in draft.tiers" :key="tier.key" class="daily-tier">
           <legend v-if="ladder">第 {{ index + 1 }} 档</legend>
@@ -197,8 +245,12 @@ function submit() {
             </label>
           </div>
           <div class="daily-price-tools">
-            <ShopDailyPriceHelper :base="selected?.originalPrice ?? null" :saved-quote="savedQuote" audience="团员" :disabled="saving" @apply="tier.member = $event" />
-            <ShopDailyPriceHelper v-if="!skip" :base="isPrice(tier.member) ? tier.member : null" audience="团长" :disabled="saving" @apply="tier.leader = $event" />
+            <template v-if="policy?.allowedDiscountStrategies.length">
+              <ShopDailyPriceHelper :base="selected?.originalPrice ?? null" :saved-quote="savedQuote"
+                :strategies="policy.allowedDiscountStrategies" audience="团员" :disabled="saving" @apply="tier.member = $event" />
+              <ShopDailyPriceHelper v-if="!skip" :base="isPrice(tier.member) ? tier.member : null"
+                :strategies="policy.allowedDiscountStrategies" audience="团长" :disabled="saving" @apply="tier.leader = $event" />
+            </template>
             <Button
               v-if="ladder && draft.tiers.length > 2" variant="ghost" :aria-label="'移除第 ' + (index + 1) + ' 档'"
               @click="draft.tiers.splice(index, 1)"
@@ -211,7 +263,7 @@ function submit() {
     <footer class="daily-editor-actions">
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <Button variant="secondary" :disabled="saving" @click="emit('cancel')">取消</Button>
-      <Button type="submit" :disabled="saving">{{ saving ? '正在保存…' : activity?.status === 'SCHEDULED' ? '保存排期修改' : activity && activity.status !== 'DRAFT' ? '保存配置' : '保存草稿' }}</Button>
+      <Button type="submit" :disabled="saving || loadingPolicy || !playAllowed">{{ saving ? '正在保存…' : activity?.status === 'SCHEDULED' ? '保存排期修改' : activity && activity.status !== 'DRAFT' ? '保存配置' : '保存草稿' }}</Button>
     </footer>
   </form>
 </template>
@@ -231,6 +283,8 @@ function submit() {
 .daily-tier .field-label, .daily-tier .field-input, .daily-form-grid .field-input { min-width: 0; }
 .daily-price-tools { margin-top: .375rem; align-items: start; }
 .daily-editor-note { margin: 0; color: var(--muted-foreground); }
+.daily-policy-error { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.daily-policy-error p { margin: 0; }
 .daily-editor-actions { padding: .875rem 1.125rem; justify-content: end; }
 .daily-editor-actions .form-error { flex: 1 1 100%; margin: 0; }
 @media (max-width: 650px) {

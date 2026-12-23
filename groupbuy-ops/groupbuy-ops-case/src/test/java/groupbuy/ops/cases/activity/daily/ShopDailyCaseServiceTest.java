@@ -55,8 +55,21 @@ class ShopDailyCaseServiceTest {
         var failure = assertThrows(groupbuy.ops.domain.shop.access.exception.ShopSsoException.class,
                 () -> service.create(manager, row(DRAFT, now.plusSeconds(120)).spec()));
 
-        assertTrue(failure.getMessage().contains("平台未开放"));
+        assertTrue(failure.getMessage().contains("当前商城未开放"));
         verify(repo, never()).insert(any());
+    }
+
+    @Test
+    void shopEditorReadsOnlyItsMallEffectiveRules() {
+        var manager = new ShopWorkspaceSession(new ShopSsoGrant("mall", "id", "login", "merchant",
+                new ShopAuthorization("ALLOWED", "MANAGE", "a", "ACTIVE", "b", "shop")), "mall", "shop");
+        when(gameplay.effective("mall")).thenReturn(new MallGameplay(1, 4));
+
+        var policy = service.activityPolicy(manager);
+
+        assertEquals(List.of("ORDINARY"), policy.playTypes());
+        assertEquals(List.of("ZK"), policy.discountStrategies());
+        verify(gameplay).effective("mall");
     }
 
     @Test

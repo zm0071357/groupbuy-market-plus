@@ -1,10 +1,8 @@
 package groupbuy.ops.api.mall.management;
 
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.CredentialResponseDTO;
-import groupbuy.ops.api.mall.management.dto.MallManagementDTO.GameplayDTO;
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.MallResponseDTO;
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.RegisterRequestDTO;
-import groupbuy.ops.api.mall.management.dto.MallManagementDTO.SetGameplayRequestDTO;
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.UpdateEnabledRequestDTO;
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.UpdateNameRequestDTO;
 import groupbuy.ops.api.response.Response;
@@ -50,15 +48,6 @@ public interface OpsMallManagementApi {
     @PutMapping("/{mallId}/enabled")
     Response<Void> setEnabled(@Pattern(regexp = MALL_ID_PATTERN) @PathVariable("mallId") String mallId,
                               @Valid @RequestBody UpdateEnabledRequestDTO request);
-
-    /** 查询商城当前允许的玩法。 */
-    @GetMapping("/{mallId}/gameplay")
-    Response<GameplayDTO> gameplay(@Pattern(regexp = MALL_ID_PATTERN) @PathVariable("mallId") String mallId);
-
-    /** 保存商城当前允许的玩法。 */
-    @PutMapping("/{mallId}/gameplay")
-    Response<GameplayDTO> setGameplay(@Pattern(regexp = MALL_ID_PATTERN) @PathVariable("mallId") String mallId,
-                                      @Valid @RequestBody SetGameplayRequestDTO request);
 
     /** 签发新凭证，旧凭证立即失效。 */
     @PostMapping("/{mallId}/rotate-credential")

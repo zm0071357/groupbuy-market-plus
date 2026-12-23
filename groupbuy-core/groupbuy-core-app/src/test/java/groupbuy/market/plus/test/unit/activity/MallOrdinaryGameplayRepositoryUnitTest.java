@@ -23,9 +23,9 @@ public class MallOrdinaryGameplayRepositoryUnitTest {
     private final ActivityAdminRepositoryImpl repository = new ActivityAdminRepositoryImpl();
 
     @Test
-    public void directMallDraftCannotBypassPlatformGameplayPolicy() {
+    public void directMallDraftCannotBypassMallGameplayChoice() {
         ReflectionTestUtils.setField(repository, "adminDao", dao);
-        when(dao.lockGameplayMask("mall-a")).thenReturn(14);
+        when(dao.lockMallActivityPlayMask("mall-a")).thenReturn(6);
 
         assertEquals("E0057", assertThrows(AppException.class, () -> repository.create(OWNER, null)).getCode());
         verify(dao, never()).create(eq(OWNER), any());
@@ -37,7 +37,7 @@ public class MallOrdinaryGameplayRepositoryUnitTest {
         ManagedActivity row = new ManagedActivity();
         row.setState("DRAFT");
         when(dao.find(OWNER, 71L, true)).thenReturn(row);
-        when(dao.lockGameplayMask("mall-a")).thenReturn(14);
+        when(dao.lockMallActivityPlayMask("mall-a")).thenReturn(6);
 
         assertEquals("E0057", assertThrows(AppException.class, () -> repository.publish(OWNER, 71L, null)).getCode());
     }
@@ -49,7 +49,7 @@ public class MallOrdinaryGameplayRepositoryUnitTest {
         row.setState("PUBLISHED");
         row.setActivityId(71L);
         when(dao.find(OWNER, 71L, true)).thenReturn(row);
-        when(dao.lockGameplayMask("mall-a")).thenReturn(0);
+        when(dao.lockMallActivityPlayMask("mall-a")).thenReturn(0);
 
         assertEquals(71L, repository.publish(OWNER, 71L, null));
     }

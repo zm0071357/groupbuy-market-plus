@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { PLAY_LABELS, STRATEGY_LABELS, type Campaign, type CampaignDraft, type Play, type Strategy } from '../../api/campaign'
+import { PLAY_LABELS, STRATEGY_LABELS, type Campaign, type CampaignDraft, type CampaignOptions, type Play, type Strategy } from '../../api/campaign'
 import Button from '../ui/Button.vue'
 import { instantShanghai, localShanghai } from './campaignDisplay'
 
-const props = defineProps<{ campaign: Campaign | null; busy: boolean; issue: string }>()
+const props = defineProps<{ campaign: Campaign | null; options: CampaignOptions | null; busy: boolean; issue: string }>()
 const emit = defineEmits<{ submit: [draft: CampaignDraft]; cancel: [] }>()
 const locked = computed(() => props.campaign !== null && props.campaign.status !== 'DRAFT')
 const draft = reactive<CampaignDraft>({
@@ -14,14 +14,21 @@ const draft = reactive<CampaignDraft>({
   enrollEnd: localShanghai(props.campaign?.enrollEnd ?? ''),
   startAt: localShanghai(props.campaign?.startAt ?? ''),
   endAt: localShanghai(props.campaign?.endAt ?? ''),
-  plays: [...(props.campaign?.plays ?? ['ORDINARY'])],
-  strategies: [...(props.campaign?.strategies ?? ['N'])],
+  plays: initialChoices<Play>(props.campaign?.plays, props.options?.plays, 'ORDINARY'),
+  strategies: initialChoices<Strategy>(props.campaign?.strategies, props.options?.strategies, 'N'),
   minPeople: props.campaign?.minPeople ?? 2,
   maxPeople: props.campaign?.maxPeople ?? 10,
   minMinutes: props.campaign?.minMinutes ?? 15,
   maxMinutes: props.campaign?.maxMinutes ?? 1440,
 })
 const failure = ref('')
+const removedChoices = !locked.value && props.campaign !== null
+  && (draft.plays.length < props.campaign.plays.length || draft.strategies.length < props.campaign.strategies.length)
+
+function initialChoices<T>(saved: T[] | undefined, available: T[] | undefined, fallback: T) {
+  if (locked.value) return [...(saved ?? [])]
+  return (saved ?? [fallback]).filter(item => available?.includes(item))
+}
 
 function save() {
   if (props.busy) return
@@ -87,19 +94,22 @@ function save() {
           <label class="field-label">活动结束<input v-model="draft.endAt" type="datetime-local" class="field-input" required></label>
         </div>
       </fieldset>
+      <p v-if="removedChoices">商城已关闭草稿中的部分玩法或优惠方式，保存时会移除这些选项。</p>
       <fieldset class="campaign-fields" :disabled="busy">
         <legend>开放玩法</legend>
         <div class="campaign-choice-row">
-          <label v-for="(label, key) in PLAY_LABELS" :key="key">
-            <input v-model="draft.plays" type="checkbox" :value="key as Play"> {{ label }}
+          <p v-if="!options?.plays.length">商城当前没有开放拼团玩法。</p>
+          <label v-for="play in options?.plays" :key="play">
+            <input v-model="draft.plays" type="checkbox" :value="play"> {{ PLAY_LABELS[play] }}
           </label>
         </div>
       </fieldset>
       <fieldset class="campaign-fields" :disabled="busy">
         <legend>可选优惠</legend>
         <div class="campaign-choice-row">
-          <label v-for="(label, key) in STRATEGY_LABELS" :key="key">
-            <input v-model="draft.strategies" type="checkbox" :value="key as Strategy"> {{ label }}
+          <p v-if="!options?.strategies.length">商城当前没有开放优惠方式。</p>
+          <label v-for="strategy in options?.strategies" :key="strategy">
+            <input v-model="draft.strategies" type="checkbox" :value="strategy"> {{ STRATEGY_LABELS[strategy] }}
           </label>
         </div>
       </fieldset>

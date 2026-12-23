@@ -4,9 +4,8 @@ import {
   DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot,
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from 'reka-ui'
-import { ArrowLeft, ArrowRight, CircleAlert, Ellipsis, KeyRound, LoaderCircle, Pencil, Plus, Power, RefreshCw, Settings2, Store } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, CircleAlert, Ellipsis, KeyRound, LoaderCircle, Pencil, Plus, Power, RefreshCw, Store } from 'lucide-vue-next'
 import { CONFIG_PERMISSIONS, OpsApiError, opsApi, type MallConfig } from '../api/ops'
-import MallGameplayDialog from '../components/config/MallGameplayDialog.vue'
 import MallConfigDialog from '../components/config/MallConfigDialog.vue'
 import type { MallAction } from '../components/config/mall-actions'
 import Button from '../components/ui/Button.vue'
@@ -22,7 +21,6 @@ const hasNext = ref(false)
 const listError = ref('')
 const success = ref('')
 const action = shallowRef<MallAction | null>(null)
-const gameplayMall = shallowRef<MallConfig | null>(null)
 const pageTitle = ref<HTMLHeadingElement | null>(null)
 let request: AbortController | undefined
 let returnFocus: HTMLElement | null = null
@@ -32,8 +30,7 @@ const canEdit = computed(() => session.hasPermission(CONFIG_PERMISSIONS.mallUpda
 const canRegister = computed(() => session.hasPermission(CONFIG_PERMISSIONS.mallRegister))
 const canEnable = computed(() => session.hasPermission(CONFIG_PERMISSIONS.mallEnable))
 const canRotate = computed(() => session.hasPermission(CONFIG_PERMISSIONS.mallRotateCredential))
-const canManageGameplay = computed(() => session.hasPermission(CONFIG_PERMISSIONS.mallGameplay))
-const hasActions = computed(() => canEdit.value || canEnable.value || canRotate.value || canManageGameplay.value)
+const hasActions = computed(() => canEdit.value || canEnable.value || canRotate.value)
 
 async function loadPage(history = cursors.value) {
   if (!canList.value) {
@@ -87,15 +84,8 @@ function openAction(kind: 'edit' | 'enabled' | 'rotate', mall: MallConfig) {
   action.value = { kind, mall }
 }
 
-function openGameplay(mall: MallConfig) {
-  returnFocus = document.getElementById(`mall-actions-${mall.mallId}`)
-  success.value = ''
-  gameplayMall.value = mall
-}
-
 function closeAction() {
   action.value = null
-  gameplayMall.value = null
   const target = returnFocus
   returnFocus = null
   void nextTick(() => {
@@ -125,7 +115,6 @@ watch(canList, (allowed) => {
     loading.value = false
     hasNext.value = false
     action.value = null
-    gameplayMall.value = null
   }
 })
 </script>
@@ -196,7 +185,7 @@ watch(canList, (allowed) => {
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuPortal>
-                    <DropdownMenuContent class="mall-menu" align="end" :side-offset="5" @close-auto-focus="event => (action || gameplayMall) && event.preventDefault()">
+                    <DropdownMenuContent class="mall-menu" align="end" :side-offset="5" @close-auto-focus="event => action && event.preventDefault()">
                       <DropdownMenuItem v-if="canEdit" class="mall-menu-item" @select="openAction('edit', mall)">
                         <Pencil :size="15" aria-hidden="true" /> 修改名称
                       </DropdownMenuItem>
@@ -206,9 +195,6 @@ watch(canList, (allowed) => {
                       </DropdownMenuItem>
                       <DropdownMenuItem v-if="canRotate" class="mall-menu-item" @select="openAction('rotate', mall)">
                         <KeyRound :size="15" aria-hidden="true" /> 轮换凭证
-                      </DropdownMenuItem>
-                      <DropdownMenuItem v-if="canManageGameplay" class="mall-menu-item" @select="openGameplay(mall)">
-                        <Settings2 :size="15" aria-hidden="true" /> 玩法授权
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenuPortal>
@@ -236,10 +222,6 @@ watch(canList, (allowed) => {
       </template>
     </div>
 
-    <MallGameplayDialog
-      v-if="gameplayMall && canManageGameplay" :mall="gameplayMall"
-      @close="closeAction" @saved="message => success = message"
-    />
     <MallConfigDialog v-if="action" :action="action" @close="closeAction" @changed="applyChange" @reconcile="reconcile" />
   </section>
 </template>

@@ -121,11 +121,11 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
             return null;
         }
         adminDao.ensureGameplayPolicy(owner.getMallId());
-        Integer gameplayMask = adminDao.lockGameplayMask(owner.getMallId());
-        if (gameplayMask == null) {
-            throw new IllegalStateException("未能锁定商城玩法授权");
+        Integer mallPlayMask = adminDao.lockMallActivityPlayMask(owner.getMallId());
+        if (mallPlayMask == null) {
+            throw new IllegalStateException("未能锁定商城玩法设置");
         }
-        return gameplayMask;
+        return mallPlayMask;
     }
 
     private void requireOrdinaryGameplay(Integer gameplayMask) {

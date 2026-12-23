@@ -84,12 +84,18 @@ public class MallCampaignCaseService {
         return campaign(mallId, campaignId, false);
     }
 
+    /** 读取有发布权限的商城当前可用于大促的玩法和优惠。 */
+    public MallGameplay options(MerchantIdentityVO actor, String mallId) {
+        publishAccess(actor, mallId);
+        return gameplay.effective(mallId);
+    }
+
     public Campaign create(MerchantIdentityVO actor, String mallId, Draft input) {
         publishAccess(actor, mallId);
         requireEnabledMall(mallId);
         Draft draft = CampaignRules.draft(input);
         return gameplay.withCurrent(mallId, policy -> {
-            requireGameplay(policy, draft.rules().plays());
+            requireCampaignPolicy(policy, draft.rules());
             long id = repository.insertCampaign(mallId, draft);
             return new Campaign(id, mallId, draft, CampaignStatus.DRAFT);
         });
@@ -106,7 +112,7 @@ public class MallCampaignCaseService {
                 case ENDED -> throw conflict("活动已结束");
             };
             if (current.status() == CampaignStatus.DRAFT) {
-                requireGameplay(policy, next.draft().rules().plays());
+                requireCampaignPolicy(policy, next.draft().rules());
             }
             repository.updateCampaign(next);
             return next;
@@ -125,7 +131,7 @@ public class MallCampaignCaseService {
             if (current.status() != CampaignStatus.DRAFT || !Instant.now().isBefore(current.draft().enrollEnd())) {
                 throw conflict("报名已截止，无法发布活动");
             }
-            requireGameplay(policy, current.draft().rules().plays());
+            requireCampaignPolicy(policy, current.draft().rules());
             if (repository.overlaps(current)) {
                 throw conflict("同一商城的大促正式活动时间不能重叠");
             }
@@ -188,7 +194,7 @@ public class MallCampaignCaseService {
                     throw conflict("报价已变化，请刷新后重新审核");
                 }
                 requireSkuCanSell(mallId, row.merchantId(), id, row.offer().goodsId());
-                requireGameplay(policy, List.of(row.offer().play()));
+                requireOfferPolicy(policy, row.offer());
             }
             String note = approved ? null : CampaignRules.text(reason, 500, true, "驳回原因");
             update(row, approved ? SubmissionStatus.APPROVED : SubmissionStatus.REJECTED, note, null, false, null);
@@ -223,7 +229,7 @@ public class MallCampaignCaseService {
         requireStoreGameplay(shop.mallId(), shop.externalShopId(), offer);
         core.preview(initial, shop.externalShopId(), offer);
         return gameplay.withCurrent(shop.mallId(), policy -> {
-            requireGameplay(policy, List.of(offer.play()));
+            requireOfferPolicy(policy, offer);
             Campaign activity = campaign(shop.mallId(), id, true);
             requireEnrollment(activity);
             requireSkuCanSell(shop.mallId(), shop.externalShopId(), id, offer.goodsId());
@@ -461,9 +467,20 @@ public class MallCampaignCaseService {
         }
     }
 
-    private static void requireGameplay(MallGameplay policy, List<Play> plays) {
+    private static void requireCampaignPolicy(MallGameplay policy, Rules rules) {
+        requirePolicy(policy, rules.plays(), rules.strategies());
+    }
+
+    private static void requireOfferPolicy(MallGameplay policy, Offer offer) {
+        requirePolicy(policy, List.of(offer.play()), offer.tiers().stream().map(Tier::strategy).toList());
+    }
+
+    private static void requirePolicy(MallGameplay policy, List<Play> plays, List<Strategy> strategies) {
         if (plays.stream().anyMatch(play -> !policy.allows(play.name()))) {
-            throw conflict("团一团平台未开放所选拼团玩法");
+            throw conflict("当前商城未开放所选拼团玩法");
+        }
+        if (strategies.stream().anyMatch(strategy -> !policy.allowsDiscount(strategy.name()))) {
+            throw conflict("商城未开放所选优惠方式");
         }
     }
 

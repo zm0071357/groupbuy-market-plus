@@ -1,59 +1,49 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.domain.account.ops.adapter.repository.ISystemRepository;
 import groupbuy.ops.domain.mall.management.adapter.repository.MallGameplayRepository;
+import groupbuy.ops.domain.mall.management.model.valobj.MallActivityPolicy;
 import groupbuy.ops.domain.mall.management.model.valobj.MallGameplay;
 import groupbuy.ops.infrastructure.dao.MallGameplayDao;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.function.Function;
+import java.util.function.Supplier;
 
-/** OPS 和核心的商城活动提交共用商城玩法配置行锁。 */
+/** OPS 和核心使用同一商城配置行协调活动提交。 */
 @Repository
 public class MallGameplayRepositoryAdapter implements MallGameplayRepository {
     private final MallGameplayDao dao;
-    private final ISystemRepository system;
 
-    public MallGameplayRepositoryAdapter(MallGameplayDao dao, ISystemRepository system) {
+    public MallGameplayRepositoryAdapter(MallGameplayDao dao) {
         this.dao = dao;
-        this.system = system;
     }
 
     @Override
-    public View view(String mallId) {
-        var row = dao.view(mallId);
-        if (row == null) {
-            return new View(MallGameplay.ALL, null);
-        }
-        Change latest = row.actorId() == null ? null : new Change(row.actorId(), row.changedAt(), row.outcome());
-        return new View(new MallGameplay(row.mask()), latest);
+    public MallGameplay effective(String mallId) {
+        return effective(mallId, false);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public <T> T withCurrent(String mallId, Function<MallGameplay, T> operation) {
-        return operation.apply(lock(mallId));
+        dao.ensureExists(mallId);
+        return operation.apply(effective(mallId, true));
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public View change(String mallId, MallGameplay gameplay, long actorId) {
-        MallGameplay previous = lock(mallId);
-        if (!previous.equals(gameplay) && dao.update(mallId, gameplay.mask()) != 1) {
-            throw new IllegalStateException("更新商城玩法授权失败");
-        }
-        system.appendAudit(actorId, "UPDATE_MALL_GAMEPLAY", mallId,
-                "成功：" + previous.description() + "→" + gameplay.description());
-        return view(mallId);
+    public <T> T withMallPolicyLock(String mallId, Supplier<T> operation) {
+        dao.ensureExists(mallId);
+        return operation.get();
     }
 
-    private MallGameplay lock(String mallId) {
-        dao.ensureExists(mallId);
-        Integer mask = dao.lock(mallId);
-        if (mask == null) {
-            throw new IllegalStateException("未能锁定商城玩法授权");
+    private MallGameplay effective(String mallId, boolean lock) {
+        MallActivityPolicy selection = dao.activityPolicy(mallId, lock);
+        if (selection == null) {
+            selection = MallActivityPolicy.DEFAULT;
         }
-        return new MallGameplay(mask);
+        MallGameplay gameplay = MallGameplay.ALL.withMallSelection(selection.playMask(), selection.discountMask());
+        return Boolean.TRUE.equals(dao.skipGroupEnabled(mallId, lock)) ? gameplay : gameplay.withoutSkipGroup();
     }
 }

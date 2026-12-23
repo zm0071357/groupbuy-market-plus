@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.MallActivityPolicyDao">
+    <resultMap id="policy" type="groupbuy.ops.infrastructure.dao.po.MallActivityPolicyPO">
+        <constructor>
+            <arg column="play_mask" javaType="_int"/>
+            <arg column="discount_mask" javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <select id="find" resultMap="policy">
+        SELECT play_mask, discount_mask FROM ops_mall_activity_policy WHERE mall_id = #{mallId}
+    </select>
+
+    <!-- 同一商城只有一份活动配置，玩法和优惠策略一起保存。 -->
+    <insert id="save">
+        INSERT INTO ops_mall_activity_policy (mall_id, play_mask, discount_mask)
+        VALUES (#{mallId}, #{playMask}, #{discountMask})
+        ON DUPLICATE KEY UPDATE play_mask = #{playMask}, discount_mask = #{discountMask}
+    </insert>
+</mapper>

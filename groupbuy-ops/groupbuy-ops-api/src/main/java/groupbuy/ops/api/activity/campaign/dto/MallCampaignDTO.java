@@ -15,6 +15,8 @@ public final class MallCampaignDTO {
                                       Instant enrollEnd, Instant startAt, Instant endAt, List<String> plays,
                                       List<String> strategies, int minPeople, int maxPeople, int minMinutes,
                                       int maxMinutes, String status) {}
+    /** 商城运营创建或编辑草稿时可选的玩法及优惠方式。 */
+    public record CampaignOptionsDTO(List<String> plays, List<String> strategies) {}
     public record TierDTO(int people, String strategy, BigDecimal amount, BigDecimal threshold) {}
     public record OfferRequestDTO(String goodsId, String play, int validMinutes, List<TierDTO> tiers) {}
     public record SubmissionResponseDTO(String id, String shopId, String goodsId, String play, int validMinutes,

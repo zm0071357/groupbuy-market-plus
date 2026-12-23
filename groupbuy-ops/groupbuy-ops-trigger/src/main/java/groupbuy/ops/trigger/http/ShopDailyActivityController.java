@@ -48,6 +48,14 @@ public class ShopDailyActivityController implements ShopDailyActivityApi {
     }
 
     @Override
+    public ResponseEntity<Response<ActivityPolicy>> activityPolicy() {
+        return execute(false, session -> {
+            var policy = activities.activityPolicy(session);
+            return new ActivityPolicy(policy.playTypes(), policy.discountStrategies());
+        });
+    }
+
+    @Override
     public ResponseEntity<Response<SkuPage>> search(String keyword, String cursor, int limit) {
         return execute(false, session -> {
             var data = activities.search(session, keyword, cursor, limit);
