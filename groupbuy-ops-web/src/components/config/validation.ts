@@ -11,6 +11,19 @@ export function mallNameError(value: string) {
     ? '商城名称最多 100 个字符，请移除控制字符。' : ''
 }
 
+export function callbackError(value: string) {
+  const text = value.trim()
+  try {
+    const url = new URL(text)
+    if (/^https:\/\//i.test(text) && url.hostname && !url.username && !url.password
+      && url.port !== '0' && !/[?#\s\\]/u.test(text) && !/^https:\/\/[^/]*@/i.test(text)
+      && text.length <= 2048) return ''
+  } catch {
+    // 统一提示缺少协议、主机或其他 URL 格式错误。
+  }
+  return '请输入有效的 HTTPS 回调地址，最多 2048 个字符，且不含用户信息、查询参数或片段。'
+}
+
 export function dccValue(key: DccKey, value: string): string {
   const trimmed = value.trim()
   if (key === 'downgradeSwitch' && !['0', '1'].includes(trimmed)) {

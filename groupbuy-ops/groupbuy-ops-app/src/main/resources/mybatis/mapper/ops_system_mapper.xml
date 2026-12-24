@@ -75,7 +75,38 @@
         SELECT <include refid="userColumns"/>
         FROM ops_user
         WHERE id &gt; #{afterId}
+        <if test="!includeInternalDevelopers">
+            AND NOT EXISTS (
+                SELECT 1 FROM ops_user_role internal_role
+                WHERE internal_role.user_id = ops_user.id AND internal_role.role_code = 'INTERNAL_DEVELOPER'
+            )
+        </if>
         ORDER BY id
+        LIMIT #{limit}
+    </select>
+
+    <resultMap id="internalDeveloper" type="groupbuy.ops.domain.account.ops.model.valobj.InternalDeveloperVO">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="username" javaType="string"/>
+            <arg column="display_name" javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findInternalDevelopers" resultMap="internalDeveloper">
+        SELECT u.id, u.username, u.display_name
+        FROM ops_user_role r
+        JOIN ops_user u ON u.id = r.user_id
+        WHERE r.role_code = 'INTERNAL_DEVELOPER' AND u.enabled = TRUE
+          AND NOT EXISTS (
+              SELECT 1 FROM ops_user_role other_role
+              WHERE other_role.user_id = u.id AND other_role.role_code &lt;&gt; 'INTERNAL_DEVELOPER'
+          )
+        <if test="query != ''">
+            AND (LOCATE(LOWER(#{query}), LOWER(u.username)) &gt; 0
+                OR LOCATE(LOWER(#{query}), LOWER(u.display_name)) &gt; 0)
+        </if>
+        ORDER BY u.id
         LIMIT #{limit}
     </select>
 

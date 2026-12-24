@@ -1,5 +1,6 @@
 package groupbuy.ops.cases.activity.enforcement;
 
+import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionKindEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
@@ -19,6 +20,7 @@ import groupbuy.ops.domain.activity.enforcement.adapter.repository.ActivityEnfor
 import groupbuy.ops.domain.activity.enforcement.model.valobj.ActivityEnforcementModels.*;
 import groupbuy.ops.types.OpsErrorCodeEnum;
 import groupbuy.ops.types.OpsException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -51,6 +53,20 @@ class ActivityEnforcementCaseTest {
     private final SessionIdentityVO operator = new SessionIdentityVO(17, "operator", "运营", 1,
             Set.of(RoleCodeEnum.OPERATOR), List.of(new PermissionGrantVO(
             PERMISSION, null, "活动监管", PermissionKindEnum.MENU, 100)));
+
+    @BeforeEach
+    void authorizeFixtureMall() {
+        when(repository.mallBelongsToPlatform(OpsPlatformEnum.EXTERNAL, "mall")).thenReturn(true);
+    }
+
+    @Test
+    void crossPlatformTakedownDoesNotBeginAWrite() {
+        var internal = operator.forPlatform(OpsPlatformEnum.INTERNAL);
+        assertEquals(OpsErrorCodeEnum.NOT_FOUND,
+                assertThrows(OpsException.class, () -> service.takedown(internal, DAILY_KEY, "虚假宣传")).getError());
+        verify(repository, never()).register(any());
+        verifyNoInteractions(daily, campaign, dailyCore, campaignCore);
+    }
 
     @Test
     void scheduledDailyWritesTerminalIntentBeforeContactingCore() {

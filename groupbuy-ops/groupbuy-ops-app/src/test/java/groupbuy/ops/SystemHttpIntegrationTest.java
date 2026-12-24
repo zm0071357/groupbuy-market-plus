@@ -42,7 +42,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 + "classpath:db/migration/2026-12-04-2-ops-parameter-config.sql,"
                 + "classpath:db/migration/2026-12-07-3-ops-platform-permissions.sql,"
                 + "classpath:db/migration/2026-12-09-1-platform-login-identity.sql,"
-                + "classpath:db/migration/2026-12-09-3-ops-logout-task.sql",
+                + "classpath:db/migration/2026-12-09-3-ops-logout-task.sql,"
+                + "classpath:db/migration/2026-12-24-1-ops-internal-platform-access.sql,"
+                + "classpath:db/migration/2026-12-24-2-ops-internal-developer.sql",
         "groupbuy.ops.logout.encryption-key=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
         "groupbuy.ops.logout.retry-scan-interval=PT1H",
         "groupbuy.ops.bootstrap.username=system-test-admin",
@@ -100,6 +102,82 @@ class SystemHttpIntegrationTest {
         mvc.perform(post(BASE + "/auth/logout").header(HttpHeaders.AUTHORIZATION, session))
                 .andExpect(status().isOk());
         unauthorized(session);
+    }
+
+    @Test
+    void operatorSessionIsBoundToItsPlatformAndInternalCannotOperateExternalIntake() throws Exception {
+        String external = admin();
+        mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, external)
+                        .header("X-Ops-Platform", "INTERNAL"))
+                .andExpect(status().isForbidden());
+
+        String internal = "Bearer " + body(mvc.perform(post(BASE + "/auth/login")
+                        .header("X-Ops-Platform", "INTERNAL").contentType(APPLICATION_JSON)
+                        .content(mapper.writeValueAsBytes(Map.of(
+                                "username", "system-test-admin", "password", "admin-test-only-pass"))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray())
+                .at("/data/token").asText();
+        mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, internal))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(BASE + "/auth/me").header(HttpHeaders.AUTHORIZATION, internal)
+                        .header("X-Ops-Platform", "INTERNAL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.permissionCodes[?(@ == 'onboarding:application:list')]").isEmpty());
+        mvc.perform(get(BASE + "/onboarding/applications").header(HttpHeaders.AUTHORIZATION, internal)
+                        .header("X-Ops-Platform", "INTERNAL"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void ordinaryOperatorCannotSignInToInternalPlatformWithoutPermission() throws Exception {
+        create(admin(), "external-only-operator", "OPERATOR");
+        mvc.perform(post(BASE + "/auth/login").header("X-Ops-Platform", "INTERNAL")
+                        .contentType(APPLICATION_JSON).content(mapper.writeValueAsBytes(Map.of(
+                                "username", "external-only-operator", "password", STAFF_PASSWORD))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void administratorCreatesInternalDeveloperWithAnInternalOnlySession() throws Exception {
+        String admin = admin();
+        String internalAdmin = "Bearer " + body(mvc.perform(post(BASE + "/auth/login")
+                        .header("X-Ops-Platform", "INTERNAL").contentType(APPLICATION_JSON).content("""
+                                {"username":"system-test-admin","password":"admin-test-only-pass"}
+                                """)).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray())
+                .at("/data/token").asText();
+        String account = """
+                {"username":"internal-owner","displayName":"内接负责人",
+                 "password":"staff-test-only-pass","roles":["INTERNAL_DEVELOPER"]}
+                """;
+        mvc.perform(post(BASE + "/system/users").header(HttpHeaders.AUTHORIZATION, admin)
+                        .contentType(APPLICATION_JSON).content(account))
+                .andExpect(status().isForbidden());
+        long owner = body(mvc.perform(post(BASE + "/system/users").header(HttpHeaders.AUTHORIZATION, internalAdmin)
+                        .header("X-Ops-Platform", "INTERNAL").contentType(APPLICATION_JSON).content(account))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray()).at("/data/id").asLong();
+        mvc.perform(get(BASE + "/system/users").header(HttpHeaders.AUTHORIZATION, admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.username == 'internal-owner')]").isEmpty());
+        mvc.perform(put(BASE + "/system/users/{id}/enabled", owner).header(HttpHeaders.AUTHORIZATION, admin)
+                        .contentType(APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isNotFound());
+        String credentials = """
+                {"username":"internal-owner","password":"staff-test-only-pass"}
+                """;
+        mvc.perform(post(BASE + "/auth/login").contentType(APPLICATION_JSON).content(credentials))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(BASE + "/auth/login").header("X-Ops-Platform", "INTERNAL")
+                        .contentType(APPLICATION_JSON).content(credentials))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.roles[0]").value("INTERNAL_DEVELOPER"))
+                .andExpect(jsonPath("$.data.user.permissionCodes[?(@ == 'config:mall:list')]").isNotEmpty())
+                .andExpect(jsonPath("$.data.user.permissionCodes[?(@ == 'config:mall:register')]").isEmpty());
+        mvc.perform(post(BASE + "/system/users").header(HttpHeaders.AUTHORIZATION, internalAdmin)
+                        .header("X-Ops-Platform", "INTERNAL").contentType(APPLICATION_JSON).content("""
+                                {"username":"invalid-mixed-user","displayName":"混用角色",
+                                 "password":"staff-test-only-pass","roles":["INTERNAL_DEVELOPER","DEVELOPER"]}
+                                """))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

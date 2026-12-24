@@ -1,9 +1,12 @@
-export type RoleCode = 'SUPER_ADMIN' | 'DEVELOPER' | 'OPERATOR'
+import { isInternalPlatform, platformName } from '../platform'
+
+export type RoleCode = 'SUPER_ADMIN' | 'DEVELOPER' | 'OPERATOR' | 'INTERNAL_DEVELOPER'
 
 export const ROLE_LABELS: Record<RoleCode, string> = {
   SUPER_ADMIN: '超级管理员',
   DEVELOPER: '开发者',
   OPERATOR: '运营',
+  INTERNAL_DEVELOPER: '内部开发者',
 }
 
 export const USER_PERMISSIONS = {
@@ -158,10 +161,26 @@ export interface EnforcementFilters {
   type: EnforcementActivityType | ''
 }
 
+export type MallNotification = { notifyType: 'HTTP'; callbackUrl: string }
+  | { notifyType: 'MQ' }
+
 export interface MallConfig {
   mallId: string
   name: string
   enabled: boolean
+  scope?: 'EXTERNAL' | 'INTERNAL'
+  notifyType?: 'HTTP' | 'MQ'
+  callbackUrl?: string | null
+  mqExchange?: string | null
+  mqRoutingKey?: string | null
+  ownerAccountId?: number | null
+  ownerDisplayName?: string | null
+}
+
+export interface InternalDeveloperOption {
+  id: number
+  username: string
+  displayName: string
 }
 
 export interface MallCredential {
@@ -276,7 +295,7 @@ function isEnvelope(value: unknown): value is OpsResponse<unknown> {
 }
 
 function invalidResponse(status = 200) {
-  return new OpsApiError('开放平台返回的数据格式异常', status, 'INVALID_RESPONSE')
+  return new OpsApiError(`${platformName}返回的数据格式异常`, status, 'INVALID_RESPONSE')
 }
 
 function isSafeId(value: unknown): value is number {
@@ -294,6 +313,7 @@ function isPermissionTree(value: unknown): value is PermissionNode[] {
 async function request<T>(path: string, options: RequestOptions = {}, baseUrl = BASE_URL): Promise<T> {
   const tokenUsed = options.anonymous ? null : bearerToken
   const headers = new Headers({ Accept: 'application/json' })
+  if (isInternalPlatform && baseUrl === BASE_URL) headers.set('X-Ops-Platform', 'INTERNAL')
   const authorizationToken = options.authorizationToken ?? tokenUsed
   if (authorizationToken) headers.set('Authorization', `Bearer ${authorizationToken}`)
   if (options.body !== undefined) headers.set('Content-Type', 'application/json')
@@ -328,7 +348,7 @@ async function request<T>(path: string, options: RequestOptions = {}, baseUrl = 
   } catch (error) {
     if (options.signal?.aborted) throw options.signal.reason
     if (controller.signal.aborted) throw new OpsApiError('请求超时，请稍后重试', 0, 'TIMEOUT')
-    throw new OpsApiError('暂时无法连接开放平台，请稍后重试', 0, 'NETWORK_ERROR')
+    throw new OpsApiError(`暂时无法连接${platformName}，请稍后重试`, 0, 'NETWORK_ERROR')
   } finally {
     clearTimeout(timeout)
     options.signal?.removeEventListener('abort', abortRequest)
@@ -342,7 +362,7 @@ async function request<T>(path: string, options: RequestOptions = {}, baseUrl = 
     throw new OpsApiError(payload.info || '写入结果未知，请核对状态后再操作', 504, 'E1007')
   }
   if (response.status >= 500) {
-    throw new OpsApiError('开放平台暂时不可用，请稍后重试', response.status, 'E1000')
+    throw new OpsApiError(`${platformName}暂时不可用，请稍后重试`, response.status, 'E1000')
   }
   if (!isEnvelope(payload)) throw invalidResponse(response.status)
   if (!response.ok || payload.code !== '0000') {
@@ -390,6 +410,14 @@ function checkEnforcementActivity(item: EnforcementActivity | null): Enforcement
 }
 
 export const opsApi = {
+  async loginInternal(username: string, password: string) {
+    const result = await request<{ token: string; user: CurrentUser }>('/auth/login', {
+      method: 'POST', anonymous: true, body: { username, password },
+    })
+    if (!result || typeof result.token !== 'string' || !result.token.trim()) throw invalidResponse()
+    return { token: result.token, user: checkCurrentUser(result.user) }
+  },
+
   async me() {
     return checkCurrentUser(await request<CurrentUser | null>('/auth/me'))
   },
@@ -424,7 +452,7 @@ export const opsApi = {
     if (!Array.isArray(roles) || roles.some(role => !role || typeof role.code !== 'string' || typeof role.label !== 'string')) {
       throw invalidResponse()
     }
-    return roles
+    return isInternalPlatform ? roles : roles.filter(role => role.code !== 'INTERNAL_DEVELOPER')
   },
 
   async listPermissions(signal?: AbortSignal) {
@@ -456,18 +484,54 @@ export const opsApi = {
     const query = new URLSearchParams({ afterMallId, limit: String(limit) })
     const malls = await request<MallConfig[]>(`/config/malls?${query}`, { signal })
     if (!Array.isArray(malls) || malls.some(mall => !mall || typeof mall.mallId !== 'string'
-      || typeof mall.name !== 'string' || typeof mall.enabled !== 'boolean')) {
+      || typeof mall.name !== 'string' || typeof mall.enabled !== 'boolean'
+      || (mall.ownerAccountId != null && !isSafeId(mall.ownerAccountId))
+      || (mall.ownerDisplayName != null && typeof mall.ownerDisplayName !== 'string')
+      || (isInternalPlatform ? mall.scope !== 'INTERNAL' : mall.scope !== undefined && mall.scope !== 'EXTERNAL'))) {
       throw invalidResponse()
     }
     return malls
   },
 
-  async registerMall(mall: { mallId: string; name: string }) {
-    return checkMallCredential(await request<MallCredential>('/config/malls', { method: 'POST', body: mall }), mall.mallId)
+  async listInternalDevelopers(search: string, signal?: AbortSignal) {
+    const query = new URLSearchParams({ query: search, limit: '20' })
+    const accounts = await request<InternalDeveloperOption[]>(`/config/malls/internal-developers?${query}`, { signal })
+    if (!Array.isArray(accounts) || accounts.some(account => !account || !isSafeId(account.id)
+      || typeof account.username !== 'string' || typeof account.displayName !== 'string')) {
+      throw invalidResponse()
+    }
+    return accounts
   },
 
-  renameMall(mallId: string, name: string) {
-    return request<null>(`/config/malls/${encodeURIComponent(mallId)}/profile`, { method: 'PUT', body: { name } })
+  async getInternalMall(mallId: string, signal?: AbortSignal) {
+    const mall = await request<MallConfig>(`/config/malls/${encodeURIComponent(mallId)}`, { signal })
+    if (!mall || mall.scope !== 'INTERNAL' || mall.mallId !== mallId
+      || typeof mall.name !== 'string' || typeof mall.enabled !== 'boolean'
+      || (mall.notifyType !== 'HTTP' && mall.notifyType !== 'MQ')
+      || (mall.callbackUrl != null && typeof mall.callbackUrl !== 'string')
+      || (mall.mqExchange != null && typeof mall.mqExchange !== 'string')
+      || (mall.mqRoutingKey != null && typeof mall.mqRoutingKey !== 'string')) {
+      throw invalidResponse()
+    }
+    return mall
+  },
+
+  async registerMall(mall: { mallId: string; name: string; ownerAccountId?: number }) {
+    return checkMallCredential(await request<MallCredential>('/config/malls', {
+      method: 'POST', body: mall,
+    }), mall.mallId)
+  },
+
+  updateMall(mallId: string, name: string) {
+    return request<null>(`/config/malls/${encodeURIComponent(mallId)}/profile`, {
+      method: 'PUT', body: { name },
+    })
+  },
+
+  updateMallNotification(mallId: string, notification: MallNotification) {
+    return request<null>(`/config/malls/${encodeURIComponent(mallId)}/notification`, {
+      method: 'PUT', body: notification,
+    })
   },
 
   setMallEnabled(mallId: string, enabled: boolean) {

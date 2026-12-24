@@ -1,5 +1,6 @@
 package groupbuy.ops.infrastructure.dao;
 
+import groupbuy.ops.domain.account.ops.model.valobj.InternalDeveloperVO;
 import groupbuy.ops.infrastructure.dao.po.OpsAuditPO;
 import groupbuy.ops.infrastructure.dao.po.OpsNewUserPO;
 import groupbuy.ops.infrastructure.dao.po.OpsPermissionPO;
@@ -27,7 +28,11 @@ public interface IOpsSystemDao {
     OpsUserPO findUserByUsername(@Param("username") String username);
 
     /** 按账号 ID 游标升序查询。 */
-    List<OpsUserPO> listUsers(@Param("afterId") long afterId, @Param("limit") int limit);
+    List<OpsUserPO> listUsers(@Param("afterId") long afterId, @Param("limit") int limit,
+                             @Param("includeInternalDevelopers") boolean includeInternalDevelopers);
+
+    /** 按用户名和显示名称搜索可担任商城负责人的内部开发者。 */
+    List<InternalDeveloperVO> findInternalDevelopers(@Param("query") String query, @Param("limit") int limit);
 
     /** 批量查询账号的角色绑定。 */
     List<OpsUserRolePO> findRoles(@Param("userIds") List<Long> userIds);

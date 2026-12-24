@@ -20,13 +20,13 @@ public class OpsDeveloperMallRecoveryController implements OpsDeveloperMallRecov
 
     @Override
     public ResponseEntity<Response<PageResponseDTO<TransferResponseDTO>>> list(String status, long after, int limit) {
-        return response(page(malls.recoveryRequests(OpsSessionInterceptor.requireIdentity(), status, after, limit),
+        return response(page(malls.recoveryRequests(OpsSessionInterceptor.requireExternalIdentity(), status, after, limit),
                 DeveloperMallDtoAssembler::transfer));
     }
 
     @Override
     public ResponseEntity<Response<Void>> review(long id, RecoveryReviewRequestDTO request) {
-        malls.reviewRecovery(OpsSessionInterceptor.requireIdentity(), id, request.approved(), request.reason());
+        malls.reviewRecovery(OpsSessionInterceptor.requireExternalIdentity(), id, request.approved(), request.reason());
         return response(null);
     }
 }

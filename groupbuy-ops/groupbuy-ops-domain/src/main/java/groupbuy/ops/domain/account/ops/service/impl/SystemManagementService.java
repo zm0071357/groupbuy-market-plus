@@ -5,6 +5,7 @@ import groupbuy.ops.domain.account.ops.service.ISystemManagementService;
 import groupbuy.ops.domain.account.ops.model.valobj.AuditEntryVO;
 import groupbuy.ops.domain.account.ops.model.entity.OpsUserEntity;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
+import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 import groupbuy.ops.domain.account.ops.model.valobj.UserSummaryVO;
@@ -91,7 +92,8 @@ public class SystemManagementService implements ISystemManagementService {
     public List<UserSummaryVO> listUsers(SessionIdentityVO actor, long afterId, int limit) {
         requirePermission(actor, "system:user:list");
         validatePage(afterId, limit);
-        return repository.listUsers(afterId, limit).stream().map(this::summary).toList();
+        return repository.listUsers(afterId, limit, actor.platform() == OpsPlatformEnum.INTERNAL)
+                .stream().map(this::summary).toList();
     }
 
     /** 创建本地账号并分配预置角色，存储单向密码摘要。 */
@@ -101,7 +103,7 @@ public class SystemManagementService implements ISystemManagementService {
         String name = requireUsername(username);
         String label = requireDisplayName(displayName);
         validatePassword(password);
-        Set<RoleCodeEnum> assignedRoles = validRoles(roles);
+        Set<RoleCodeEnum> assignedRoles = validRoles(actor, roles);
         String hash = passwordHasher.encode(password);
 
         return repository.withAdministrationLock(() -> {
@@ -118,7 +120,7 @@ public class SystemManagementService implements ISystemManagementService {
     public void setEnabled(SessionIdentityVO actor, long userId, boolean enabled) {
         repository.withAdministrationLock(() -> {
             requirePermission(actor, "system:user:enable");
-            OpsUserEntity target = requireUser(userId);
+            OpsUserEntity target = requireManageableUser(actor, userId);
             OpsUserEntity updated = target.withEnabled(enabled);
             if (updated == target) {
                 return null;
@@ -135,10 +137,10 @@ public class SystemManagementService implements ISystemManagementService {
     @Override
     public void assignRoles(SessionIdentityVO actor, long userId, Set<RoleCodeEnum> roles) {
         actor.requirePermission(ASSIGN_ROLE);
-        Set<RoleCodeEnum> assignedRoles = validRoles(roles);
+        Set<RoleCodeEnum> assignedRoles = validRoles(actor, roles);
         repository.withAdministrationLock(() -> {
             requirePermission(actor, ASSIGN_ROLE);
-            OpsUserEntity target = requireUser(userId);
+            OpsUserEntity target = requireManageableUser(actor, userId);
             if (target.roles().equals(assignedRoles)) {
                 return null;
             }
@@ -158,7 +160,7 @@ public class SystemManagementService implements ISystemManagementService {
         String hash = passwordHasher.encode(password);
         repository.withAdministrationLock(() -> {
             requirePermission(actor, RESET_PASSWORD);
-            OpsUserEntity target = requireUser(userId);
+            OpsUserEntity target = requireManageableUser(actor, userId);
             repository.changePassword(actor.id(), target.withPasswordHash(hash), target.authVersion());
             return null;
         });
@@ -190,7 +192,9 @@ public class SystemManagementService implements ISystemManagementService {
     @Override
     public List<RoleCodeEnum> listRoles(SessionIdentityVO actor) {
         requirePermission(actor, "system:role:list");
-        return List.of(RoleCodeEnum.values());
+        return List.of(RoleCodeEnum.values()).stream()
+                .filter(role -> role != RoleCodeEnum.INTERNAL_DEVELOPER || actor.platform() == OpsPlatformEnum.INTERNAL)
+                .toList();
     }
 
     /** 查询角色管理入口可展示的权限目录。 */
@@ -231,8 +235,11 @@ public class SystemManagementService implements ISystemManagementService {
                 .orElseThrow(this::authenticationFailed);
     }
 
-    private OpsUserEntity requireUser(long userId) {
-        return repository.findUser(userId).orElseThrow(() -> new OpsException(OpsErrorCodeEnum.NOT_FOUND));
+    private OpsUserEntity requireManageableUser(SessionIdentityVO actor, long userId) {
+        return repository.findUser(userId)
+                .filter(user -> actor.platform() == OpsPlatformEnum.INTERNAL
+                        || !user.roles().contains(RoleCodeEnum.INTERNAL_DEVELOPER))
+                .orElseThrow(() -> new OpsException(OpsErrorCodeEnum.NOT_FOUND));
     }
 
     private SessionIdentityVO identity(OpsUserEntity user) {
@@ -279,9 +286,17 @@ public class SystemManagementService implements ISystemManagementService {
         }
     }
 
-    private Set<RoleCodeEnum> validRoles(Set<RoleCodeEnum> roles) {
+    private Set<RoleCodeEnum> validRoles(SessionIdentityVO actor, Set<RoleCodeEnum> roles) {
         if (roles == null || roles.isEmpty() || roles.stream().anyMatch(java.util.Objects::isNull)) {
             throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "请至少选择一个角色");
+        }
+        if (roles.contains(RoleCodeEnum.INTERNAL_DEVELOPER)) {
+            if (roles.size() != 1) {
+                throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "内部开发者不能兼任其他运营角色");
+            }
+            if (actor.platform() != OpsPlatformEnum.INTERNAL) {
+                throw new OpsException(OpsErrorCodeEnum.FORBIDDEN);
+            }
         }
         return Set.copyOf(roles);
     }

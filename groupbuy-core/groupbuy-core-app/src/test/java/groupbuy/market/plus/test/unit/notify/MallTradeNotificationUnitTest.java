@@ -58,6 +58,35 @@ public class MallTradeNotificationUnitTest {
     }
 
     @Test
+    public void resolvesRoutingTemplatePerMallAndEventBeforePersistingTasks() {
+        MallNotifyTaskDao dao = mock(MallNotifyTaskDao.class);
+        MallTradeNotificationRepositoryImpl repository = new MallTradeNotificationRepositoryImpl();
+        ReflectionTestUtils.setField(repository, "dao", dao);
+        when(dao.enqueue(any())).thenReturn(1);
+        MallTradeNotificationService service = service(repository);
+
+        NotifyConfigVO mallA = NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.MQ)
+                .notifyExchange("groupbuy.internal.mall.trade").notifyMQ("mall.mall-a.#").build();
+        NotifyConfigVO mallB = NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.MQ)
+                .notifyExchange("groupbuy.internal.mall.trade").notifyMQ("mall.mall-b.#").build();
+        service.enqueueTeamCompleted(OWNER, 1L, "TEAM1", List.of("order1"), mallA);
+        service.enqueueTeamTimeout(OWNER, 1L, "TEAM2", List.of("order2"), mallA);
+        service.enqueueOrderClose(OWNER, 1L, "TEAM1", "ORDER1", "order1", mallA);
+        var ownerB = ActivityOwnerVO.merchant("mall-b", "merchant-b");
+        service.enqueueTeamCompleted(ownerB, 1L, "TEAM3", List.of("order3"), mallB);
+        assertThrows(IllegalStateException.class,
+                () -> service.enqueueTeamCompleted(ownerB, 1L, "TEAM4", List.of("order4"), mallA));
+
+        ArgumentCaptor<MallNotifyTask> tasks = ArgumentCaptor.forClass(MallNotifyTask.class);
+        verify(dao, times(4)).enqueue(tasks.capture());
+        assertTrue(tasks.getAllValues().stream()
+                .allMatch(task -> "groupbuy.internal.mall.trade".equals(task.getNotifyExchange())));
+        assertEquals(List.of("mall.mall-a.team.completed", "mall.mall-a.team.timeout",
+                        "mall.mall-a.order.close-required", "mall.mall-b.team.completed"),
+                tasks.getAllValues().stream().map(MallNotifyTask::getNotifyMQ).toList());
+    }
+
+    @Test
     public void virtualTeamWebhookKeepsItsExistingEventTypeAndListsOnlyFulfillmentOrders() {
         MallNotifyTaskDao dao = mock(MallNotifyTaskDao.class);
         MallTradeNotificationRepositoryImpl repository = new MallTradeNotificationRepositoryImpl();

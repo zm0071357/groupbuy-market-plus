@@ -1,5 +1,8 @@
 package groupbuy.ops.infrastructure.gateway;
 
+import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
+import groupbuy.ops.domain.mall.management.model.valobj.MallNotificationConfigVO;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort;
@@ -94,8 +97,12 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
         }
     }
 
-    /** 按商城编号读取当前启用状态及已登记的回调地址。 */
+    /** 供已有商城授权与商铺回调流程查询服务端持有的商城编号。 */
     public Optional<CoreMallProfileResponseDTO> findProfile(String mallId) {
+        return findProfile(mallId, OpsPlatformEnum.EXTERNAL).or(() -> findProfile(mallId, OpsPlatformEnum.INTERNAL));
+    }
+
+    private Optional<CoreMallProfileResponseDTO> findProfile(String mallId, OpsPlatformEnum scope) {
         if (baseUrl == null || token.length() < 32 || !token.chars().allMatch(ch -> ch >= 33 && ch <= 126)
                 || mallId == null || !mallId.matches("[a-z0-9][a-z0-9_-]{0,31}")) {
             throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
@@ -107,6 +114,7 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
             connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
             connection.setReadTimeout(IO_TIMEOUT_MILLIS);
             connection.setRequestProperty("Authorization", "Bearer " + token);
+            connection.setRequestProperty("X-Ops-Mall-Scope", scope.name());
             int status = connection.getResponseCode();
             if (status == 404) {
                 return Optional.empty();
@@ -140,53 +148,116 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
     }
 
     @Override
-    public List<MallVO> listMalls(String afterMallId, int limit) {
+    public List<MallVO> listMalls(OpsPlatformEnum scope, Long ownerAccountId, String afterMallId, int limit) {
         if (afterMallId == null || (!afterMallId.isEmpty() && !MALL_ID.matcher(afterMallId).matches())
                 || limit < 1 || limit > 100) {
             throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER);
         }
-        JsonNode data = manage("GET", MALLS_PATH + "?afterMallId=" + afterMallId + "&limit=" + limit, null);
+        String path = MALLS_PATH + "?afterMallId=" + afterMallId + "&limit=" + limit;
+        if (ownerAccountId != null) {
+            path += "&ownerAccountId=" + ownerAccountId;
+        }
+        JsonNode data = manage("GET", path, null, scope);
         if (!data.isArray() || data.size() > limit) {
             throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
         }
         List<MallVO> rows = new ArrayList<>(data.size());
         for (JsonNode row : data) {
-            String mallId = row.path("mallId").asText();
-            if (!MALL_ID.matcher(mallId).matches()
-                    || !row.path("enabled").isBoolean() || !row.path("name").isTextual()) {
-                throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
-            }
-            rows.add(new MallVO(mallId, row.path("name").textValue(), row.path("enabled").booleanValue()));
+            rows.add(toMall(row, scope, ownerAccountId, "callbackUrl"));
         }
         return List.copyOf(rows);
     }
 
     @Override
-    public CredentialVO registerMall(String mallId, String name) {
-        JsonNode payload = mapper.createObjectNode().put("mallId", mallId).put("name", name);
-        return issuedCredential(manage("POST", MALLS_PATH, payload), mallId);
+    public MallVO findMall(OpsPlatformEnum scope, Long ownerAccountId, String mallId) {
+        String path = withOwner(mallPath(mallId), ownerAccountId);
+        MallVO mall = toMall(manage("GET", path, null, scope), scope, ownerAccountId, "tradeCallbackUrl");
+        if (!mallId.equals(mall.mallId())) {
+            throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+        }
+        return mall;
+    }
+
+    private MallVO toMall(JsonNode row, OpsPlatformEnum scope, Long ownerAccountId, String callbackField) {
+        String mallId = row.path("mallId").asText();
+        if (!MALL_ID.matcher(mallId).matches() || !row.path("enabled").isBoolean() || !row.path("name").isTextual()) {
+            throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+        }
+        String returnedScope = row.path("scope").asText(OpsPlatformEnum.EXTERNAL.name());
+        String notifyType = row.path("notifyType").asText(MallNotificationConfigVO.HTTP);
+        if (!scope.name().equals(returnedScope) || (!MallNotificationConfigVO.HTTP.equals(notifyType)
+                && (scope != OpsPlatformEnum.INTERNAL || !MallNotificationConfigVO.MQ.equals(notifyType)))) {
+            throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+        }
+        boolean internal = scope == OpsPlatformEnum.INTERNAL;
+        Long returnedOwner = row.path("ownerAccountId").isIntegralNumber() && row.path("ownerAccountId").canConvertToLong()
+                ? row.path("ownerAccountId").longValue() : null;
+        if (ownerAccountId != null && !ownerAccountId.equals(returnedOwner)) {
+            throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+        }
+        return new MallVO(mallId, row.path("name").textValue(), row.path("enabled").booleanValue(),
+                scope, notifyType, internal ? row.path(callbackField).textValue() : null,
+                internal ? row.path("mqExchange").textValue() : null,
+                internal ? row.path("mqRoutingKey").textValue() : null, internal ? returnedOwner : null);
     }
 
     @Override
-    public void renameMall(String mallId, String name) {
-        manage("PUT", mallOperation(mallId, "profile"), Map.of("name", name));
+    public CredentialVO registerMall(OpsPlatformEnum scope, String mallId, String name, Long ownerAccountId, MallNotificationConfigVO notify) {
+        ObjectNode payload = mapper.createObjectNode().put("mallId", mallId).put("name", name);
+        if (ownerAccountId != null) {
+            payload.put("ownerAccountId", ownerAccountId);
+        }
+        writeNotification(payload, notify);
+        return issuedCredential(manage("POST", MALLS_PATH, payload, scope), mallId);
     }
 
     @Override
-    public void setMallEnabled(String mallId, boolean enabled) {
-        manage("PUT", mallOperation(mallId, "enabled"), Map.of("enabled", enabled));
+    public void updateMall(OpsPlatformEnum scope, Long ownerAccountId, String mallId, String name, MallNotificationConfigVO notify) {
+        ObjectNode payload = mapper.createObjectNode().put("name", name);
+        writeNotification(payload, notify);
+        manage("PUT", withOwner(mallOperation(mallId, "profile"), ownerAccountId), payload, scope);
     }
 
     @Override
-    public CredentialVO rotateMallCredential(String mallId) {
-        return issuedCredential(manage("POST", mallOperation(mallId, "rotate-credential"), null), mallId);
+    public void updateMallNotification(OpsPlatformEnum scope, Long ownerAccountId, String mallId, MallNotificationConfigVO notify) {
+        ObjectNode payload = mapper.createObjectNode();
+        writeNotification(payload, notify);
+        manage("PUT", withOwner(mallOperation(mallId, "notification"), ownerAccountId), payload, scope);
+    }
+
+    private static void writeNotification(ObjectNode payload, MallNotificationConfigVO notify) {
+        if (notify == null) {
+            return;
+        }
+        payload.put("notifyType", notify.notifyType());
+        if (MallNotificationConfigVO.HTTP.equals(notify.notifyType())) {
+            payload.put("callbackUrl", notify.callbackUrl());
+        }
+    }
+
+    @Override
+    public void setMallEnabled(OpsPlatformEnum scope, String mallId, boolean enabled) {
+        manage("PUT", mallOperation(mallId, "enabled"), Map.of("enabled", enabled), scope);
+    }
+
+    @Override
+    public CredentialVO rotateMallCredential(OpsPlatformEnum scope, String mallId) {
+        return issuedCredential(manage("POST", mallOperation(mallId, "rotate-credential"), null, scope), mallId);
     }
 
     private String mallOperation(String mallId, String operation) {
+        return mallPath(mallId) + "/" + operation;
+    }
+
+    private String mallPath(String mallId) {
         if (mallId == null || !MALL_ID.matcher(mallId).matches()) {
             throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER);
         }
-        return MALLS_PATH + "/" + mallId + "/" + operation;
+        return MALLS_PATH + "/" + mallId;
+    }
+
+    private String withOwner(String path, Long ownerAccountId) {
+        return ownerAccountId == null ? path : path + "?ownerAccountId=" + ownerAccountId;
     }
 
     private CredentialVO issuedCredential(JsonNode data, String expectedMallId) {
@@ -197,8 +268,8 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
         return new CredentialVO(expectedMallId, issued.textValue());
     }
 
-    private JsonNode manage(String method, String path, Object payload) {
-        JsonNode envelope = management.exchange(mapper, method, path, payload);
+    private JsonNode manage(String method, String path, Object payload, OpsPlatformEnum scope) {
+        JsonNode envelope = management.exchange(mapper, method, path, payload, scope.name());
         String code = envelope.path("code").textValue();
         if (!"0000".equals(code)) {
             throw new OpsException(switch (code) {

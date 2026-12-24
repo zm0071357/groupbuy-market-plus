@@ -1,5 +1,7 @@
 package groupbuy.ops.trigger.http.security;
 
+import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
+import groupbuy.ops.api.account.ops.OpsAuthApi;
 import groupbuy.ops.cases.IOpsSystemCaseService;
 import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 import groupbuy.ops.types.OpsErrorCodeEnum;
@@ -26,10 +28,34 @@ public final class OpsSessionInterceptor implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (handler instanceof HandlerMethod) {
             String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-            SessionIdentityVO identity = system.current(BearerAuthorization.token(authorization));
+            String token = BearerAuthorization.token(authorization);
+            OpsPlatformEnum platform = requestedPlatform(request.getHeader(OpsAuthApi.PLATFORM_HEADER));
+            SessionIdentityVO identity = platform == OpsPlatformEnum.EXTERNAL
+                    ? system.current(token) : system.current(token, platform);
             request.setAttribute(IDENTITY_ATTRIBUTE, identity);
         }
         return true;
+    }
+
+    /** 读取入口声明，旧请求默认从开放平台发起。 */
+    public static OpsPlatformEnum requestedPlatform(String platform) {
+        if (platform == null) {
+            return OpsPlatformEnum.EXTERNAL;
+        }
+        try {
+            return OpsPlatformEnum.valueOf(platform);
+        } catch (IllegalArgumentException invalid) {
+            throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER);
+        }
+    }
+
+    /** 只向开放平台会话开放外部入驻和审核。 */
+    public static SessionIdentityVO requireExternalIdentity() {
+        SessionIdentityVO identity = requireIdentity();
+        if (identity.platform() != OpsPlatformEnum.EXTERNAL) {
+            throw new OpsException(OpsErrorCodeEnum.FORBIDDEN);
+        }
+        return identity;
     }
 
     /** 返回已认证的操作员 ID，供日志关联，未认证时为空。 */

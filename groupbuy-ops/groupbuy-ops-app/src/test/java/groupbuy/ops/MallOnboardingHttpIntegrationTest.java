@@ -52,7 +52,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 + "classpath:db/migration/2026-12-07-1-mall-onboarding.sql,"
                 + "classpath:db/migration/2026-12-07-3-ops-platform-permissions.sql,"
                 + "classpath:db/migration/2026-12-08-1-mall-onboarding-restore.sql,"
-                + "classpath:db/migration/2026-12-09-1-platform-login-identity.sql",
+                + "classpath:db/migration/2026-12-09-1-platform-login-identity.sql,"
+                + "classpath:db/migration/2026-12-24-1-ops-internal-platform-access.sql,"
+                + "classpath:db/migration/2026-12-24-2-ops-internal-developer.sql",
         "spring.sql.init.data-locations=classpath:db/migration/2026-12-19-1-developer-mall-application.sql",
         "groupbuy.ops.merchant-service-token=merchant-service-onboarding-test-only",
         "groupbuy.ops.bootstrap.username=onboarding-test-admin",
@@ -70,6 +72,7 @@ class MallOnboardingHttpIntegrationTest {
 
     private static final String CORE_TOKEN = "core-admin-onboarding-test-only-token";
     private static final ObjectMapper CORE_MAPPER = new ObjectMapper();
+    private static final AtomicLong INTERNAL_OWNER = new AtomicLong();
     private static final AtomicLong CORE_MALL_IDS = new AtomicLong(7_000_000_000L);
     private static final Map<String, JsonNode> REGISTRATIONS = new ConcurrentHashMap<>();
     private static final List<String> MANAGED_CORE_REQUESTS = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -369,6 +372,98 @@ class MallOnboardingHttpIntegrationTest {
     }
 
     @Test
+    void internalMallRegistrationBindsAnEnabledDeveloperAndRestrictsTheirAccess() throws Exception {
+        String noOwner = """
+                {"mallId":"internal-test-mall","name":"内部商城","notifyType":"MQ"}
+                """;
+        String external = admin();
+        mvc.perform(post(MANAGED).header("Authorization", external)
+                        .header("X-Ops-Mall-Scope", "INTERNAL").contentType(APPLICATION_JSON).content(noOwner))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(MANAGED + "/internal-developers").header("Authorization", external))
+                .andExpect(status().isForbidden());
+
+        String internal = internalLogin("onboarding-test-admin", "onboarding-admin-test-pass");
+        mvc.perform(post(MANAGED).header("Authorization", internal).header("X-Ops-Platform", "INTERNAL")
+                        .contentType(APPLICATION_JSON).content(noOwner))
+                .andExpect(status().isBadRequest());
+        long owner = data(mvc.perform(post("/ops/api/v1/system/users").header("Authorization", internal)
+                        .header("X-Ops-Platform", "INTERNAL").contentType(APPLICATION_JSON).content("""
+                                {"username":"internal-test-owner","displayName":"联调负责人",
+                                 "password":"owner-password","roles":["INTERNAL_DEVELOPER"]}
+                                """)).andExpect(status().isOk())).path("id").asLong();
+        mvc.perform(get(MANAGED + "/internal-developers").param("query", "负责人")
+                        .header("Authorization", internal).header("X-Ops-Platform", "INTERNAL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value((int) owner))
+                .andExpect(jsonPath("$.data[0].username").value("internal-test-owner"));
+        String request = """
+                {"mallId":"internal-test-mall","name":"内部商城","ownerAccountId":%d}
+                """;
+        mvc.perform(post(MANAGED).header("Authorization", internal).header("X-Ops-Platform", "INTERNAL")
+                        .contentType(APPLICATION_JSON).content(request.formatted(Long.MAX_VALUE)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(MANAGED).header("Authorization", internal).header("X-Ops-Platform", "INTERNAL")
+                        .header("X-Ops-Mall-Scope", "EXTERNAL").contentType(APPLICATION_JSON).content(request.formatted(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.mallId").value("internal-test-mall"));
+        assertThat(INTERNAL_OWNER.get()).isEqualTo(owner);
+        mvc.perform(post(MANAGED).header("Authorization", internal).header("X-Ops-Platform", "INTERNAL")
+                        .contentType(APPLICATION_JSON).content("""
+                                {"mallId":"another-internal-mall","name":"越步配置","ownerAccountId":%d,"notifyType":"MQ"}
+                                """.formatted(owner)))
+                .andExpect(status().isBadRequest());
+
+        String developer = internalLogin("internal-test-owner", "owner-password");
+        mvc.perform(get(MANAGED).param("ownerAccountId", Long.toString(owner + 1))
+                        .header("Authorization", developer).header("X-Ops-Platform", "INTERNAL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].scope").value("INTERNAL"))
+                .andExpect(jsonPath("$.data[0].ownerAccountId").value((int) owner))
+                .andExpect(jsonPath("$.data[0].notifyType").value("MQ"))
+                .andExpect(jsonPath("$.data[0].mqRoutingKey").value("mall.internal-test-mall.#"));
+        mvc.perform(get(MANAGED + "/internal-test-mall").param("ownerAccountId", Long.toString(owner + 1))
+                        .header("Authorization", developer).header("X-Ops-Platform", "INTERNAL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.callbackUrl").value("https://trade.example.test/notify"))
+                .andExpect(jsonPath("$.data.ownerAccountId").value((int) owner));
+        mvc.perform(get(MANAGED + "/other-internal-mall")
+                        .header("Authorization", developer).header("X-Ops-Platform", "INTERNAL"))
+                .andExpect(status().isNotFound());
+        mvc.perform(put(MANAGED + "/internal-test-mall/profile")
+                        .header("Authorization", developer).header("X-Ops-Platform", "INTERNAL")
+                        .contentType(APPLICATION_JSON).content("""
+                                {"name":"负责人维护资料"}
+                                """))
+                .andExpect(status().isOk());
+        mvc.perform(put(MANAGED + "/internal-test-mall/notification")
+                        .header("Authorization", developer).header("X-Ops-Platform", "INTERNAL")
+                        .contentType(APPLICATION_JSON).content("{\"notifyType\":\"MQ\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(put(MANAGED + "/other-internal-mall/notification")
+                        .header("Authorization", developer).header("X-Ops-Platform", "INTERNAL")
+                        .contentType(APPLICATION_JSON).content("""
+                                {"notifyType":"MQ"}
+                                """))
+                .andExpect(status().isNotFound());
+        mvc.perform(put(MANAGED + "/internal-test-mall/enabled")
+                        .header("Authorization", developer).header("X-Ops-Platform", "INTERNAL")
+                        .contentType(APPLICATION_JSON).content("{\"enabled\":false}"))
+                .andExpect(status().isForbidden());
+    }
+
+    private MockHttpServletRequestBuilder internalRequest(MockHttpServletRequestBuilder request, String token) {
+        return request.header("X-Ops-Platform", "INTERNAL").header("Authorization", token)
+                .contentType(APPLICATION_JSON);
+    }
+
+    private String internalLogin(String username, String password) throws Exception {
+        JsonNode result = data(mvc.perform(post("/ops/api/v1/auth/login").header("X-Ops-Platform", "INTERNAL")
+                        .contentType(APPLICATION_JSON).content(mapper.writeValueAsBytes(Map.of(
+                                "username", username, "password", password)))).andExpect(status().isOk()));
+        return "Bearer " + result.path("token").asText();
+    }
+
+    @Test
     void platformOperationsCannotManageMallGameplay() throws Exception {
         var operator = createManagedUser("gameplay-operator", "OPERATOR");
         String operatorToken = "Bearer " + operator.path("token").asText();
@@ -524,6 +619,47 @@ class MallOnboardingHttpIntegrationTest {
             String method = exchange.getRequestMethod();
             String path = exchange.getRequestURI().getPath();
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if ("INTERNAL".equals(exchange.getRequestHeaders().getFirst("X-Ops-Mall-Scope"))) {
+                String query = exchange.getRequestURI().getQuery();
+                if ("POST".equals(method)) {
+                    var request = CORE_MAPPER.readTree(body);
+                    long owner = request.path("ownerAccountId").asLong();
+                    if (owner <= 0 || request.has("notifyType") || request.has("callbackUrl")
+                            || request.has("mqExchange") || request.has("mqRoutingKey")) {
+                        exchange.sendResponseHeaders(400, -1);
+                        return;
+                    }
+                    INTERNAL_OWNER.set(owner);
+                    respond(exchange, """
+                            {"code":"0000","data":{"mallId":"internal-test-mall","token":"internal-test-credential"}}
+                            """);
+                } else if ("GET".equals(method) && query != null
+                        && query.endsWith("&ownerAccountId=" + INTERNAL_OWNER.get())) {
+                    respond(exchange, """
+                            {"code":"0000","data":[{"mallId":"internal-test-mall","name":"内部商城",
+                            "enabled":true,"scope":"INTERNAL","notifyType":"MQ","ownerAccountId":%d,
+                            "mqExchange":"mall.exchange","mqRoutingKey":"mall.internal-test-mall.#"}]}
+                            """.formatted(INTERNAL_OWNER.get()));
+                } else if ("GET".equals(method) && ("ownerAccountId=" + INTERNAL_OWNER.get()).equals(query)
+                        && path.endsWith("/internal-test-mall")) {
+                    respond(exchange, """
+                            {"code":"0000","data":{"mallId":"internal-test-mall","name":"内部商城",
+                            "enabled":true,"scope":"INTERNAL","notifyType":"HTTP","ownerAccountId":%d,
+                            "callbackUrl":"https://onboarding.example.test/verify",
+                            "tradeCallbackUrl":"https://trade.example.test/notify"}}
+                            """.formatted(INTERNAL_OWNER.get()));
+                } else if ("PUT".equals(method) && ("ownerAccountId=" + INTERNAL_OWNER.get()).equals(query)
+                        && path.endsWith("/internal-test-mall/profile") && !CORE_MAPPER.readTree(body).has("notifyType")) {
+                    respond(exchange, "{\"code\":\"0000\"}");
+                } else if ("PUT".equals(method) && ("ownerAccountId=" + INTERNAL_OWNER.get()).equals(query)
+                        && path.endsWith("/internal-test-mall/notification")
+                        && CORE_MAPPER.readTree(body).equals(CORE_MAPPER.readTree("{\"notifyType\":\"MQ\"}"))) {
+                    respond(exchange, "{\"code\":\"0000\"}");
+                } else {
+                    respond(exchange, "{\"code\":\"0004\"}");
+                }
+                return;
+            }
             MANAGED_CORE_REQUESTS.add(method + " " + path + " " + body);
             String data = switch (method) {
                 case "GET" -> """

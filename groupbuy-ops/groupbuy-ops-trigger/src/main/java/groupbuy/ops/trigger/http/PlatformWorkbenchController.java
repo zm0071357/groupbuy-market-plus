@@ -21,7 +21,7 @@ public class PlatformWorkbenchController {
 
     @GetMapping
     public ResponseEntity<Response<Inbox>> inbox() {
-        var result = workbench.inbox(OpsSessionInterceptor.requireIdentity());
+        var result = workbench.inbox(OpsSessionInterceptor.requireExternalIdentity());
         return ok(new Inbox(result.pendingReview(), result.pendingActivation()));
     }
 
@@ -29,7 +29,7 @@ public class PlatformWorkbenchController {
     public ResponseEntity<Response<QueuePage>> queue(@RequestParam("status") String status,
             @RequestParam(value = "afterId", required = false) String afterId,
             @RequestParam(value = "limit", defaultValue = "20") int limit) {
-        var result = workbench.queue(OpsSessionInterceptor.requireIdentity(), status, afterId, limit);
+        var result = workbench.queue(OpsSessionInterceptor.requireExternalIdentity(), status, afterId, limit);
         return ok(new QueuePage(result.items().stream().map(item ->
                 new QueueItem(item.id(), item.name(), item.applicantName(), item.queuedAt())).toList(), result.nextAfterId()));
     }

@@ -26,8 +26,9 @@ import DeveloperMallsView from './views/developer/DeveloperMallsView.vue'
 import DeveloperMallView from './views/developer/DeveloperMallView.vue'
 import DeveloperCollaborationView from './views/developer/DeveloperCollaborationView.vue'
 import DeveloperMallRecoveryView from './views/DeveloperMallRecoveryView.vue'
-import { WORKFLOW_PERMISSIONS } from './api/ops'
+import { CONFIG_PERMISSIONS, WORKFLOW_PERMISSIONS } from './api/ops'
 import { ALL_NAVIGATION, canAccessNavigation } from './system-navigation'
+import { isInternalPlatform, platformName } from './platform'
 
 const workbenchViews = {
   users: UsersView, roles: RolesView, permissions: PermissionsView, menus: MenusView,
@@ -39,14 +40,39 @@ const workbenchViews = {
 export function createOpsRouter(pinia: Pinia) {
   const session = useSessionStore(pinia)
   const router = createRouter({
-    history: createWebHistory(),
+    history: createWebHistory(isInternalPlatform ? '/internal/' : '/'),
     scrollBehavior(to, from, savedPosition) {
       if (savedPosition) return savedPosition
       if (to.meta.portalAuth || from.meta.portalAuth) return
       if (to.name === 'portal-docs' && to.hash) return { el: to.hash }
       if (to.meta.portal && to.path !== from.path) return { top: 0 }
     },
-    routes: [
+    routes: isInternalPlatform ? [
+      { path: '/login', name: 'login', component: () => import('./views/InternalLoginView.vue'), meta: { title: '登录' } },
+      { path: '/session-unavailable', name: 'session-error', component: SessionErrorView, meta: { title: '连接失败' } },
+      {
+        path: '/',
+        component: ConsoleLayout,
+        meta: { authenticated: true },
+        children: [
+          { path: '', name: 'home', component: AccountView },
+          { path: 'account', name: 'account', component: AccountView, meta: { title: '我的账号' } },
+          {
+            path: 'onboarding/malls/:mallId/notification',
+            name: 'mall-notification',
+            component: () => import('./views/MallNotificationView.vue'),
+            meta: { title: '接入配置', section: '商城管理', permission: CONFIG_PERMISSIONS.mallUpdate, mallManagement: true },
+          },
+          ...ALL_NAVIGATION.map(item => ({
+            name: item.name,
+            path: item.path,
+            component: workbenchViews[item.name],
+            meta: { title: item.label, section: item.section },
+          })),
+        ],
+      },
+      { path: '/:pathMatch(.*)*', redirect: { name: 'home' } },
+    ] : [
       {
         path: '/',
         component: PortalLayout,
@@ -185,7 +211,7 @@ export function createOpsRouter(pinia: Pinia) {
   })
 
   router.afterEach(to => {
-    document.title = to.meta.title ? `${to.meta.title} · 团一团开放平台` : '团一团开放平台'
+    document.title = to.meta.title ? `${to.meta.title} · 团一团${platformName}` : `团一团${platformName}`
   })
 
   return router

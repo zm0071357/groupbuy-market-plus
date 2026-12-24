@@ -2,6 +2,7 @@ package groupbuy.market.plus.infrastructure.adapter.repository;
 
 import com.alibaba.fastjson2.JSON;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.mall.model.valobj.MallNotificationConfigVO;
 import groupbuy.market.plus.domain.trade.adapter.repository.MallTradeNotificationRepository;
 import groupbuy.market.plus.domain.trade.model.valobj.MallNotifyTaskVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
@@ -43,6 +44,14 @@ public class MallTradeNotificationRepositoryImpl implements MallTradeNotificatio
         }
         if (!http && (exchange == null || exchange.isBlank() || routingKey == null || routingKey.isBlank())) {
             throw new IllegalStateException("组队未绑定完整的 MQ 回调目标");
+        }
+        if (!http && routingKey.endsWith(".#")) {
+            // 新组队快照保存商城绑定，任务落库前补全事件；旧精确路由继续原样发送。
+            String expectedBinding = MallNotificationConfigVO.topicBindingKey(event.mallId());
+            if (!routingKey.equals(expectedBinding)) {
+                throw new IllegalStateException("组队的 MQ 路由不属于当前商城");
+            }
+            routingKey = routingKey.substring(0, routingKey.length() - 1) + event.type().routingSuffix();
         }
         String payload = JSON.toJSONString(event);
         MallNotifyTask task = MallNotifyTask.builder().eventId(event.eventId()).mallId(event.mallId())

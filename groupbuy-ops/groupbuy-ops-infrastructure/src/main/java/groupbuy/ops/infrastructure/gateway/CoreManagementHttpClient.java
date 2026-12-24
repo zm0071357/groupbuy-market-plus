@@ -27,6 +27,11 @@ final class CoreManagementHttpClient {
 
     /** 请求核心并读取业务响应。连接中断或响应异常时，写入结果需要由调用方确认。 */
     JsonNode exchange(ObjectMapper mapper, String method, String path, Object payload) {
+        return exchange(mapper, method, path, payload, null);
+    }
+
+    /** 商城管理由运营会话许可发送归属，通用管理接口无需该头。 */
+    JsonNode exchange(ObjectMapper mapper, String method, String path, Object payload, String scope) {
         if (baseUrl == null || token == null || token.length() < 32 || token.chars().anyMatch(ch -> ch < 33 || ch > 126)) {
             throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
         }
@@ -40,6 +45,9 @@ final class CoreManagementHttpClient {
             connection.setReadTimeout(IO_TIMEOUT_MILLIS);
             connection.setRequestMethod(method);
             connection.setRequestProperty("Authorization", "Bearer " + token);
+            if (scope != null) {
+                connection.setRequestProperty("X-Ops-Mall-Scope", scope);
+            }
             if (write) {
                 byte[] bytes = payload == null ? new byte[0] : mapper.writeValueAsBytes(payload);
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");

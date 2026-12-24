@@ -1,5 +1,6 @@
 package groupbuy.ops.domain.activity.enforcement.adapter.repository;
 
+import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
 import groupbuy.ops.domain.activity.campaign.adapter.port.CampaignSkuEnforcementPort;
 import groupbuy.ops.domain.activity.enforcement.model.valobj.ActivityEnforcementModels.*;
 
@@ -10,7 +11,11 @@ import java.util.function.Supplier;
 
 /** 平台监管的候选活动和持久化处置任务。 */
 public interface ActivityEnforcementRepository extends CampaignSkuEnforcementPort {
-    List<View> list(String mallId, String merchantId, Type type, String keyword, Instant now, int offset, int limit);
+    List<View> list(OpsPlatformEnum scope, String mallId, String merchantId, Type type, String keyword,
+                    Instant now, int offset, int limit);
+
+    /** 按平台范围校验商城的监管归属。 */
+    boolean mallBelongsToPlatform(OpsPlatformEnum scope, String mallId);
 
     Optional<View> view(Key key);
 

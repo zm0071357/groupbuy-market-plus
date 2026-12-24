@@ -1,5 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
+import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
 import groupbuy.ops.domain.activity.enforcement.adapter.repository.ActivityEnforcementRepository;
 import groupbuy.ops.domain.activity.enforcement.model.valobj.ActivityEnforcementModels.*;
 import groupbuy.ops.infrastructure.dao.ActivityEnforcementDao;
@@ -27,14 +28,20 @@ public class ActivityEnforcementRepositoryAdapter implements ActivityEnforcement
     }
 
     @Override
-    public List<View> list(String mallId, String merchantId, Type type, String keyword, Instant now, int offset, int limit) {
-        return dao.list(mallId, merchantId, type, keyword, now, null, offset, limit)
+    public List<View> list(OpsPlatformEnum scope, String mallId, String merchantId, Type type, String keyword,
+                           Instant now, int offset, int limit) {
+        return dao.list(scope, mallId, merchantId, type, keyword, now, null, offset, limit)
                 .stream().map(ActivityEnforcementRepositoryAdapter::viewOf).toList();
     }
 
     @Override
+    public boolean mallBelongsToPlatform(OpsPlatformEnum scope, String mallId) {
+        return dao.mallBelongsToPlatform(scope, mallId);
+    }
+
+    @Override
     public Optional<View> view(Key key) {
-        return dao.list(key.mallId(), key.merchantId(), key.type(), null, null, key, 0, 1)
+        return dao.list(null, key.mallId(), key.merchantId(), key.type(), null, null, key, 0, 1)
                 .stream().findFirst().map(ActivityEnforcementRepositoryAdapter::viewOf);
     }
 

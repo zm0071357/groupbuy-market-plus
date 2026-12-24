@@ -3,6 +3,8 @@ package groupbuy.market.plus.test.unit.mall;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.market.plus.domain.mall.adapter.repository.MallAccessRepository;
 import groupbuy.market.plus.domain.mall.model.entity.MallConnectionEntity;
+import groupbuy.market.plus.domain.mall.model.valobj.MallNotificationConfigVO;
+import groupbuy.market.plus.domain.mall.model.valobj.MallScope;
 import groupbuy.market.plus.domain.mall.service.MallAccessService;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
 import groupbuy.market.plus.trigger.http.MallAccessAdminController;
@@ -33,6 +35,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -84,6 +87,68 @@ public class MallAccessHttpUnitTest {
     }
 
     @Test
+    public void refusesMqConfigurationOnTheExternalPlatform() throws Exception {
+        try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());
+            context.register(TestConfig.class);
+            context.refresh();
+
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            mvc.perform(post("/admin/group-buy/malls").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
+                            .contentType(MediaType.APPLICATION_JSON).content("""
+                                    {"mallId":"external-mall","name":"外部商城","notifyType":"MQ",
+                                     "mqExchange":"mall.events","mqRoutingKey":"external-mall.trade"}
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("0002"));
+        }
+    }
+
+    @Test
+    public void internalRegistrationAndNotificationConfigurationUseSeparateOperations() throws Exception {
+        try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());
+            context.register(TestConfig.class);
+            context.refresh();
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            MallAccessRepository repository = context.getBean(MallAccessRepository.class);
+
+            var config = new MallNotificationConfigVO("MQ", null, "groupbuy.internal.mall.trade", "mall.internal-mall.#");
+            var mall = new MallConnectionEntity("internal-mall", "内部商城", true, null, MallScope.INTERNAL, config, 42L);
+            when(repository.findByMallId("internal-mall")).thenReturn(mall);
+            when(repository.list(MallScope.INTERNAL, 42L, "", 20)).thenReturn(List.of(mall));
+            when(repository.updateProfile(MallScope.INTERNAL, 42L, "internal-mall", null, config)).thenReturn(true);
+
+            mvc.perform(post("/admin/group-buy/malls").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
+                            .header("X-Ops-Mall-Scope", "INTERNAL")
+                            .contentType(MediaType.APPLICATION_JSON).content("""
+                                    {"mallId":"internal-mall","name":"内部商城","ownerAccountId":42}
+                                    """))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"));
+            var registered = new MallConnectionEntity("internal-mall", "内部商城", true, null, MallScope.INTERNAL,
+                    new MallNotificationConfigVO("HTTP", null, null, null), 42L);
+            verify(repository).register(eq(registered), anyString());
+            mvc.perform(put("/admin/group-buy/malls/internal-mall/notification")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
+                            .header("X-Ops-Mall-Scope", "INTERNAL").param("ownerAccountId", "42")
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"notifyType\":\"MQ\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("0000"));
+            verify(repository).updateProfile(MallScope.INTERNAL, 42L, "internal-mall", null, config);
+            mvc.perform(get("/admin/group-buy/malls/internal-mall").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN))
+                    .andExpect(status().isNotFound());
+            mvc.perform(get("/admin/group-buy/malls").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
+                            .header("X-Ops-Mall-Scope", "INTERNAL").param("ownerAccountId", "42"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].scope").value("INTERNAL"))
+                    .andExpect(jsonPath("$.data[0].mqRoutingKey").value("mall.internal-mall.#"))
+                    .andExpect(jsonPath("$.data[0].ownerAccountId").value(42));
+            mvc.perform(get("/admin/group-buy/malls/internal-mall")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
+                            .header("X-Ops-Mall-Scope", "INTERNAL").param("ownerAccountId", "43"))
+                    .andExpect(status().isNotFound());
+        }
+    }
+
+    @Test
     public void rotatingLegacyCredentialAcceptsOnlyTheNewCredential() throws Exception {
         try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
             context.setServletContext(new MockServletContext());
@@ -96,9 +161,9 @@ public class MallAccessHttpUnitTest {
                     MessageDigest.getInstance("SHA-256").digest(MALL_TOKEN.getBytes(StandardCharsets.US_ASCII))));
             when(repository.findActiveMallIdByCredentialHash(anyString()))
                     .thenAnswer(call -> storedDigest.get().equals(call.getArgument(0)) ? "mall-a" : null);
-            when(repository.rotateCredential(eq("mall-a"), anyString()))
+            when(repository.rotateCredential(eq(MallScope.EXTERNAL), isNull(), eq("mall-a"), anyString()))
                     .thenAnswer(call -> {
-                        storedDigest.set(call.getArgument(1));
+                        storedDigest.set(call.getArgument(3));
                         return true;
                     });
 
@@ -219,10 +284,10 @@ public class MallAccessHttpUnitTest {
             }
 
             MallAccessRepository repository = context.getBean(MallAccessRepository.class);
-            when(repository.list("", 20)).thenReturn(List.of(
+            when(repository.list(MallScope.EXTERNAL, null, "", 20)).thenReturn(List.of(
                     new MallConnectionEntity("mall-a", "试点商城", true, "https://mall.example.com/notify")));
-            when(repository.updateProfile("mall-a", "新名称")).thenReturn(true);
-            when(repository.updateEnabled("mall-a", false)).thenReturn(true);
+            when(repository.updateProfile(MallScope.EXTERNAL, null, "mall-a", "新名称", null)).thenReturn(true);
+            when(repository.updateEnabled(MallScope.EXTERNAL, null, "mall-a", false)).thenReturn(true);
 
             mvc.perform(get("/admin/group-buy/malls").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN))
                     .andExpect(status().isOk())
@@ -231,7 +296,7 @@ public class MallAccessHttpUnitTest {
             mvc.perform(put("/admin/group-buy/malls/mall-a/profile").header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
-                                    {"name":" 新名称 ","callbackUrl":"https://mall.example.com/notify","enabled":true}
+                                    {"name":" 新名称 ","enabled":true}
                                     """))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("0000"));
@@ -242,8 +307,8 @@ public class MallAccessHttpUnitTest {
                                     """))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("0000"));
-            verify(repository).updateProfile("mall-a", "新名称");
-            verify(repository).updateEnabled("mall-a", false);
+            verify(repository).updateProfile(MallScope.EXTERNAL, null, "mall-a", "新名称", null);
+            verify(repository).updateEnabled(MallScope.EXTERNAL, null, "mall-a", false);
         }
     }
 

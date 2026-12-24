@@ -21,23 +21,23 @@ public class OpsMallApplicationController implements OpsMallApplicationApi {
 
     @Override
     public Response<List<ApplicationResponseDTO>> list(String status, long afterId, int limit) {
-        return Response.success(onboarding.opsList(OpsSessionInterceptor.requireIdentity(), status, afterId, limit)
+        return Response.success(onboarding.opsList(OpsSessionInterceptor.requireExternalIdentity(), status, afterId, limit)
                 .stream().map(MallApplicationDtoAssembler::opsApplication).toList());
     }
 
     @Override
     public Response<ApplicationResponseDTO> detail(long id) {
-        return Response.success(opsApplication(onboarding.opsDetail(OpsSessionInterceptor.requireIdentity(), id)));
+        return Response.success(opsApplication(onboarding.opsDetail(OpsSessionInterceptor.requireExternalIdentity(), id)));
     }
 
     @Override
     public Response<ApplicationResponseDTO> approve(long id, ChangeRequestDTO request) {
-        return Response.success(opsApplication(onboarding.approve(OpsSessionInterceptor.requireIdentity(), id, request.version())));
+        return Response.success(opsApplication(onboarding.approve(OpsSessionInterceptor.requireExternalIdentity(), id, request.version())));
     }
 
     @Override
     public Response<ApplicationResponseDTO> reject(long id, RejectRequestDTO request) {
-        return Response.success(opsApplication(onboarding.reject(OpsSessionInterceptor.requireIdentity(), id, request.version(), request.reason())));
+        return Response.success(opsApplication(onboarding.reject(OpsSessionInterceptor.requireExternalIdentity(), id, request.version(), request.reason())));
     }
 
 }

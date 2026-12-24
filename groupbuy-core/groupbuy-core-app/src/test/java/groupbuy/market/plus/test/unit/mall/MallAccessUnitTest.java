@@ -2,6 +2,8 @@ package groupbuy.market.plus.test.unit.mall;
 
 import groupbuy.market.plus.domain.mall.adapter.repository.MallAccessRepository;
 import groupbuy.market.plus.domain.mall.model.entity.MallConnectionEntity;
+import groupbuy.market.plus.domain.mall.model.valobj.MallNotificationConfigVO;
+import groupbuy.market.plus.domain.mall.model.valobj.MallScope;
 import groupbuy.market.plus.domain.mall.service.MallAccessService;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
@@ -31,21 +33,21 @@ public class MallAccessUnitTest {
             when(repository.findMallIdByCredentialHash(digest)).thenReturn("mall-a");
             return null;
         }).when(repository).register(any(MallConnectionEntity.class), anyString());
-        String token = service.register("mall-a", "试点商城").token();
+        String token = service.register(MallScope.EXTERNAL, "mall-a", "试点商城", null, null).token();
         assertTrue(token.matches("[A-Za-z0-9_-]{32}"));
         assertEquals("mall-a", service.authenticate(token));
         assertEquals("mall-a", service.authenticateExistingTrade(token));
 
-        when(repository.rotateCredential(eq("mall-a"), anyString())).thenAnswer(call -> {
+        when(repository.rotateCredential(eq(MallScope.EXTERNAL), isNull(), eq("mall-a"), anyString())).thenAnswer(call -> {
             reset(repository);
-            String digest = call.getArgument(1);
+            String digest = call.getArgument(3);
             assertNotEquals(token, digest);
             assertTrue(digest.matches("[a-f0-9]{64}"));
             when(repository.findActiveMallIdByCredentialHash(digest)).thenReturn("mall-a");
             when(repository.findMallIdByCredentialHash(digest)).thenReturn("mall-a");
             return true;
         });
-        String replacement = service.rotateCredential("mall-a").token();
+        String replacement = service.rotateCredential(MallScope.EXTERNAL, null, "mall-a").token();
         assertTrue(replacement.matches("[A-Za-z0-9_-]{32}"));
         assertNotEquals(token, replacement);
         assertEquals("mall-a", service.authenticate(replacement));
@@ -129,6 +131,43 @@ public class MallAccessUnitTest {
                 .thenReturn(new MallConnectionEntity("mall-a", "试点商城", false, callback));
         assertEquals(ResponseCodeEnum.INDEX_EXCEPTION.getCode(), assertThrows(AppException.class,
                 () -> service.registerOnboarding(applicationId, "mall-a", "试点商城", callback)).getCode());
+    }
+
+    @Test
+    public void internalRegistrationRequiresADeveloperAndLeavesNotificationUnconfigured() {
+        var config = new MallNotificationConfigVO("MQ", null, null, null);
+        var manualRoute = new MallNotificationConfigVO("MQ", null, "mall.events", "mall-a.trade");
+        assertEquals(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(), assertThrows(AppException.class,
+                () -> service.register(MallScope.INTERNAL, "mall-a", "内部商城", config, null)).getCode());
+        assertEquals(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(), assertThrows(AppException.class,
+                () -> service.register(MallScope.INTERNAL, "mall-a", "内部商城", manualRoute, 42L)).getCode());
+        assertEquals(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(), assertThrows(AppException.class,
+                () -> service.register(MallScope.EXTERNAL, "mall-a", "外部商城", null, 42L)).getCode());
+        verifyNoInteractions(repository);
+
+        assertEquals(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(), assertThrows(AppException.class,
+                () -> service.register(MallScope.INTERNAL, "mall-a", "内部商城", config, 42L)).getCode());
+        assertEquals(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(), assertThrows(AppException.class,
+                () -> service.register(MallScope.INTERNAL, "mall-a", "内部商城",
+                        new MallNotificationConfigVO("HTTP", "https://mall.example.com/notify", null, null), 42L)).getCode());
+        assertNotNull(service.register(MallScope.INTERNAL, "mall-a", "内部商城", null, 42L).token());
+        verify(repository).register(argThat(mall -> mall.scope() == MallScope.INTERNAL
+                && Long.valueOf(42).equals(mall.ownerAccountId())
+                && mall.callbackUrl() == null
+                && mall.notificationConfig().equals(new MallNotificationConfigVO(
+                        "HTTP", null, null, null))), anyString());
+    }
+
+    @Test
+    public void internalMqDoesNotUseAReservedOrLegacyExchange() {
+        var config = new MallNotificationConfigVO("MQ", null, null, null);
+        ReflectionTestUtils.setField(service, "legacyExchange", "legacy.exchange");
+        for (String invalid : new String[]{"amq.topic", "legacy.exchange", " "}) {
+            ReflectionTestUtils.setField(service, "internalMqExchange", invalid);
+            assertEquals(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode(), assertThrows(AppException.class,
+                    () -> service.updateProfile(MallScope.INTERNAL, 42L, "mall-a", "内部商城", config)).getCode());
+        }
+        verifyNoInteractions(repository);
     }
 
     @Test

@@ -10,6 +10,7 @@ const roleDescriptions: Record<RoleCode, string> = {
   SUPER_ADMIN: '拥有全量权限，可以管理内部账号和分配角色。',
   DEVELOPER: '面向技术配置人员，业务权限随模块上线开放。',
   OPERATOR: '面向日常运营人员，业务权限随模块上线开放。',
+  INTERNAL_DEVELOPER: '通过内部平台维护本人负责的商城接入配置。',
 }
 
 const session = useSessionStore()

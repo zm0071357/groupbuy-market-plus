@@ -2,6 +2,8 @@ package groupbuy.market.plus.infrastructure.adapter.repository;
 
 import groupbuy.market.plus.domain.mall.adapter.repository.MallAccessRepository;
 import groupbuy.market.plus.domain.mall.model.entity.MallConnectionEntity;
+import groupbuy.market.plus.domain.mall.model.valobj.MallNotificationConfigVO;
+import groupbuy.market.plus.domain.mall.model.valobj.MallScope;
 import groupbuy.market.plus.infrastructure.dao.MallAccessDao;
 import groupbuy.market.plus.infrastructure.dao.po.MallConnection;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
@@ -43,46 +45,49 @@ public class MallAccessRepositoryImpl implements MallAccessRepository {
     @Override
     public MallConnectionEntity findByOnboardingId(String onboardingId) {
         MallConnection row = dao.findByOnboardingId(onboardingId);
-        return row == null ? null : new MallConnectionEntity(row.mallId(), row.name(), row.enabled(), row.callbackUrl());
+        return fromPO(row);
     }
 
     /** 按商城标识读取当前登记资料。 */
     @Override
     public MallConnectionEntity findByMallId(String mallId) {
         MallConnection row = dao.findByMallId(mallId);
-        return row == null ? null : new MallConnectionEntity(row.mallId(), row.name(), row.enabled(), row.callbackUrl());
+        return fromPO(row);
     }
 
     /** 查询一页接入配置。 */
     @Override
-    public List<MallConnectionEntity> list(String afterMallId, int limit) {
-        return dao.list(afterMallId, limit).stream().map(row ->
-                new MallConnectionEntity(row.mallId(), row.name(), row.enabled(), row.callbackUrl())).toList();
+    public List<MallConnectionEntity> list(MallScope scope, Long ownerAccountId, String afterMallId, int limit) {
+        return dao.list(scope.name(), ownerAccountId, afterMallId, limit).stream().map(this::fromPO).toList();
     }
 
     /** 更新基本配置，凭证摘要沿用原值。 */
     @Override
-    public boolean update(String mallId, String name, boolean enabled) {
-        return dao.update(mallId, name, enabled) == 1;
+    public boolean update(MallScope scope, Long ownerAccountId, String mallId, String name, boolean enabled) {
+        return dao.update(scope.name(), ownerAccountId, mallId, name, enabled) == 1;
     }
 
-    /** 仅修改商城名称。 */
+    /** 修改商城名称及提交的通知配置。 */
     @Override
-    public boolean updateProfile(String mallId, String name) {
-        return dao.updateProfile(mallId, name) == 1;
+    public boolean updateProfile(MallScope scope, Long ownerAccountId, String mallId, String name, MallNotificationConfigVO config) {
+        try {
+            return dao.updateProfile(scope.name(), ownerAccountId, mallId, name, config) == 1;
+        } catch (DuplicateKeyException exception) {
+            throw conflict();
+        }
     }
 
     /** 仅修改商城接入启停状态。 */
     @Override
-    public boolean updateEnabled(String mallId, boolean enabled) {
-        return dao.updateEnabled(mallId, enabled) == 1;
+    public boolean updateEnabled(MallScope scope, Long ownerAccountId, String mallId, boolean enabled) {
+        return dao.updateEnabled(scope.name(), ownerAccountId, mallId, enabled) == 1;
     }
 
     /** 替换指定商城的凭证摘要。 */
     @Override
-    public boolean rotateCredential(String mallId, String credentialHash) {
+    public boolean rotateCredential(MallScope scope, Long ownerAccountId, String mallId, String credentialHash) {
         try {
-            return dao.rotateCredential(mallId, credentialHash) == 1;
+            return dao.rotateCredential(scope.name(), ownerAccountId, mallId, credentialHash) == 1;
         } catch (DuplicateKeyException exception) {
             throw conflict();
         }
@@ -101,7 +106,17 @@ public class MallAccessRepositoryImpl implements MallAccessRepository {
     }
 
     private MallConnection toPO(MallConnectionEntity mall) {
-        return new MallConnection(mall.mallId(), mall.name(), mall.enabled(), mall.callbackUrl());
+        MallNotificationConfigVO config = mall.notificationConfig();
+        return new MallConnection(mall.mallId(), mall.name(), mall.enabled(), mall.callbackUrl(),
+                mall.scope().name(), config.notifyType(), config.callbackUrl(), config.mqExchange(), config.mqRoutingKey(), mall.ownerAccountId());
+    }
+
+    private MallConnectionEntity fromPO(MallConnection row) {
+        if (row == null) {
+            return null;
+        }
+        return new MallConnectionEntity(row.mallId(), row.name(), row.enabled(), row.callbackUrl(), MallScope.valueOf(row.scope()),
+                new MallNotificationConfigVO(row.notifyType(), row.tradeCallbackUrl(), row.mqExchange(), row.mqRoutingKey()), row.ownerAccountId());
     }
 
     private AppException conflict() {

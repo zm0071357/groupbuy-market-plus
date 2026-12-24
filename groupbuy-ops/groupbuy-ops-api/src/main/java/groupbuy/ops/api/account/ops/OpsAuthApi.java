@@ -18,10 +18,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public interface OpsAuthApi {
 
     String API_BASE = "/ops/api/v1";
+    String PLATFORM_HEADER = "X-Ops-Platform";
 
     /** 使用账号和密码签发会话。 */
     @PostMapping("/login")
-    ResponseEntity<Response<LoginResponseDTO>> login(@Valid @RequestBody LoginRequestDTO request);
+    ResponseEntity<Response<LoginResponseDTO>> login(@Valid @RequestBody LoginRequestDTO request,
+            @RequestHeader(value = PLATFORM_HEADER, required = false) String platform);
 
     /** 查询当前会话的身份及授权信息。 */
     @GetMapping("/me")

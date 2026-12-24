@@ -4,7 +4,9 @@ import { Check, Copy, LoaderCircle } from 'lucide-vue-next'
 import { OpsApiError, opsApi, type MallCredential } from '../../api/ops'
 import Button from '../ui/Button.vue'
 import ConfigDialog from './ConfigDialog.vue'
+import InternalMallOwnerPicker from './InternalMallOwnerPicker.vue'
 import type { MallAction } from './mall-actions'
+import { isInternalPlatform } from '../../platform'
 import { isUncertainWrite, mallIdError, mallNameError } from './validation'
 
 const props = defineProps<{ action: MallAction }>()
@@ -12,8 +14,9 @@ const emit = defineEmits<{ close: []; changed: [message: string]; reconcile: [] 
 const form = reactive({
   mallId: props.action.kind === 'register' ? '' : props.action.mall.mallId,
   name: props.action.kind === 'edit' ? props.action.mall.name : '',
+  ownerAccountId: null as number | null,
 })
-const errors = reactive({ mallId: '', name: '' })
+const errors = reactive({ mallId: '', name: '', ownerAccountId: '' })
 const busy = ref(false)
 const error = ref('')
 const uncertain = ref(false)
@@ -21,7 +24,7 @@ const credential = ref<MallCredential | null>(null)
 const credentialField = ref<HTMLTextAreaElement | null>(null)
 const copied = ref(false)
 const copyNotice = ref('')
-const editingProfile = computed(() => props.action.kind === 'edit' || props.action.kind === 'register')
+const editingName = computed(() => props.action.kind === 'edit' || props.action.kind === 'register')
 const disabling = computed(() => props.action.kind === 'enabled' && props.action.mall.enabled)
 const displayTitle = computed(() => {
   if (credential.value) return '商城凭证'
@@ -33,8 +36,14 @@ const displayTitle = computed(() => {
   }
 })
 const description = computed(() => {
-  if (credential.value) return '凭证仅在本次操作中显示。请复制并安全交付给商城接入方。'
-  if (props.action.kind === 'register') return '登记后商城立即启用，并生成一份接入凭证。'
+  if (credential.value) {
+    const credentialHint = '凭证仅在本次操作中显示。请复制并安全交付给商城接入方。'
+    return isInternalPlatform && props.action.kind === 'register'
+      ? `通知方式待负责人配置。${credentialHint}` : credentialHint
+  }
+  if (props.action.kind === 'register') {
+    return isInternalPlatform ? '登记后生成接入凭证，由首任负责人设置交易通知。' : '登记后商城立即启用，并生成一份接入凭证。'
+  }
   const target = `「${props.action.mall.name}」`
   if (props.action.kind === 'edit') return `修改${target}在平台显示的名称。`
   if (props.action.kind === 'rotate') return `为${target}签发新凭证。轮换成功后，旧凭证立即失效。`
@@ -73,20 +82,22 @@ async function submit() {
 
   const action = props.action
   errors.mallId = action.kind === 'register' ? mallIdError(form.mallId) : ''
-  errors.name = editingProfile.value ? mallNameError(form.name) : ''
-  if (errors.mallId || errors.name) return
+  errors.name = editingName.value ? mallNameError(form.name) : ''
+  const ownerAccountId = action.kind === 'register' && isInternalPlatform ? form.ownerAccountId : undefined
+  errors.ownerAccountId = ownerAccountId === null ? '请选择首任负责人。' : ''
+  if (Object.values(errors).some(Boolean)) return
 
   busy.value = true
   error.value = ''
   try {
     if (action.kind === 'register') {
       await reveal(await opsApi.registerMall({
-        mallId: form.mallId.trim(), name: form.name.trim(),
-      }), '商城已登记。')
+        mallId: form.mallId.trim(), name: form.name.trim(), ownerAccountId: ownerAccountId ?? undefined,
+      }), isInternalPlatform ? '商城已登记，通知方式待负责人配置。' : '商城已登记。')
     } else if (action.kind === 'rotate') {
       await reveal(await opsApi.rotateMallCredential(action.mall.mallId), '商城凭证已轮换。')
     } else if (action.kind === 'edit') {
-      await opsApi.renameMall(action.mall.mallId, form.name.trim())
+      await opsApi.updateMall(action.mall.mallId, form.name.trim())
       emit('changed', '商城名称已保存。')
       emit('close')
     } else {
@@ -142,18 +153,20 @@ async function submit() {
         />
         <p v-if="errors.mallId" id="mall-key-error" class="form-error" role="alert">{{ errors.mallId }}</p>
       </div>
-      <template v-if="editingProfile">
-        <div class="mall-field">
-          <label class="field-label" for="mall-name">商城名称</label>
-          <input
-            id="mall-name" v-model="form.name" class="field-input" maxlength="100"
-            :disabled="busy || uncertain" :aria-invalid="Boolean(errors.name)"
-            :aria-describedby="errors.name ? 'mall-name-error' : undefined" @input="errors.name = ''"
-          />
-          <p v-if="errors.name" id="mall-name-error" class="form-error" role="alert">{{ errors.name }}</p>
-        </div>
-      </template>
-
+      <div v-if="editingName" class="mall-field">
+        <label class="field-label" for="mall-name">商城名称</label>
+        <input
+          id="mall-name" v-model="form.name" class="field-input" maxlength="100"
+          :disabled="busy || uncertain" :aria-invalid="Boolean(errors.name)"
+          :aria-describedby="errors.name ? 'mall-name-error' : undefined" @input="errors.name = ''"
+        />
+        <p v-if="errors.name" id="mall-name-error" class="form-error" role="alert">{{ errors.name }}</p>
+      </div>
+      <InternalMallOwnerPicker
+        v-if="isInternalPlatform && action.kind === 'register'" v-model="form.ownerAccountId"
+        :disabled="busy || uncertain" :error="errors.ownerAccountId"
+        @update:model-value="errors.ownerAccountId = ''"
+      />
       <div v-if="error" class="form-error" role="alert">
         {{ error }}
         <p v-if="uncertain && (action.kind === 'register' || action.kind === 'rotate')" class="uncertain-hint">

@@ -1,6 +1,8 @@
 package groupbuy.market.plus.domain.mall.adapter.repository;
 
 import groupbuy.market.plus.domain.mall.model.entity.MallConnectionEntity;
+import groupbuy.market.plus.domain.mall.model.valobj.MallNotificationConfigVO;
+import groupbuy.market.plus.domain.mall.model.valobj.MallScope;
 
 import java.util.List;
 
@@ -20,19 +22,19 @@ public interface MallAccessRepository {
     MallConnectionEntity findByMallId(String mallId);
 
     /** 按商城 ID 正序查询，游标为空字符串时从头开始。 */
-    List<MallConnectionEntity> list(String afterMallId, int limit);
+    List<MallConnectionEntity> list(MallScope scope, Long ownerAccountId, String afterMallId, int limit);
 
     /** 更新商城配置，记录不存在时返回 false。 */
-    boolean update(String mallId, String name, boolean enabled);
+    boolean update(MallScope scope, Long ownerAccountId, String mallId, String name, boolean enabled);
 
-    /** 仅更新商城名称。 */
-    boolean updateProfile(String mallId, String name);
+    /** 更新提交的商城名称或通知配置，空字段保留对应资料。 */
+    boolean updateProfile(MallScope scope, Long ownerAccountId, String mallId, String name, MallNotificationConfigVO notificationConfig);
 
     /** 更新商城接入状态。 */
-    boolean updateEnabled(String mallId, boolean enabled);
+    boolean updateEnabled(MallScope scope, Long ownerAccountId, String mallId, boolean enabled);
 
     /** 替换凭证摘要，记录不存在时返回 false。 */
-    boolean rotateCredential(String mallId, String credentialHash);
+    boolean rotateCredential(MallScope scope, Long ownerAccountId, String mallId, String credentialHash);
 
     /** 返回凭证摘要匹配的商城 ID，供在途订单使用。 */
     String findMallIdByCredentialHash(String credentialHash);

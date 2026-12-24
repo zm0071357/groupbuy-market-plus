@@ -11,15 +11,22 @@ public record MallTradeEventVO(String eventId, Type type, String mallId, String 
 
     /** 回调业务动作，编号与 notify_task.task_type 对应。 */
     public enum Type {
-        TEAM_COMPLETED(6),
-        ORDER_CLOSE_REQUIRED(7),
-        ORDER_REFUND_REQUIRED(8),
-        TEAM_TIMEOUT(9);
+        TEAM_COMPLETED(6, "team.completed"),
+        ORDER_CLOSE_REQUIRED(7, "order.close-required"),
+        ORDER_REFUND_REQUIRED(8, "order.refund-required"),
+        TEAM_TIMEOUT(9, "team.timeout");
 
         private final int code;
+        private final String routingSuffix;
 
-        Type(int code) {
+        Type(int code, String routingSuffix) {
             this.code = code;
+            this.routingSuffix = routingSuffix;
+        }
+
+        /** 返回共享交易交换机的事件路由后缀。 */
+        public String routingSuffix() {
+            return routingSuffix;
         }
 
         /** 返回任务表保存的类型编号。 */

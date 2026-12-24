@@ -1,5 +1,6 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
+import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
 import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
@@ -12,15 +13,18 @@ import java.util.Optional;
 @Component("saTokenSessionPort")
 public class SaTokenOpsSessionPort implements IOpsSessionPort {
 
+    private static final String SESSION_PLATFORM = "groupbuy.ops.platform";
     private static final String SESSION_VERSION = "groupbuy.ops.authVersion";
 
     /** 创建独立令牌并保存签发时的会话版本。 */
     @Override
-    public String issue(long userId, long authVersion) {
+    public String issue(long userId, long authVersion, OpsPlatformEnum platform) {
         StpLogic logic = StpUtil.getStpLogic();
         String token = logic.createLoginSession(userId);
         try {
-            logic.getTokenSessionByToken(token, true).set(SESSION_VERSION, Long.toString(authVersion));
+            logic.getTokenSessionByToken(token, true)
+                    .set(SESSION_VERSION, Long.toString(authVersion))
+                    .set(SESSION_PLATFORM, platform.name());
         } catch (RuntimeException issueFailure) {
             // 版本写入失败时不返回令牌，尽力清理已创建的会话。
             try {
@@ -51,8 +55,10 @@ public class SaTokenOpsSessionPort implements IOpsSessionPort {
         try {
             long userId = Long.parseLong(loginId.toString());
             long authVersion = Long.parseLong(session.getString(SESSION_VERSION));
-            return Optional.of(new OpsSessionRefVO(userId, authVersion));
-        } catch (NumberFormatException invalidSession) {
+            String scope = session.getString(SESSION_PLATFORM);
+            OpsPlatformEnum platform = scope == null ? OpsPlatformEnum.EXTERNAL : OpsPlatformEnum.valueOf(scope);
+            return Optional.of(new OpsSessionRefVO(userId, authVersion, platform));
+        } catch (IllegalArgumentException invalidSession) {
             return Optional.empty();
         }
     }

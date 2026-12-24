@@ -238,7 +238,7 @@ class SystemManagementServiceTest {
                 .isEqualTo(OpsErrorCodeEnum.FORBIDDEN);
         assertThat(assertThrows(OpsException.class, () -> service.listAudits(actor, 0, 20)).getError())
                 .isEqualTo(OpsErrorCodeEnum.FORBIDDEN);
-        verify(repository, never()).listUsers(0, 20);
+        verify(repository, never()).listUsers(0, 20, false);
         verify(repository, never()).listAudits(0, 20);
     }
 

@@ -76,7 +76,7 @@ public class ActivityEnforcementCaseService {
                 || keyword != null && !validText(keyword, 128)) {
             throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER);
         }
-        var rows = repository.list(mallId, merchantId, type, keyword, now(), (page - 1) * size, size + 1);
+        var rows = repository.list(operator.platform(), mallId, merchantId, type, keyword, now(), (page - 1) * size, size + 1);
         return new Page(rows.stream().limit(size).toList(), rows.size() > size);
     }
 
@@ -87,6 +87,9 @@ public class ActivityEnforcementCaseService {
         if (reason == null || reason.isBlank() || reason.codePointCount(0, reason.length()) > 500
                 || reason.codePoints().anyMatch(ch -> Character.isISOControl(ch) && ch != '\n' && ch != '\r')) {
             throw new OpsException(OpsErrorCodeEnum.INVALID_PARAMETER, "请填写不超过 500 字的下架原因");
+        }
+        if (!repository.mallBelongsToPlatform(operator.platform(), key.mallId())) {
+            throw missing();
         }
         List<Takedown> requests;
         try {

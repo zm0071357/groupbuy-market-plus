@@ -34,6 +34,7 @@ const roles = ref<RoleOption[]>([])
 const rolesLoading = ref(false)
 const rolesError = ref('')
 const needsRoles = computed(() => props.action.kind === 'create' || props.action.kind === 'roles')
+const offersInternalDeveloper = computed(() => roles.value.some(role => role.code === 'INTERNAL_DEVELOPER'))
 const title = computed(() => {
   switch (props.action.kind) {
     case 'create': return '新建用户'
@@ -78,6 +79,12 @@ onMounted(() => {
   if (needsRoles.value) void loadRoles()
 })
 
+function roleDisabled(code: RoleCode) {
+  if (busy.value) return true
+  if (form.roles.includes(code)) return false
+  return code === 'INTERNAL_DEVELOPER' ? form.roles.length > 0 : form.roles.includes('INTERNAL_DEVELOPER')
+}
+
 function changeRole(code: RoleCode, checked: boolean | 'indeterminate') {
   if (checked === true && !form.roles.includes(code)) form.roles.push(code)
   if (checked !== true) form.roles = form.roles.filter((role) => role !== code)
@@ -91,6 +98,9 @@ function validate() {
     ? validatePassword(form.password) ?? ''
     : ''
   errors.roles = needsRoles.value && form.roles.length === 0 ? '请至少选择一个角色。' : ''
+  if (needsRoles.value && form.roles.includes('INTERNAL_DEVELOPER') && form.roles.length > 1) {
+    errors.roles = '内部开发者须单独分配。'
+  }
   return !Object.values(errors).some(Boolean)
 }
 
@@ -226,7 +236,10 @@ async function submit() {
             <p v-else id="user-management-password-hint" class="field-hint">至少 6 个字符，最多 72 字节。</p>
           </div>
 
-          <fieldset v-if="needsRoles" class="role-fieldset" :disabled="busy">
+          <fieldset
+            v-if="needsRoles" class="role-fieldset" :disabled="busy"
+            :aria-describedby="offersInternalDeveloper ? 'internal-developer-role-hint' : undefined"
+          >
             <legend class="field-label">角色</legend>
             <p v-if="rolesLoading" class="field-hint" role="status">正在加载角色…</p>
             <div v-else-if="rolesError" class="roles-retry">
@@ -239,7 +252,7 @@ async function submit() {
                   :id="`user-role-${role.code}`"
                   class="role-checkbox"
                   :model-value="form.roles.includes(role.code)"
-                  :disabled="busy"
+                  :disabled="roleDisabled(role.code)"
                   @update:model-value="(checked) => changeRole(role.code, checked)"
                 >
                   <CheckboxIndicator><Check :size="13" aria-hidden="true" /></CheckboxIndicator>
@@ -248,6 +261,9 @@ async function submit() {
               </div>
             </div>
             <p v-if="errors.roles" class="form-error" role="alert">{{ errors.roles }}</p>
+            <p v-if="offersInternalDeveloper" id="internal-developer-role-hint" class="field-hint internal-role-hint">
+              内部开发者须单独分配。
+            </p>
           </fieldset>
 
           <p v-if="error" class="form-error dialog-error" role="alert">{{ error }}</p>
@@ -403,9 +419,9 @@ async function submit() {
   border-color: var(--primary);
 }
 
-.role-option > label {
-  cursor: pointer;
-}
+.role-option > label { cursor: pointer; }
+.role-checkbox:disabled + label { color: var(--muted-foreground); cursor: default; }
+.internal-role-hint { margin-top: .375rem; }
 
 .dialog-error {
   padding: 0.625rem 0.75rem;

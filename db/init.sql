@@ -282,11 +282,20 @@ CREATE TABLE group_buy_mall (
     name VARCHAR(100) NOT NULL COMMENT '接入商城名称',
     enabled TINYINT(1) NOT NULL COMMENT '0 停用，1 启用',
     callback_url VARCHAR(2048) NULL COMMENT '入驻联调地址，直接登记为空',
+    mall_scope VARCHAR(8) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'EXTERNAL' COMMENT '商城归属 EXTERNAL 或 INTERNAL',
+    owner_account_id BIGINT NULL COMMENT '内部平台首任开发者账号 ID，外部及历史商城可为空',
+    notify_type VARCHAR(4) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'HTTP' COMMENT '新团通知通道 HTTP 或 MQ',
+    trade_callback_url VARCHAR(2048) NULL COMMENT '新团 HTTPS 交易通知地址',
+    mq_exchange VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '新增 MQ 组队的交换机',
+    mq_routing_key VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '新增 MQ 组队的精确路由键',
     credential_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '商城接入凭证的 SHA-256 十六进制摘要',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '记录创建时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '记录最后更新时间',
     PRIMARY KEY (mall_id),
-    UNIQUE KEY uk_group_buy_mall_credential_hash (credential_hash)
+    UNIQUE KEY uk_group_buy_mall_credential_hash (credential_hash),
+    KEY idx_group_buy_mall_scope_id (mall_scope, mall_id),
+    KEY idx_group_buy_mall_scope_owner_id (mall_scope, owner_account_id, mall_id),
+    UNIQUE KEY uk_group_buy_mall_mq_destination (mq_exchange, mq_routing_key)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='接入商城及凭证配置';
 
 -- groupbuy-core/db/migration/2026-12-04-2-mall-activity-scope.sql
@@ -427,7 +436,8 @@ CREATE TABLE ops_logout_task (
 INSERT INTO ops_role (code, label) VALUES
     ('SUPER_ADMIN', '超级管理员'),
     ('DEVELOPER', '开发者'),
-    ('OPERATOR', '运营');
+    ('OPERATOR', '运营'),
+    ('INTERNAL_DEVELOPER', '内部开发者');
 
 -- 超级管理员读取全量权限目录。其他角色随业务功能发布再初始化对应授权。
 INSERT INTO ops_permission (code, parent_code, label, permission_kind, sort_order) VALUES
@@ -453,6 +463,7 @@ INSERT INTO ops_permission (code, parent_code, label, permission_kind, sort_orde
     ('config:mall:register', 'config:mall', '登记商城', 'ACTION', 63),
     ('config:mall:enable', 'config:mall', '启停商城接入', 'ACTION', 64),
     ('config:mall:rotate-credential', 'config:mall', '轮换商城凭证', 'ACTION', 65),
+    ('platform:internal:access', 'config:mall', '访问内部平台', 'ACTION', 66),
     ('config:dcc', 'config', '全局 DCC', 'MENU', 70),
     ('config:dcc:list', 'config:dcc', '查询全局 DCC', 'ACTION', 71),
     ('config:dcc:update', 'config:dcc', '更新全局 DCC', 'ACTION', 72);
@@ -464,6 +475,13 @@ FROM ops_role r
 CROSS JOIN ops_permission p
 WHERE r.code IN ('DEVELOPER', 'OPERATOR')
   AND p.code IN ('config', 'config:mall', 'config:mall:list', 'config:mall:update', 'config:dcc', 'config:dcc:list');
+
+-- 内部开发者只可进入内部平台并维护自己负责的商城。
+INSERT INTO ops_role_permission (role_code, permission_code) VALUES
+    ('INTERNAL_DEVELOPER', 'platform:internal:access'),
+    ('INTERNAL_DEVELOPER', 'config:mall'),
+    ('INTERNAL_DEVELOPER', 'config:mall:list'),
+    ('INTERNAL_DEVELOPER', 'config:mall:update');
 
 -- groupbuy-core/db/migration/2026-12-07-1-mall-onboarding.sql
 -- 入驻申请标识随商城登记持久化。已有商城继续允许空值，避免把同商城标识误认作同一申请。

@@ -1,5 +1,6 @@
 package groupbuy.market.plus.infrastructure.dao;
 
+import groupbuy.market.plus.domain.mall.model.valobj.MallNotificationConfigVO;
 import groupbuy.market.plus.infrastructure.dao.po.MallConnection;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -24,19 +25,25 @@ public interface MallAccessDao {
     MallConnection findByMallId(@Param("mallId") String mallId);
 
     /** 按商城主键分页读取配置。 */
-    List<MallConnection> list(@Param("afterMallId") String afterMallId, @Param("limit") int limit);
+    List<MallConnection> list(@Param("scope") String scope, @Param("ownerAccountId") Long ownerAccountId,
+                              @Param("afterMallId") String afterMallId, @Param("limit") int limit);
 
     /** 按商城主键更新配置。 */
-    int update(@Param("mallId") String mallId, @Param("name") String name, @Param("enabled") boolean enabled);
+    int update(@Param("scope") String scope, @Param("ownerAccountId") Long ownerAccountId,
+               @Param("mallId") String mallId, @Param("name") String name, @Param("enabled") boolean enabled);
 
-    /** 按商城主键更新名称。 */
-    int updateProfile(@Param("mallId") String mallId, @Param("name") String name);
+    /** 按商城归属更新名称和可选的通知配置。 */
+    int updateProfile(@Param("scope") String scope, @Param("ownerAccountId") Long ownerAccountId,
+                      @Param("mallId") String mallId, @Param("name") String name,
+                      @Param("config") MallNotificationConfigVO notificationConfig);
 
     /** 按商城主键更新接入状态。 */
-    int updateEnabled(@Param("mallId") String mallId, @Param("enabled") boolean enabled);
+    int updateEnabled(@Param("scope") String scope, @Param("ownerAccountId") Long ownerAccountId,
+                      @Param("mallId") String mallId, @Param("enabled") boolean enabled);
 
     /** 按商城主键替换凭证摘要。 */
-    int rotateCredential(@Param("mallId") String mallId, @Param("credentialHash") String credentialHash);
+    int rotateCredential(@Param("scope") String scope, @Param("ownerAccountId") Long ownerAccountId,
+                         @Param("mallId") String mallId, @Param("credentialHash") String credentialHash);
 
     /** 查询并共享锁定商城接入状态，持锁至新增锁单事务结束。 */
     Integer lockEnabledMall(@Param("mallId") String mallId);

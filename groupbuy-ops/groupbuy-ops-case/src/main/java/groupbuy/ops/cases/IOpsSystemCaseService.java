@@ -1,5 +1,6 @@
 package groupbuy.ops.cases;
 
+import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.AuditEntryVO;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
@@ -15,11 +16,17 @@ public interface IOpsSystemCaseService {
     /** 验证凭据并签发会话。 */
     Login login(String username, String password);
 
+    /** 从指定运营入口验证凭据、校验当前授权并签发会话。 */
+    Login login(String username, String password, OpsPlatformEnum platform);
+
     /** 为已完成邮箱认证的操作员签发普通运营会话。 */
     Login loginWithVerifiedEmail(long userId);
 
     /** 验证会话并返回当前操作员及其最新授权。 */
     SessionIdentityVO current(String token);
+
+    /** 确认令牌来自当前运营平台，随后返回最新授权。 */
+    SessionIdentityVO current(String token, OpsPlatformEnum platform);
 
     /** 返回当前批次对外开放的权限及菜单视图。 */
     SessionIdentityVO sessionView(SessionIdentityVO actor);

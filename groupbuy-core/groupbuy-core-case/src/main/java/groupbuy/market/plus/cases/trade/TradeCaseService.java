@@ -6,7 +6,10 @@ import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
 import groupbuy.market.plus.domain.activity.service.IndexGroupBuyMarketService;
-import groupbuy.market.plus.domain.trade.adapter.port.MallMqRoutePort;
+import groupbuy.market.plus.domain.mall.model.entity.MallConnectionEntity;
+import groupbuy.market.plus.domain.mall.model.valobj.MallNotificationConfigVO;
+import groupbuy.market.plus.domain.mall.model.valobj.MallScope;
+import groupbuy.market.plus.domain.mall.service.MallAccessService;
 import groupbuy.market.plus.domain.trade.model.entity.GroupBuyTeamEntity;
 import groupbuy.market.plus.domain.trade.model.entity.LockOrderEntity;
 import groupbuy.market.plus.domain.trade.model.entity.OrderDetailEntity;
@@ -52,7 +55,7 @@ public class TradeCaseService implements ITradeCaseService {
     private MallTradeNotificationService mallTradeNotificationService;
 
     @Resource
-    private MallMqRoutePort mallMqRoutePort;
+    private MallAccessService mallAccessService;
 
     @Override
     public LockOrderEntity lockOrder(LockOrderCommand command) throws Exception {
@@ -168,18 +171,32 @@ public class TradeCaseService implements ITradeCaseService {
     }
 
     private NotifyConfigVO mallOpeningNotifyConfig(LockOrderCommand command) {
-        NotifyTypeEnum type = command.notifyConfig() == null ? NotifyTypeEnum.HTTP : command.notifyConfig().getNotifyTypeEnum();
-        if (type == NotifyTypeEnum.HTTP && WebhookAddress.isValid(command.teamResultCallbackUrl())) {
-            return NotifyConfigVO.builder().notifyTypeEnum(type).notifyUrl(command.teamResultCallbackUrl()).build();
+        MallConnectionEntity mall = mallAccessService.find(command.owner().getMallId());
+        if (mall == null) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
-        if (type == NotifyTypeEnum.MQ && command.teamResultCallbackUrl() == null) {
-            MallMqRoutePort.Route route = mallMqRoutePort.findMallRoute(command.owner().getMallId());
-            if (route != null) {
+        MallNotificationConfigVO config = mall.notificationConfig();
+        NotifyTypeEnum type = mall.scope() == MallScope.INTERNAL && MallNotificationConfigVO.MQ.equals(config.notifyType())
+                ? NotifyTypeEnum.MQ : NotifyTypeEnum.HTTP;
+        String requestedUrl = command.teamResultCallbackUrl();
+        if (command.notifyConfig() != null && command.notifyConfig().getNotifyTypeEnum() != type) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        }
+
+        if (type == NotifyTypeEnum.MQ) {
+            if (requestedUrl == null && StringUtils.isNotBlank(config.mqExchange()) && StringUtils.isNotBlank(config.mqRoutingKey())) {
                 return NotifyConfigVO.builder().notifyTypeEnum(type)
-                        .notifyExchange(route.exchange()).notifyMQ(route.routingKey()).build();
+                        .notifyExchange(config.mqExchange()).notifyMQ(config.mqRoutingKey()).build();
             }
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
-        throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+
+        // 体系外旧版商城允许按团传 HTTPS 地址，体系内使用平台登记的地址。
+        String callbackUrl = mall.scope() == MallScope.EXTERNAL && requestedUrl != null ? requestedUrl : config.callbackUrl();
+        if (!WebhookAddress.isValid(callbackUrl) || (requestedUrl != null && !requestedUrl.equals(callbackUrl))) {
+            throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
+        }
+        return NotifyConfigVO.builder().notifyTypeEnum(type).notifyUrl(callbackUrl).build();
     }
 
     private void checkTeamProgress(LockOrderCommand command) {

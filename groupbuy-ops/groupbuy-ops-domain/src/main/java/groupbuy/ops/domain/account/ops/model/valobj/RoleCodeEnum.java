@@ -4,7 +4,8 @@ package groupbuy.ops.domain.account.ops.model.valobj;
 public enum RoleCodeEnum {
     SUPER_ADMIN("超级管理员"),
     DEVELOPER("开发者"),
-    OPERATOR("运营");
+    OPERATOR("运营"),
+    INTERNAL_DEVELOPER("内部开发者");
 
     private final String label;
 

@@ -1,5 +1,6 @@
 package groupbuy.ops.trigger.http;
 
+import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
 import groupbuy.ops.api.account.ops.dto.OpsAuthDTO.CurrentUserResponseDTO;
 import groupbuy.ops.api.account.ops.dto.OpsAuthDTO.LoginRequestDTO;
 import groupbuy.ops.api.account.ops.dto.OpsAuthDTO.LoginResponseDTO;
@@ -21,8 +22,11 @@ public class OpsAuthController implements OpsAuthApi {
     private IOpsSystemCaseService system;
 
     @Override
-    public ResponseEntity<Response<LoginResponseDTO>> login(LoginRequestDTO request) {
-        var login = system.login(request.username(), request.password());
+    public ResponseEntity<Response<LoginResponseDTO>> login(LoginRequestDTO request, String requestedPlatform) {
+        OpsPlatformEnum platform = OpsSessionInterceptor.requestedPlatform(requestedPlatform);
+        var login = platform == OpsPlatformEnum.EXTERNAL
+                ? system.login(request.username(), request.password())
+                : system.login(request.username(), request.password(), platform);
         var data = new LoginResponseDTO(login.token(), OpsDtoAssembler.currentUser(login.user(), login.verifiedEmail()));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Response.success(data));
     }

@@ -2,6 +2,7 @@ package groupbuy.ops.infrastructure.adapter.repository;
 
 import groupbuy.ops.domain.account.identity.model.valobj.PlatformLoginIdentityVO.AccountTypeEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.AuditEntryVO;
+import groupbuy.ops.domain.account.ops.model.valobj.InternalDeveloperVO;
 import groupbuy.ops.domain.account.ops.model.entity.OpsUserEntity;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
@@ -65,13 +66,18 @@ public class SystemRepository implements ISystemRepository {
     }
 
     @Override
-    public List<OpsUserEntity> listUsers(long afterId, int limit) {
-        List<OpsUserPO> users = dao.listUsers(afterId, limit);
+    public List<OpsUserEntity> listUsers(long afterId, int limit, boolean includeInternalDevelopers) {
+        List<OpsUserPO> users = dao.listUsers(afterId, limit, includeInternalDevelopers);
         if (users.isEmpty()) {
             return List.of();
         }
         Map<Long, Set<RoleCodeEnum>> rolesByUser = findRoles(users.stream().map(OpsUserPO::id).toList());
         return users.stream().map(row -> toUser(row, rolesByUser.getOrDefault(row.id(), Set.of()))).toList();
+    }
+
+    @Override
+    public List<InternalDeveloperVO> findInternalDevelopers(String query, int limit) {
+        return dao.findInternalDevelopers(query, limit);
     }
 
     @Override

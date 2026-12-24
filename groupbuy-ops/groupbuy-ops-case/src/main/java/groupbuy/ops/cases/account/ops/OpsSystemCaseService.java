@@ -1,5 +1,6 @@
 package groupbuy.ops.cases.account.ops;
 
+import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
 import groupbuy.ops.cases.IOpsLogoutCaseService;
 import groupbuy.ops.cases.IOpsSystemCaseService;
 import groupbuy.ops.domain.account.ops.configuration.model.valobj.DccPermissionEnum;
@@ -44,17 +45,23 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
 
     @Override
     public Login login(String username, String password) {
-        return openSession(system.login(username, password));
+        return login(username, password, OpsPlatformEnum.EXTERNAL);
+    }
+
+    @Override
+    public Login login(String username, String password, OpsPlatformEnum platform) {
+        return openSession(system.login(username, password), platform);
     }
 
     @Override
     public Login loginWithVerifiedEmail(long userId) {
-        return openSession(system.loginWithVerifiedEmail(userId));
+        return openSession(system.loginWithVerifiedEmail(userId), OpsPlatformEnum.EXTERNAL);
     }
 
-    private Login openSession(SessionIdentityVO identity) {
-        SessionAccount account = sessionAccount(identity);
-        String token = sessions.issue(identity.id(), identity.authVersion());
+    private Login openSession(SessionIdentityVO identity, OpsPlatformEnum platform) {
+        platform.requireAccess(identity);
+        SessionAccount account = sessionAccount(identity.forPlatform(platform));
+        String token = sessions.issue(identity.id(), identity.authVersion(), platform);
         try {
             system.recordLoginSuccess(identity);
         } catch (RuntimeException failure) {
@@ -68,7 +75,14 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
     @Override
     @Transactional(readOnly = true)
     public SessionIdentityVO current(String token) {
-        SessionIdentityVO identity = identify(token);
+        return current(token, OpsPlatformEnum.EXTERNAL);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SessionIdentityVO current(String token, OpsPlatformEnum platform) {
+        SessionIdentityVO identity = identify(token, platform);
+        platform.requireAccess(identity);
         sessions.touch(token);
         return identity;
     }
@@ -78,12 +92,12 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
         Set<String> granted = new HashSet<>();
         actor.permissions().forEach(permission -> granted.add(permission.code()));
         Set<String> publishedPermissions = new HashSet<>();
-        if (granted.contains(MallOnboardingPermissionEnum.LIST.code())) {
+        if (actor.platform() == OpsPlatformEnum.EXTERNAL && granted.contains(MallOnboardingPermissionEnum.LIST.code())) {
             publishedPermissions.addAll(Set.of(MallOnboardingPermissionEnum.DIRECTORY.code(),
                     MallOnboardingPermissionEnum.MENU.code(), MallOnboardingPermissionEnum.LIST.code(),
                     MallOnboardingPermissionEnum.REVIEW.code()));
         }
-        if (granted.contains(ShopOnboardingPermissionEnum.LIST.code())) {
+        if (actor.platform() == OpsPlatformEnum.EXTERNAL && granted.contains(ShopOnboardingPermissionEnum.LIST.code())) {
             publishedPermissions.addAll(Set.of(MallOnboardingPermissionEnum.DIRECTORY.code(),
                     ShopOnboardingPermissionEnum.MENU.code(), ShopOnboardingPermissionEnum.LIST.code(),
                     ShopOnboardingPermissionEnum.REVIEW.code()));
@@ -111,7 +125,7 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
                         || publishedPermissions.contains(permission.code()))
                 .toList();
         return new SessionIdentityVO(actor.id(), actor.username(), actor.displayName(), actor.authVersion(),
-                actor.roles(), visiblePermissions);
+                actor.roles(), visiblePermissions, actor.platform());
     }
 
     @Override
@@ -174,14 +188,17 @@ public class OpsSystemCaseService implements IOpsSystemCaseService {
         return system.listAudits(actor, afterId, limit);
     }
 
-    private SessionIdentityVO identify(String token) {
+    private SessionIdentityVO identify(String token, OpsPlatformEnum platform) {
         if (token == null || token.isBlank()) {
             throw new OpsException(OpsErrorCodeEnum.UNAUTHENTICATED);
         }
         IOpsSessionPort.OpsSessionRefVO session = sessions.find(token)
                 .orElseThrow(() -> new OpsException(OpsErrorCodeEnum.UNAUTHENTICATED));
+        if (session.platform() != platform) {
+            throw new OpsException(OpsErrorCodeEnum.FORBIDDEN);
+        }
         try {
-            return system.session(session.userId(), session.authVersion());
+            return system.session(session.userId(), session.authVersion()).forPlatform(platform);
         } catch (OpsException failure) {
             if (failure.getError() == OpsErrorCodeEnum.UNAUTHENTICATED) {
                 revokePreservingFailure(token, failure);

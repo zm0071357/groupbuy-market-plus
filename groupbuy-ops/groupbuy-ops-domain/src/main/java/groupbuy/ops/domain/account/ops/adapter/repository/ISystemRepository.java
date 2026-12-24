@@ -1,6 +1,7 @@
 package groupbuy.ops.domain.account.ops.adapter.repository;
 
 import groupbuy.ops.domain.account.ops.model.valobj.AuditEntryVO;
+import groupbuy.ops.domain.account.ops.model.valobj.InternalDeveloperVO;
 import groupbuy.ops.domain.account.ops.model.entity.OpsUserEntity;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
@@ -26,7 +27,10 @@ public interface ISystemRepository {
     Optional<OpsUserEntity> findUserByUsername(String username);
 
     /** 分页查询操作员，按 ID 升序。 */
-    List<OpsUserEntity> listUsers(long afterId, int limit);
+    List<OpsUserEntity> listUsers(long afterId, int limit, boolean includeInternalDevelopers);
+
+    /** 返回启用且只拥有内部开发者角色的候选负责人。 */
+    List<InternalDeveloperVO> findInternalDevelopers(String query, int limit);
 
     /** 在管理事务内一并写入账号、角色、统一登录名和审计。 */
     OpsUserEntity createAccount(long actorId, String action, String username, String displayName,

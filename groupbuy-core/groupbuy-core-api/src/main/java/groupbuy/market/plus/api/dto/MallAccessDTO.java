@@ -6,8 +6,9 @@ public final class MallAccessDTO {
     private MallAccessDTO() {
     }
 
-    /** 登记申请。mallId 由运营指定，在中台内唯一。 */
-    public record Register(String mallId, String name) {
+    /** 登记申请。mallId 由运营指定，在中台内唯一。体系内商城须传首任开发者账号 ID。 */
+    public record Register(String mallId, String name, String notifyType, String callbackUrl,
+                           String mqExchange, String mqRoutingKey, Long ownerAccountId) {
     }
 
     /** 入驻开通时保存联调地址，未传 mallId 时由平台随机分配十位数字编号。 */
@@ -18,8 +19,14 @@ public final class MallAccessDTO {
     public record Update(String name, Boolean enabled) {
     }
 
-    /** 变更已接入商城的名称。 */
-    public record UpdateProfileRequestDTO(String name) {
+    /** 修改商城资料。省略投递配置时沿用已有配置。 */
+    public record UpdateProfileRequestDTO(String name, String notifyType, String callbackUrl,
+                                          String mqExchange, String mqRoutingKey) {
+    }
+
+    /** 单独设置内部商城的交易通知方式。 */
+    public record UpdateNotificationRequestDTO(String notifyType, String callbackUrl,
+                                                String mqExchange, String mqRoutingKey) {
     }
 
     /** 变更接入启停状态，enabled 必填。 */
@@ -27,11 +34,13 @@ public final class MallAccessDTO {
     }
 
     /** 已接入商城列表使用的基本资料。 */
-    public record MallSummary(String mallId, String name, boolean enabled) {
+    public record MallSummary(String mallId, String name, boolean enabled, String scope, String notifyType,
+                              String callbackUrl, String mqExchange, String mqRoutingKey, Long ownerAccountId) {
     }
 
     /** 入驻与商铺入驻联调查询使用的登记资料。 */
-    public record Mall(String mallId, String name, boolean enabled, String callbackUrl) {
+    public record Mall(String mallId, String name, boolean enabled, String callbackUrl, String scope,
+                       String notifyType, String tradeCallbackUrl, String mqExchange, String mqRoutingKey, Long ownerAccountId) {
     }
 
     /** 登记或轮换成功时返回 32 字符的凭证明文。重放入驻结果时 token 为空。 */

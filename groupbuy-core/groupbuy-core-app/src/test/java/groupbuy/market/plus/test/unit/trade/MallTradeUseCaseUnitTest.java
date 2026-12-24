@@ -1,12 +1,15 @@
 package groupbuy.market.plus.test.unit.trade;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.market.plus.api.dto.LockOrderRequestDTO;
 import groupbuy.market.plus.cases.trade.TradeCaseService;
 import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
 import groupbuy.market.plus.domain.activity.service.IndexGroupBuyMarketService;
+import groupbuy.market.plus.domain.mall.model.entity.MallConnectionEntity;
+import groupbuy.market.plus.domain.mall.model.valobj.MallNotificationConfigVO;
+import groupbuy.market.plus.domain.mall.model.valobj.MallScope;
+import groupbuy.market.plus.domain.mall.service.MallAccessService;
 import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
 import groupbuy.market.plus.domain.trade.model.aggregate.LockOrderAggregate;
 import groupbuy.market.plus.domain.trade.model.entity.CheckSettleEntity;
@@ -32,7 +35,6 @@ import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImp
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
 import groupbuy.market.plus.infrastructure.dao.MallAccessDao;
-import groupbuy.market.plus.infrastructure.gateway.ConfiguredMallMqRoutes;
 import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.design.framework.link.multition.chain.BusinessLinkedList;
@@ -62,6 +64,7 @@ public class MallTradeUseCaseUnitTest {
     private static final BigDecimal LOCKED_PRICE = new BigDecimal("3.00");
 
     private final TradeRepository repository = mock(TradeRepository.class);
+    private final MallAccessService mallAccess = mock(MallAccessService.class);
     private final MallTradeQueryService queryService = new MallTradeQueryService();
     private final TradeCaseService tradeCaseService = new TradeCaseService();
     private final TradeController controller = new TradeController();
@@ -72,6 +75,8 @@ public class MallTradeUseCaseUnitTest {
         ReflectionTestUtils.setField(queryService, "repository", repository);
         ReflectionTestUtils.setField(settleService, "tradeRepository", repository);
         ReflectionTestUtils.setField(tradeCaseService, "mallTradeQueryService", queryService);
+        ReflectionTestUtils.setField(tradeCaseService, "mallAccessService", mallAccess);
+        when(mallAccess.find("mall-a")).thenReturn(new MallConnectionEntity("mall-a", "外部商城", true, null));
         ReflectionTestUtils.setField(controller, "tradeCaseService", tradeCaseService);
     }
 
@@ -267,16 +272,14 @@ public class MallTradeUseCaseUnitTest {
                 .build()));
         ReflectionTestUtils.setField(tradeCaseService, "indexGroupBuyMarketService", trial);
         ReflectionTestUtils.setField(tradeCaseService, "lockOrderService", locks);
-        ReflectionTestUtils.setField(tradeCaseService, "mallMqRoutePort", new ConfiguredMallMqRoutes(new ObjectMapper(), """
-                {"mall-a":{"exchange":"mall.events","routingKey":"mall-a.trade"},
-                 "mall-b":{"exchange":"mall.events","routingKey":"mall-b.trade"}}
-                """, "legacy.exchange"));
+        when(mallAccess.find("mall-a")).thenReturn(new MallConnectionEntity("mall-a", "内部商城", true, null,
+                MallScope.INTERNAL, new MallNotificationConfigVO("MQ", null, "mall.events", "mall-a.trade")));
 
         MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/lock_order")
                         .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
                         .contentType("application/json").content("""
                                 {"mallId":"mall-b","merchantId":"merchant-a","userId":"user","goodsId":"goods",
-                                 "activityId":10,"outTradeNo":"new-out-no","notifyConfig":{"notifyType":2}}
+                                 "activityId":10,"outTradeNo":"new-out-no"}
                                 """))
                 .andExpect(jsonPath("$.code").value("0000"));
 
@@ -289,10 +292,9 @@ public class MallTradeUseCaseUnitTest {
     }
 
     @Test
-    public void missingMqRouteCannotOpenTeam() {
+    public void externalMallCannotOpenMqTeam() {
         IndexGroupBuyMarketService trial = mock(IndexGroupBuyMarketService.class);
         ReflectionTestUtils.setField(tradeCaseService, "indexGroupBuyMarketService", trial);
-        ReflectionTestUtils.setField(tradeCaseService, "mallMqRoutePort", new ConfiguredMallMqRoutes(new ObjectMapper(), "", "legacy.exchange"));
         LockOrderRequestDTO request = mallLockRequest();
         request.setTeamResultCallbackUrl(null);
         request.setNotifyMQ();
@@ -317,13 +319,24 @@ public class MallTradeUseCaseUnitTest {
     }
 
     @Test
-    public void mqRouteConfigurationRejectsWildcardsAndInternalExchange() {
-        assertThrows(IllegalArgumentException.class, () -> new ConfiguredMallMqRoutes(new ObjectMapper(), """
-                {"mall-a":{"exchange":"mall.events","routingKey":"mall-a.#"}}
-                """, "legacy.exchange"));
-        assertThrows(IllegalArgumentException.class, () -> new ConfiguredMallMqRoutes(new ObjectMapper(), """
-                {"mall-a":{"exchange":"legacy.exchange","routingKey":"mall-a.trade"}}
-                """, "legacy.exchange"));
+    public void unconfiguredInternalMallCannotOpenTeamEvenWhenRequestProvidesCallback() {
+        IndexGroupBuyMarketService trial = mock(IndexGroupBuyMarketService.class);
+        ReflectionTestUtils.setField(tradeCaseService, "indexGroupBuyMarketService", trial);
+        when(mallAccess.find("mall-a")).thenReturn(new MallConnectionEntity("mall-a", "内部商城", true, null,
+                MallScope.INTERNAL, new MallNotificationConfigVO("HTTP", null, null, null)));
+
+        LockOrderRequestDTO request = mallLockRequest();
+        assertEquals("0002", controller.lockMallOrder("mall-a", request).getCode());
+        request.setTeamResultCallbackUrl(null);
+        assertEquals("0002", controller.lockMallOrder("mall-a", request).getCode());
+        verifyNoInteractions(trial);
+    }
+
+    @Test
+    public void internalMqMallCannotOverrideItsConfiguredTransport() {
+        when(mallAccess.find("mall-a")).thenReturn(new MallConnectionEntity("mall-a", "内部商城", true, null,
+                MallScope.INTERNAL, new MallNotificationConfigVO("MQ", null, "mall.events", "mall-a.trade")));
+        assertEquals("0002", controller.lockMallOrder("mall-a", mallLockRequest()).getCode());
     }
 
     @Test

@@ -34,6 +34,10 @@
             <if test="now != null">
                 (t.target_id IS NOT NULL OR (d.end_at &gt; #{now} AND d.status IN ('SCHEDULED','ACTIVATING','ACTIVE')))
             </if>
+            <if test="scope != null">
+                AND EXISTS (SELECT 1 FROM group_buy_mall scoped
+                    WHERE scoped.mall_id = d.mall_id AND scoped.mall_scope = #{scope})
+            </if>
             <if test="mallId != null">AND d.mall_id = #{mallId}</if>
             <if test="merchantId != null">AND d.merchant_id = #{merchantId}</if>
             <if test="key != null">AND d.id = #{key.id}</if>
@@ -59,6 +63,10 @@
         <where>
             <if test="now != null">
                 (t.target_id IS NOT NULL OR (e.end_at &gt; #{now} AND e.status IN ('APPROVED','WAITING_VERIFICATION','ACTIVE')))
+            </if>
+            <if test="scope != null">
+                AND EXISTS (SELECT 1 FROM group_buy_mall scoped
+                    WHERE scoped.mall_id = e.mall_id AND scoped.mall_scope = #{scope})
             </if>
             <if test="mallId != null">AND e.mall_id = #{mallId}</if>
             <if test="merchantId != null">AND e.merchant_id = #{merchantId}</if>
@@ -95,6 +103,10 @@
             AND (t.target_id IS NOT NULL OR (m.state = 'PUBLISHED' AND a.status = 1
                  AND a.opening_enabled = 1 AND a.end_time &gt; #{now}))
         </if>
+        <if test="scope != null">
+            AND EXISTS (SELECT 1 FROM group_buy_mall scoped
+                WHERE scoped.mall_id = a.mall_id AND scoped.mall_scope = #{scope})
+        </if>
         <if test="mallId != null">AND a.mall_id = #{mallId}</if>
         <if test="merchantId != null">AND a.merchant_id = #{merchantId}</if>
         <if test="key != null">AND a.activity_id = CAST(SUBSTRING(#{key.id}, 8) AS SIGNED)</if>
@@ -121,6 +133,10 @@
         <if test="now != null">
             AND (t.target_id IS NOT NULL OR (c.status = 'PUBLISHED' AND c.end_time &gt; #{now}
                  AND s.status IN ('APPROVED', 'ACTIVE')))
+        </if>
+        <if test="scope != null">
+            AND EXISTS (SELECT 1 FROM group_buy_mall scoped
+                WHERE scoped.mall_id = s.mall_id AND scoped.mall_scope = #{scope})
         </if>
         <if test="mallId != null">AND s.mall_id = #{mallId}</if>
         <if test="merchantId != null">AND s.merchant_id = #{merchantId}</if>
@@ -153,6 +169,9 @@
             </otherwise>
         </choose>
         ORDER BY startAt DESC, type, id DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+    <select id="mallBelongsToPlatform" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM group_buy_mall WHERE mall_id = #{mallId} AND mall_scope = #{scope})
     </select>
     <select id="find" resultType="groupbuy.ops.infrastructure.dao.po.ActivityEnforcementPO">
         SELECT <include refid="taskColumns"/> FROM ops_activity_takedown WHERE <include refid="taskKey"/>

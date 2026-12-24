@@ -4,7 +4,9 @@ import { computed, ref } from 'vue'
 import { MerchantApiError, merchantApi, setMerchantToken, type MerchantUser } from '../api/merchant'
 import { OpsApiError, opsApi, platformApi, setApiSession, type AccountType, type CurrentUser, type PlatformActivationChallenge } from '../api/ops'
 
-const STORAGE_KEY = 'groupbuy-platform.session'
+import { isInternalPlatform } from '../platform'
+
+const STORAGE_KEY = isInternalPlatform ? 'groupbuy-ops.internal.session' : 'groupbuy-platform.session'
 const LEGACY_OPERATOR_KEY = 'groupbuy-ops.session'
 const LEGACY_MERCHANT_KEY = 'groupbuy-merchant.session'
 
@@ -21,10 +23,12 @@ function readSession(): StoredSession | null {
     if (stored) {
       const session = JSON.parse(stored) as StoredSession | null
       if (session?.token && typeof session.token === 'string'
-        && (session.accountType === 'OPERATOR' || session.accountType === 'MERCHANT')) {
+        && (session.accountType === 'OPERATOR' || (!isInternalPlatform && session.accountType === 'MERCHANT'))) {
         return session
       }
     }
+
+    if (isInternalPlatform) return null
 
     const operator = sessionStorage.getItem(LEGACY_OPERATOR_KEY)
     if (operator) return { token: operator, accountType: 'OPERATOR' }
@@ -39,8 +43,10 @@ function saveSession(session: StoredSession | null) {
   try {
     if (session) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session))
     else sessionStorage.removeItem(STORAGE_KEY)
-    sessionStorage.removeItem(LEGACY_OPERATOR_KEY)
-    sessionStorage.removeItem(LEGACY_MERCHANT_KEY)
+    if (!isInternalPlatform) {
+      sessionStorage.removeItem(LEGACY_OPERATOR_KEY)
+      sessionStorage.removeItem(LEGACY_MERCHANT_KEY)
+    }
   } catch {
     // 浏览器禁用存储时，当次页面会话仍可使用。
   }
@@ -103,6 +109,14 @@ export const useSessionStore = defineStore('session', () => {
     updateSession({ token: result.token, accountType: result.accountType }, null)
     if (result.accountType === 'MERCHANT') shopAccessToken.value = result.shopAccessToken ?? null
     return null
+  }
+
+  async function loginInternal(username: string, password: string) {
+    updateSession(null, null)
+    const requestedRevision = revision
+    const result = await opsApi.loginInternal(username, password)
+    if (revision !== requestedRevision) throw new DOMException('登录请求已失效', 'AbortError')
+    updateSession({ token: result.token, accountType: 'OPERATOR' }, { ...result.user, accountType: 'OPERATOR' })
   }
 
   async function activate(challenge: PlatformActivationChallenge, password: string) {
@@ -212,7 +226,7 @@ export const useSessionStore = defineStore('session', () => {
 
   return {
     token, user, operator, merchant, expired, canApply, canConfirmShopAccess, restore, refresh,
-    login, activate, verifyShopAccess, acceptShop, establishMerchant, logout, hasPermission,
+    login, loginInternal, activate, verifyShopAccess, acceptShop, establishMerchant, logout, hasPermission,
     campaignAccess, refreshCampaignAccess,
   }
 })

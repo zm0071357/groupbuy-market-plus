@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   DropdownMenuContent, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRoot,
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from 'reka-ui'
-import { ArrowLeft, ArrowRight, CircleAlert, Ellipsis, KeyRound, LoaderCircle, Pencil, Plus, Power, RefreshCw, Store } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, CircleAlert, Ellipsis, KeyRound, LoaderCircle, Pencil, Plus, Power, RefreshCw, Settings, Store } from 'lucide-vue-next'
 import { CONFIG_PERMISSIONS, OpsApiError, opsApi, type MallConfig } from '../api/ops'
 import MallConfigDialog from '../components/config/MallConfigDialog.vue'
 import type { MallAction } from '../components/config/mall-actions'
 import Button from '../components/ui/Button.vue'
 import { useSessionStore } from '../stores/session'
+import { isInternalPlatform } from '../platform'
 
+const title = isInternalPlatform ? '体系内商城' : '已接入商城'
 const pageSize = 10
 const session = useSessionStore()
+const router = useRouter()
 const malls = ref<MallConfig[]>([])
 const cursors = ref([''])
 const loading = ref(true)
@@ -123,7 +127,7 @@ watch(canList, (allowed) => {
   <section class="mall-view" aria-labelledby="mall-heading">
     <header class="mall-heading">
       <div>
-        <h1 id="mall-heading" ref="pageTitle" tabindex="-1">已接入商城</h1>
+        <h1 id="mall-heading" ref="pageTitle" tabindex="-1">{{ title }}</h1>
       </div>
       <div v-if="canList" class="heading-actions">
         <Button variant="secondary" :disabled="loading" @click="loadPage()">
@@ -157,7 +161,7 @@ watch(canList, (allowed) => {
       </div>
       <template v-else-if="loaded">
         <table v-if="malls.length" class="mall-table">
-          <caption class="sr-only">已接入商城</caption>
+          <caption class="sr-only">{{ title }}</caption>
           <colgroup><col /><col class="mall-status-col" /><col v-if="hasActions" class="mall-action-col" /></colgroup>
           <thead>
             <tr><th scope="col">商城</th><th scope="col">接入状态</th>
@@ -168,6 +172,19 @@ watch(canList, (allowed) => {
               <th scope="row">
                 <span class="mall-name" :title="mall.name">{{ mall.name }}</span>
                 <code class="mall-id technical-id">{{ mall.mallId }}</code>
+                <template v-if="isInternalPlatform">
+                  <span class="mall-detail">负责人：{{ mall.ownerDisplayName || (mall.ownerAccountId ? `账号 #${mall.ownerAccountId}` : '未绑定') }}</span>
+                  <details v-if="mall.notifyType === 'MQ' && mall.mqExchange && mall.mqRoutingKey" class="mall-detail mall-mq">
+                    <summary>MQ 通知</summary>
+                    <dl>
+                      <div><dt>交换机</dt><dd><code class="technical-id">{{ mall.mqExchange }}</code></dd></div>
+                      <div><dt>订阅绑定键</dt><dd><code class="technical-id">{{ mall.mqRoutingKey }}</code></dd></div>
+                    </dl>
+                  </details>
+                  <span v-else class="mall-detail">
+                    {{ mall.notifyType === 'MQ' ? 'MQ 通知' : mall.callbackUrl ? 'HTTPS 通知' : '通知未配置' }}
+                  </span>
+                </template>
               </th>
               <td>
                 <span class="mall-status" :class="{ 'mall-status-enabled': mall.enabled }">
@@ -186,6 +203,10 @@ watch(canList, (allowed) => {
                   </DropdownMenuTrigger>
                   <DropdownMenuPortal>
                     <DropdownMenuContent class="mall-menu" align="end" :side-offset="5" @close-auto-focus="event => action && event.preventDefault()">
+                      <DropdownMenuItem v-if="isInternalPlatform && canEdit" class="mall-menu-item"
+                        @select="router.push({ name: 'mall-notification', params: { mallId: mall.mallId } })">
+                        <Settings :size="15" aria-hidden="true" /> 接入配置
+                      </DropdownMenuItem>
                       <DropdownMenuItem v-if="canEdit" class="mall-menu-item" @select="openAction('edit', mall)">
                         <Pencil :size="15" aria-hidden="true" /> 修改名称
                       </DropdownMenuItem>
@@ -251,6 +272,11 @@ watch(canList, (allowed) => {
 .mall-name { overflow-wrap: anywhere; font-weight: 600; }
 .mall-id { color: var(--muted-foreground); font-size: .875rem; }
 .mall-id { overflow-wrap: anywhere; }
+.mall-detail { display: block; margin-top: .25rem; color: var(--muted-foreground); font-size: .8125rem; overflow-wrap: anywhere; }
+.mall-mq summary { width: fit-content; cursor: pointer; }
+.mall-mq dl { display: grid; gap: .25rem; margin: .25rem 0 0; padding-left: .75rem; }
+.mall-mq dl div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: .5rem; }
+.mall-mq dd { margin: 0; }
 .mall-status { display: inline-flex; align-items: center; gap: .375rem; white-space: nowrap; color: var(--muted-foreground); }
 .mall-status-enabled { color: var(--positive); }
 .status-dot { width: .375rem; height: .375rem; border: 1px solid currentColor; border-radius: 50%; }

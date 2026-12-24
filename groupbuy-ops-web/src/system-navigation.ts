@@ -1,4 +1,5 @@
 import { LayoutDashboard, ClipboardList, KeyRound, ListTree, Shield, ShieldAlert, SlidersHorizontal, Store, UserRoundCheck, Users } from 'lucide-vue-next'
+import { isInternalPlatform } from './platform'
 import { CONFIG_PERMISSIONS, USER_PERMISSIONS, WORKFLOW_PERMISSIONS } from './api/ops'
 
 export const SYSTEM_NAVIGATION = [
@@ -20,6 +21,11 @@ export const SYSTEM_NAVIGATION = [
   },
 ] as const
 
+const MALL_NAVIGATION_ITEM = {
+  name: 'malls', path: 'onboarding/malls', label: '已接入商城', icon: Store,
+  permission: CONFIG_PERMISSIONS.mallList, menuCode: 'config:mall',
+} as const
+
 const ONBOARDING_NAVIGATION = [
   {
     name: 'workbench', path: 'workbench', label: '运营工作台', icon: LayoutDashboard,
@@ -37,10 +43,7 @@ const ONBOARDING_NAVIGATION = [
     name: 'shop-applications', path: 'onboarding/shop-applications', label: '商铺入驻', icon: Store,
     permission: WORKFLOW_PERMISSIONS.shopApplications, menuCode: 'onboarding:shop-application',
   },
-  {
-    name: 'malls', path: 'onboarding/malls', label: '已接入商城', icon: Store,
-    permission: CONFIG_PERMISSIONS.mallList, menuCode: 'config:mall',
-  },
+  MALL_NAVIGATION_ITEM,
 ] as const
 
 const CONFIG_NAVIGATION = [
@@ -50,15 +53,26 @@ const CONFIG_NAVIGATION = [
   },
 ] as const
 
-export const NAVIGATION_GROUPS = [
-  { label: '商城接入', items: ONBOARDING_NAVIGATION },
-  { label: '活动管理', items: [{
+const ACTIVITY_NAVIGATION = { label: '活动管理', items: [{
     name: 'activity-enforcement', path: 'activity-enforcement', label: '活动监管', icon: ShieldAlert,
     permission: CONFIG_PERMISSIONS.activityEnforcement, menuCode: null,
-  }] },
+  }] } as const
+
+const OPEN_NAVIGATION_GROUPS = [
+  { label: '商城接入', items: ONBOARDING_NAVIGATION },
+  ACTIVITY_NAVIGATION,
   { label: '系统管理', items: SYSTEM_NAVIGATION },
   { label: '参数配置', items: CONFIG_NAVIGATION },
 ] as const
+
+const INTERNAL_NAVIGATION_GROUPS = [
+  { label: '商城管理', items: [{ ...MALL_NAVIGATION_ITEM, label: '体系内商城' }] },
+  ACTIVITY_NAVIGATION,
+  { label: '系统管理', items: SYSTEM_NAVIGATION },
+  { label: '参数配置', items: CONFIG_NAVIGATION },
+] as const
+
+export const NAVIGATION_GROUPS = isInternalPlatform ? INTERNAL_NAVIGATION_GROUPS : OPEN_NAVIGATION_GROUPS
 
 type NavigationItem = typeof NAVIGATION_GROUPS[number]['items'][number]
 
