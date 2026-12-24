@@ -35,7 +35,7 @@ public class MallBearerPolicyController implements MallBearerPolicyApi {
         return MerchantSessionInterceptor.requireIdentity().requireMallApplicantId();
     }
 
-    private static ResponseEntity<Response<PolicyView>> response(boolean enabled) {
+    static ResponseEntity<Response<PolicyView>> response(boolean enabled) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Response.success(new PolicyView(enabled)));
     }
 }

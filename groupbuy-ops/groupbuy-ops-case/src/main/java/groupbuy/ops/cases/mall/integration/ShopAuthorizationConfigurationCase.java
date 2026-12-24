@@ -4,13 +4,11 @@ import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepos
 import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.domain.mall.integration.adapter.repository.ShopAuthorizationConfigurationRepository;
 import groupbuy.ops.domain.mall.integration.adapter.repository.ShopAuthorizationConfigurationRepository.View;
-import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.stereotype.Service;
 
 import static groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum.CONFIGURATION;
 
 /** 按商城开发者配置权限管理授权核验服务。 */
-@MerchantFeatureComponent
 @Service
 public class ShopAuthorizationConfigurationCase {
     private final DeveloperMallService malls;
@@ -30,6 +28,10 @@ public class ShopAuthorizationConfigurationCase {
     /** 返回核验地址和凭证是否已配置。 */
     public View get(long actor, String mallId) {
         malls.requirePermission(mallId, actor, CONFIGURATION);
+        return get(mallId);
+    }
+
+    View get(String mallId) {
         return configurations.findView(mallId).orElseGet(() -> new View(null, false, false));
     }
 
@@ -37,12 +39,16 @@ public class ShopAuthorizationConfigurationCase {
     public View save(long actor, String mallId, String verificationUrl, String credential, Boolean bearerEnabled) {
         return developerMalls.withLockedMall(mallId, mall -> {
             malls.requirePermission(mallId, actor, CONFIGURATION);
-            View previous = configurations.findView(mallId).orElseGet(() -> new View(null, false, false));
-            var update = MallEndpointBearerChange.resolve("店铺授权核验", verificationUrl, credential, bearerEnabled,
-                    previous.verificationUrl(), previous.bearerEnabled(), previous.credentialConfigured(),
-                    bearerPolicy.isGlobalEnabled(mallId));
-            configurations.save(mallId, verificationUrl, credential, update.enabled(), update.retainCredential());
-            return new View(verificationUrl, update.hasCredential(credential), update.enabled());
+            return save(mallId, verificationUrl, credential, bearerEnabled);
         });
+    }
+
+    View save(String mallId, String verificationUrl, String credential, Boolean bearerEnabled) {
+        View previous = configurations.findView(mallId).orElseGet(() -> new View(null, false, false));
+        var update = MallEndpointBearerChange.resolve("店铺授权核验", verificationUrl, credential, bearerEnabled,
+                previous.verificationUrl(), previous.bearerEnabled(), previous.credentialConfigured(),
+                bearerPolicy.isGlobalEnabled(mallId));
+        configurations.save(mallId, verificationUrl, credential, update.enabled(), update.retainCredential());
+        return new View(verificationUrl, update.hasCredential(credential), update.enabled());
     }
 }

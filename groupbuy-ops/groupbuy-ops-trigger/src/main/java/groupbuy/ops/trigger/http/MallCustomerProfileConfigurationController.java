@@ -36,7 +36,7 @@ public class MallCustomerProfileConfigurationController implements MallCustomerP
         return MerchantSessionInterceptor.requireIdentity().requireMallApplicantId();
     }
 
-    private static ResponseEntity<Response<ConfigurationView>> response(View view) {
+    static ResponseEntity<Response<ConfigurationView>> response(View view) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(Response.success(new ConfigurationView(view.profileUrl(), view.credentialConfigured(), view.bearerEnabled())));
     }

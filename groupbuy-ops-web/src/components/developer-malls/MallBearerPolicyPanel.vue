@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { developerMallsApi } from '../../api/developer-malls'
+import type { MallServicesApi } from '../../api/mall-services'
 import Button from '../ui/Button.vue'
 import { developerMallError } from './useCursorPage'
 
-const props = defineProps<{ mallId: string }>()
+const props = defineProps<{ api: MallServicesApi; titleTag: 'h2' | 'h3'; mallId: string }>()
 const saved = defineModel<boolean | null>({ required: true })
 const enabled = ref(false)
 const loading = ref(true)
@@ -25,7 +25,7 @@ async function load() {
   loading.value = true
   resetFeedback()
   try {
-    const result = await developerMallsApi.getBearerPolicy(props.mallId, current.signal)
+    const result = await props.api.getBearerPolicy(props.mallId, current.signal)
     if (current.signal.aborted) return
     saved.value = enabled.value = result.globalEnabled
   } catch (failure) {
@@ -42,7 +42,7 @@ async function save() {
   saving.value = true
   resetFeedback()
   try {
-    const result = await developerMallsApi.saveBearerPolicy(props.mallId, enabled.value, current.signal)
+    const result = await props.api.saveBearerPolicy(props.mallId, enabled.value, current.signal)
     if (current.signal.aborted) return
     saved.value = enabled.value = result.globalEnabled
     success.value = true
@@ -61,7 +61,7 @@ onUnmounted(() => request?.abort())
   <section class="developer-section" aria-labelledby="mall-bearer-policy-title">
     <div class="developer-settings">
       <div class="developer-section-copy">
-        <h2 id="mall-bearer-policy-title">Bearer 凭证设置</h2>
+        <component :is="titleTag" id="mall-bearer-policy-title">Bearer 凭证设置</component>
         <p id="mall-bearer-policy-description">
           全局开启后，已配置的接口需要分别填写凭证。关闭全局开关后，按各接口的设置发送凭证。
         </p>

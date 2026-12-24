@@ -36,7 +36,7 @@ public class MallShopDirectoryConfigurationController implements MallShopDirecto
         return MerchantSessionInterceptor.requireIdentity().requireMallApplicantId();
     }
 
-    private static ResponseEntity<Response<ConfigurationView>> response(View view) {
+    static ResponseEntity<Response<ConfigurationView>> response(View view) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(Response.success(new ConfigurationView(view.directoryUrl(), view.credentialConfigured(), view.bearerEnabled())));
     }

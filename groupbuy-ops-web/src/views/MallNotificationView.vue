@@ -3,9 +3,12 @@ import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeft, CircleAlert, LoaderCircle } from 'lucide-vue-next'
 import { CONFIG_PERMISSIONS, OpsApiError, opsApi, type MallConfig, type MallNotification } from '../api/ops'
+import { internalMallServicesApi } from '../api/mall-services'
+import MallServicesPanels from '../components/developer-malls/MallServicesPanels.vue'
 import { callbackError, isUncertainWrite, mallIdError } from '../components/config/validation'
 import Button from '../components/ui/Button.vue'
 import { useSessionStore } from '../stores/session'
+import '../components/developer-malls/developer-malls.css'
 
 const route = useRoute()
 const session = useSessionStore()
@@ -162,6 +165,13 @@ onUnmounted(() => request?.abort())
         </Button>
       </footer>
     </form>
+    <section v-if="mall" id="mall-service-interfaces" aria-labelledby="mall-services-heading" class="mall-services">
+      <header class="mall-services-header">
+        <h2 id="mall-services-heading" class="connection-section-title">商城服务接口</h2>
+        <p>按业务需要配置团一团调用的商城 HTTPS 接口。</p>
+      </header>
+      <MallServicesPanels :key="mall.mallId" :mall-id="mall.mallId" :api="internalMallServicesApi" title-tag="h3" />
+    </section>
   </section>
 </template>
 
@@ -194,6 +204,10 @@ onUnmounted(() => request?.abort())
 .callback-field { display: grid; gap: .375rem; }
 .notification-actions { display: flex; justify-content: flex-end; }
 .connection-section-title { margin: 0 0 .75rem; font-size: 1.125rem; font-weight: 650; line-height: 1.45; }
+.mall-services { display: grid; gap: 1rem; margin-top: 2rem; }
+.mall-services-header .connection-section-title { margin-bottom: .375rem; }
+.mall-services-header p { margin: 0; color: var(--muted-foreground); }
+.mall-services :deep(h3) { margin: 0; font-size: 1rem; font-weight: 650; line-height: 1.5; }
 @media (max-width: 640px) {
   .back-link, .delivery-choices label { min-height: 2.75rem; }
 }

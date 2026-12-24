@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { MallEndpointConfig } from '../../api/developer-malls'
+import type { MallEndpointConfig } from '../../api/mall-services'
 import { requiresEndpointCredential, type EndpointDraft } from './endpoint-configuration'
 
 const props = defineProps<{

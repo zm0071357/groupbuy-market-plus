@@ -1,4 +1,4 @@
-import type { MallEndpointConfig } from '../../api/developer-malls'
+import type { MallEndpointConfig } from '../../api/mall-services'
 
 export interface EndpointDraft {
   url: string

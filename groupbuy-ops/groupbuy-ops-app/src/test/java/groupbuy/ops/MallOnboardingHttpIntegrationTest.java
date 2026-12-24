@@ -87,6 +87,16 @@ class MallOnboardingHttpIntegrationTest {
     static void coreProperties(DynamicPropertyRegistry registry) {
         registry.add("groupbuy.ops.core.base-url", () -> "http://127.0.0.1:" + CORE.getAddress().getPort());
         registry.add("groupbuy.ops.core.admin-token", () -> CORE_TOKEN);
+        registry.add("groupbuy.shop.sso.verification.allowed-urls", () -> "https://service.example.test/authorize");
+        registry.add("groupbuy.mall.shop-directory.allowed-urls", () -> "https://service.example.test/directory");
+        registry.add("groupbuy.mall.customer-profile.allowed-urls", () -> "internal-services=https://service.example.test/profile");
+        registry.add("groupbuy.shop.sku.allowed-urls",
+                () -> "https://service.example.test/sku/search,https://service.example.test/sku/verify");
+        String key = java.util.Base64.getEncoder().encodeToString(new byte[32]);
+        registry.add("groupbuy.shop.sso.verification.encryption-key", () -> key);
+        registry.add("groupbuy.mall.shop-directory.encryption-key", () -> key);
+        registry.add("groupbuy.mall.customer-profile.encryption-key", () -> key);
+        registry.add("groupbuy.shop.sku.encryption-key", () -> key);
     }
 
     @AfterAll
@@ -449,6 +459,99 @@ class MallOnboardingHttpIntegrationTest {
                         .header("Authorization", developer).header("X-Ops-Platform", "INTERNAL")
                         .contentType(APPLICATION_JSON).content("{\"enabled\":false}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void internalOwnerCanManageMallServiceSettingsWithExistingCredentialRules() throws Exception {
+        String internal = internalLogin("onboarding-test-admin", "onboarding-admin-test-pass");
+        long owner = data(mvc.perform(post("/ops/api/v1/system/users").header("Authorization", internal)
+                        .header("X-Ops-Platform", "INTERNAL").contentType(APPLICATION_JSON).content("""
+                                {"username":"internal-service-owner","displayName":"内部接入工程师",
+                                 "password":"owner-password","roles":["INTERNAL_DEVELOPER"]}
+                                """)).andExpect(status().isOk())).path("id").asLong();
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS group_buy_mall (
+                    mall_id VARCHAR(32) PRIMARY KEY, mall_scope VARCHAR(8) NOT NULL, owner_account_id BIGINT)
+                """);
+        jdbc.update("INSERT INTO group_buy_mall (mall_id, mall_scope, owner_account_id) VALUES (?, 'INTERNAL', ?)",
+                "internal-services", owner);
+        jdbc.update("INSERT INTO group_buy_mall (mall_id, mall_scope, owner_account_id) VALUES (?, 'INTERNAL', ?)",
+                "unowned-services", owner + 1);
+        jdbc.update("INSERT INTO group_buy_mall (mall_id, mall_scope, owner_account_id) VALUES (?, 'EXTERNAL', NULL)",
+                "external-services");
+        jdbc.execute("CREATE TABLE ops_mall_bearer_policy (mall_id VARCHAR(32) PRIMARY KEY, global_enabled BOOLEAN)");
+        jdbc.execute("""
+                CREATE TABLE ops_mall_sku_service (mall_id VARCHAR(32) PRIMARY KEY,
+                    search_url VARCHAR(1024), verify_url VARCHAR(1024), credential_ciphertext VARBINARY(640),
+                    search_credential_ciphertext VARBINARY(640), verify_credential_ciphertext VARBINARY(640),
+                    search_bearer_enabled BOOLEAN DEFAULT FALSE, verify_bearer_enabled BOOLEAN DEFAULT FALSE,
+                    search_credential_legacy BOOLEAN DEFAULT FALSE, verify_credential_legacy BOOLEAN DEFAULT FALSE,
+                    legacy_search_url VARCHAR(1024), legacy_verify_url VARCHAR(1024),
+                    legacy_shared_mode BOOLEAN DEFAULT FALSE)
+                """);
+        for (var endpoint : Map.of(
+                "ops_shop_authorization_configuration", "verification_url",
+                "ops_mall_shop_directory_configuration", "directory_url",
+                "ops_mall_customer_profile_configuration", "profile_url").entrySet()) {
+            jdbc.execute("CREATE TABLE " + endpoint.getKey() + " (mall_id VARCHAR(32) PRIMARY KEY, "
+                    + endpoint.getValue() + " VARCHAR(1024), credential_ciphertext VARBINARY(1024), bearer_enabled BOOLEAN)");
+        }
+
+        String developer = internalLogin("internal-service-owner", "owner-password");
+        String mall = MANAGED + "/internal-services";
+        String global = mall + "/bearer-policy";
+        mvc.perform(get(global).header("Authorization", admin())).andExpect(status().isForbidden());
+        mvc.perform(internalRequest(get(MANAGED + "/external-services/bearer-policy"), internal))
+                .andExpect(status().isNotFound());
+        mvc.perform(internalRequest(get(MANAGED + "/unowned-services/customer-profile-service")
+                        .param("ownerAccountId", Long.toString(owner + 1)), developer))
+                .andExpect(status().isNotFound());
+        mvc.perform(internalRequest(put(MANAGED + "/unowned-services/bearer-policy"), developer)
+                        .content("{\"globalEnabled\":false}"))
+                .andExpect(status().isNotFound());
+
+        String auth = mall + "/shop-authorization";
+        mvc.perform(internalRequest(get(global), developer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.globalEnabled").value(false));
+        mvc.perform(internalRequest(put(auth), developer)
+                        .content("{\"verificationUrl\":\"https://unapproved.example.test/authorize\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(internalRequest(put(auth), developer)
+                        .content("{\"verificationUrl\":\"https://service.example.test/authorize\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.credentialConfigured").value(false));
+        mvc.perform(internalRequest(put(global), developer).content("{\"globalEnabled\":true}"))
+                .andExpect(status().isBadRequest());
+        String token = "fixture-credential-for-service-configuration";
+        for (var endpoint : Map.of(
+                "shop-authorization", List.of("verificationUrl", "authorize"),
+                "shop-directory", List.of("directoryUrl", "directory"),
+                "customer-profile-service", List.of("profileUrl", "profile")).entrySet()) {
+            String path = mall + "/" + endpoint.getKey();
+            String address = "https://service.example.test/" + endpoint.getValue().get(1);
+            mvc.perform(internalRequest(put(path), developer).content(mapper.writeValueAsBytes(Map.of(
+                            endpoint.getValue().get(0), address, "credential", token, "bearerEnabled", true))))
+                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+            mvc.perform(internalRequest(get(path), developer)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data." + endpoint.getValue().get(0)).value(address))
+                    .andExpect(jsonPath("$.data.credentialConfigured").value(true))
+                    .andExpect(jsonPath("$.data.bearerEnabled").value(true))
+                    .andExpect(jsonPath("$.data.credential").doesNotExist());
+        }
+        String sku = mall + "/sku-service";
+        mvc.perform(internalRequest(put(sku), developer).content(mapper.writeValueAsBytes(Map.of(
+                        "searchUrl", "https://service.example.test/sku/search",
+                        "verifyUrl", "https://service.example.test/sku/verify",
+                        "searchCredential", token, "verifyCredential", token,
+                        "searchBearerEnabled", true, "verifyBearerEnabled", false))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.searchCredentialConfigured").value(true))
+                .andExpect(jsonPath("$.data.verifyCredentialConfigured").value(true))
+                .andExpect(jsonPath("$.data.verifyBearerEnabled").value(false));
+        mvc.perform(internalRequest(get(sku), developer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.verifyUrl").value("https://service.example.test/sku/verify"))
+                .andExpect(jsonPath("$.data.searchBearerEnabled").value(true))
+                .andExpect(jsonPath("$.data.searchCredential").doesNotExist());
+        mvc.perform(internalRequest(put(global), developer).content("{\"globalEnabled\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.globalEnabled").value(true));
     }
 
     private MockHttpServletRequestBuilder internalRequest(MockHttpServletRequestBuilder request, String token) {

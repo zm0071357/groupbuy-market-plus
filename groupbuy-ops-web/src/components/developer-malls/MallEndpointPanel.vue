@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { developerMallsApi, type MallEndpointConfig, type MallEndpointKind } from '../../api/developer-malls'
+import type { MallEndpointConfig, MallEndpointKind, MallServicesApi } from '../../api/mall-services'
 import Button from '../ui/Button.vue'
 import MallEndpointFields from './MallEndpointFields.vue'
 import { createEndpointDraft, hasEndpointEdits, validateEndpointConfiguration } from './endpoint-configuration'
 import { developerMallError } from './useCursorPage'
 
-const props = defineProps<{ mallId: string; kind: MallEndpointKind; globalEnabled: boolean | null }>()
+const props = defineProps<{ api: MallServicesApi; titleTag: 'h2' | 'h3'; mallId: string; kind: MallEndpointKind; globalEnabled: boolean | null }>()
 const { title, urlLabel, panelId, description } = {
   shopAuthorization: {
     title: '店铺授权核验',
@@ -54,7 +54,7 @@ async function load() {
   loading.value = true
   resetFeedback()
   try {
-    const config = await developerMallsApi.getMallEndpoint(props.mallId, props.kind, current.signal)
+    const config = await props.api.getMallEndpoint(props.mallId, props.kind, current.signal)
     if (!current.signal.aborted) assign(config)
   } catch (failure) {
     if (!current.signal.aborted) error.value = developerMallError(failure, `加载${title}配置失败，请重试。`)
@@ -75,7 +75,7 @@ async function save() {
   const { url, credential, bearerEnabled } = draft.value
 
   try {
-    const config = await developerMallsApi.saveMallEndpoint(
+    const config = await props.api.saveMallEndpoint(
       props.mallId, props.kind, { url, bearerEnabled, credential: credential || undefined }, current.signal,
     )
     if (current.signal.aborted) return
@@ -96,7 +96,7 @@ onUnmounted(() => request?.abort())
   <section class="developer-section" :aria-labelledby="panelId + '-title'">
     <div class="developer-settings">
       <div class="developer-section-copy">
-        <h2 :id="panelId + '-title'">{{ title }}</h2>
+        <component :is="titleTag" :id="panelId + '-title'">{{ title }}</component>
         <p>{{ description }}</p>
       </div>
       <p v-if="loading" class="developer-row-meta" role="status">正在加载{{ title }}配置…</p>

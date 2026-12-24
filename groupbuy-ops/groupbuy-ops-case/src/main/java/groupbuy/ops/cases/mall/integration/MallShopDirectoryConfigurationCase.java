@@ -4,14 +4,12 @@ import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepos
 import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallShopDirectoryConfigurationRepository;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallShopDirectoryConfigurationRepository.View;
-import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.stereotype.Service;
 
 import static groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum.CONFIGURATION;
 
 /** 由获授商城接入配置权限的开发者维护本商城的店铺资料服务。 */
 @Service
-@MerchantFeatureComponent
 public class MallShopDirectoryConfigurationCase {
     private final DeveloperMallService malls;
     private final IDeveloperMallRepository developerMalls;
@@ -30,6 +28,10 @@ public class MallShopDirectoryConfigurationCase {
     /** 按当前开发者权限读取商城配置。 */
     public View get(long actor, String mallId) {
         malls.requirePermission(mallId, actor, CONFIGURATION);
+        return get(mallId);
+    }
+
+    View get(String mallId) {
         return configurations.findView(mallId).orElseGet(() -> new View(null, false, false));
     }
 
@@ -37,12 +39,16 @@ public class MallShopDirectoryConfigurationCase {
     public View save(long actor, String mallId, String directoryUrl, String credential, Boolean bearerEnabled) {
         return developerMalls.withLockedMall(mallId, mall -> {
             malls.requirePermission(mallId, actor, CONFIGURATION);
-            View previous = configurations.findView(mallId).orElseGet(() -> new View(null, false, false));
-            var update = MallEndpointBearerChange.resolve("店铺资料服务", directoryUrl, credential, bearerEnabled,
-                    previous.directoryUrl(), previous.bearerEnabled(), previous.credentialConfigured(),
-                    bearerPolicy.isGlobalEnabled(mallId));
-            configurations.save(mallId, directoryUrl, credential, update.enabled(), update.retainCredential());
-            return new View(directoryUrl, update.hasCredential(credential), update.enabled());
+            return save(mallId, directoryUrl, credential, bearerEnabled);
         });
+    }
+
+    View save(String mallId, String directoryUrl, String credential, Boolean bearerEnabled) {
+        View previous = configurations.findView(mallId).orElseGet(() -> new View(null, false, false));
+        var update = MallEndpointBearerChange.resolve("店铺资料服务", directoryUrl, credential, bearerEnabled,
+                previous.directoryUrl(), previous.bearerEnabled(), previous.credentialConfigured(),
+                bearerPolicy.isGlobalEnabled(mallId));
+        configurations.save(mallId, directoryUrl, credential, update.enabled(), update.retainCredential());
+        return new View(directoryUrl, update.hasCredential(credential), update.enabled());
     }
 }

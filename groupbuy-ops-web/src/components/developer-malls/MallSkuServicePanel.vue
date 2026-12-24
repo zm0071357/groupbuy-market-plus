@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { developerMallsApi, type MallEndpointConfig, type SkuServiceConfig } from '../../api/developer-malls'
+import type { MallEndpointConfig, MallServicesApi, SkuServiceConfig } from '../../api/mall-services'
 import Button from '../ui/Button.vue'
 import MallEndpointFields from './MallEndpointFields.vue'
 import { createEndpointDraft, hasEndpointEdits, validateEndpointConfiguration } from './endpoint-configuration'
 import { developerMallError } from './useCursorPage'
 
-const props = defineProps<{ mallId: string; globalEnabled: boolean | null }>()
+const props = defineProps<{ api: MallServicesApi; titleTag: 'h2' | 'h3'; mallId: string; globalEnabled: boolean | null }>()
 const searchConfig = ref<MallEndpointConfig>()
 const verifyConfig = ref<MallEndpointConfig>()
 const search = ref(createEndpointDraft())
@@ -44,7 +44,7 @@ async function load() {
   loading.value = true
   resetFeedback()
   try {
-    const config = await developerMallsApi.getSkuService(props.mallId, current.signal)
+    const config = await props.api.getSkuService(props.mallId, current.signal)
     if (!current.signal.aborted) assign(config)
   } catch (failure) {
     if (!current.signal.aborted) error.value = developerMallError(failure, '加载商品服务配置失败，请重试。')
@@ -80,7 +80,7 @@ async function save() {
     } : {}),
   }
   try {
-    const config = await developerMallsApi.saveSkuService(props.mallId, input, current.signal)
+    const config = await props.api.saveSkuService(props.mallId, input, current.signal)
     if (!current.signal.aborted) {
       assign(config)
       success.value = '商品服务配置已保存。'
@@ -100,7 +100,7 @@ onUnmounted(() => request?.abort())
   <section class="developer-section" aria-labelledby="mall-sku-service-title">
     <div class="developer-settings">
       <div class="developer-section-copy">
-        <h2 id="mall-sku-service-title">商品服务</h2>
+        <component :is="titleTag" id="mall-sku-service-title">商品服务</component>
         <p>配置商城提供的 SKU 搜索和开场前复核接口。</p>
       </div>
       <p v-if="loading" class="developer-row-meta" role="status">正在加载商品服务配置…</p>

@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="groupbuy.ops.infrastructure.dao.MallBearerPolicyDao">
+    <select id="internalMallInScope" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM group_buy_mall WHERE mall_id = #{mallId} AND mall_scope = 'INTERNAL'
+            <if test="ownerAccountId != null">AND owner_account_id = #{ownerAccountId}</if>
+        )
+    </select>
+
+    <!-- 对已存在的配置行执行幂等更新，持有行锁直至同一事务写完。 -->
+    <insert id="lockOrInitializeGlobalPolicy">
+        INSERT INTO ops_mall_bearer_policy (mall_id, global_enabled) VALUES (#{mallId}, FALSE)
+        ON DUPLICATE KEY UPDATE global_enabled = global_enabled
+    </insert>
+
     <select id="findGlobalEnabled" resultType="java.lang.Boolean">
         SELECT global_enabled FROM ops_mall_bearer_policy WHERE mall_id = #{mallId}
     </select>
