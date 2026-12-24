@@ -1,10 +1,12 @@
 package groupbuy.market.plus.domain.trade.adapter.repository;
 
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.trade.model.valobj.MallNotifyCandidateVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallNotifyTaskVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallTradeEventVO;
 import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
 
 import java.util.List;
 
@@ -14,8 +16,11 @@ public interface MallTradeNotificationRepository {
     /** 在当前业务事务保存事件及开团时确定的通知目标。相同事件及目标重入时保留已有任务。 */
     void enqueue(MallTradeEventVO event, NotifyConfigVO target);
 
-    /** 返回待发送商城事件的稳定标识。 */
-    List<String> listPending(int limit);
+    /** 从上次扫描的商城之后轮转读取一页商城，包含仍有历史任务的已停用商城。 */
+    List<String> listDispatchMalls(String afterMallId, int limit);
+
+    /** 按通道读取这些商城已到期的任务，每家商城最多取指定数量。 */
+    List<MallNotifyCandidateVO> listPending(NotifyTypeEnum notifyType, List<String> mallIds, int perMallLimit);
 
     /** 按商城和任务主键游标分页。 */
     List<MallNotifyTaskVO> listForMall(String mallId, long afterId, int limit);

@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.mall.model.valobj.MallNotificationConfigVO;
 import groupbuy.market.plus.domain.trade.adapter.repository.MallTradeNotificationRepository;
+import groupbuy.market.plus.domain.trade.model.valobj.MallNotifyCandidateVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallNotifyTaskVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallTradeEventVO;
@@ -76,8 +77,18 @@ public class MallTradeNotificationRepositoryImpl implements MallTradeNotificatio
     }
 
     @Override
-    public List<String> listPending(int limit) {
-        return dao.listPending(limit);
+    public List<String> listDispatchMalls(String afterMallId, int limit) {
+        return dao.listDispatchMalls(afterMallId, limit);
+    }
+
+    @Override
+    public List<MallNotifyCandidateVO> listPending(NotifyTypeEnum notifyType, List<String> mallIds, int perMallLimit) {
+        if (mallIds.isEmpty()) {
+            return List.of();
+        }
+        return dao.listPending(notifyType.getType(), mallIds, perMallLimit).stream()
+                .map(task -> new MallNotifyCandidateVO(task.getMallId(), task.getEventId()))
+                .toList();
     }
 
     @Override

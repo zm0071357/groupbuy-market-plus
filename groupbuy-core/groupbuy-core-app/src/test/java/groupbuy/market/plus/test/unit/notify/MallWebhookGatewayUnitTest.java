@@ -43,6 +43,8 @@ public class MallWebhookGatewayUnitTest {
         assertTrue(gateway.send("mall-b", "E1", "https://mall-b.example/notify", payload));
 
         Request request = captured.get();
+        assertTrue(request.body().isOneShot());
+        assertEquals(payload.getBytes(StandardCharsets.UTF_8).length, request.body().contentLength());
         Buffer body = new Buffer();
         request.body().writeTo(body);
         assertEquals(payload, body.readUtf8());

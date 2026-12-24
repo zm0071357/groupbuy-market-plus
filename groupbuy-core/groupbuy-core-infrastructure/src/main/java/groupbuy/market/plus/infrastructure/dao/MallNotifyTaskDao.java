@@ -17,14 +17,23 @@ public interface MallNotifyTaskDao {
     /** 唯一键冲突后锁定读取已提交的同一事件。 */
     MallNotifyTask findForUpdate(@Param("eventId") String eventId);
 
-    /** 查询仍可投递的商城事件号。 */
-    List<String> listPending(@Param("limit") int limit);
+    /** 从游标后的商城开始循环分页，停用商城也参加待投递任务的轮询。 */
+    List<String> listDispatchMalls(@Param("afterMallId") String afterMallId, @Param("limit") int limit);
 
-    /** 按事件号重新检查待投递状态。 */
+    /** 按通道查询已选商城的到期任务，商城列表须非空，每个商城按任务编号取有限数量。 */
+    List<MallNotifyTask> listPending(@Param("notifyType") String notifyType, @Param("mallIds") List<String> mallIds,
+                                     @Param("perMallLimit") int perMallLimit);
+
+    /** 按事件号重新检查任务是否仍待处理且已到投递时间。 */
     MallNotifyTask findPending(@Param("eventId") String eventId);
 
-    /** 记录一次投递结果。 */
-    int updateDelivery(@Param("eventId") String eventId, @Param("status") int status);
+    /** 投递前为到期任务记录一次尝试，并设置结果未能写回时的恢复间隔，单位为秒。 */
+    int startDelivery(@Param("eventId") String eventId, @Param("expectedNotifyCount") int expectedNotifyCount,
+                      @Param("recoveryDelaySeconds") int recoveryDelaySeconds);
+
+    /** 按已记录的尝试次数写回投递结果，重试间隔为空时清除下次投递时间。 */
+    int updateDelivery(@Param("eventId") String eventId, @Param("expectedNotifyCount") int expectedNotifyCount,
+                       @Param("status") int status, @Param("retryDelaySeconds") Integer retryDelaySeconds);
 
     /** 按商城和游标读取操作台任务列表。 */
     List<MallNotifyTask> listForMall(@Param("mallId") String mallId, @Param("afterId") long afterId,

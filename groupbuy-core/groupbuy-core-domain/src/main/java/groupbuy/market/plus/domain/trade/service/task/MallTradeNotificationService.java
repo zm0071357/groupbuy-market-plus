@@ -1,7 +1,6 @@
 package groupbuy.market.plus.domain.trade.service.task;
 
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
-import groupbuy.market.plus.domain.trade.adapter.port.MallTradeNotificationPort;
 import groupbuy.market.plus.domain.trade.adapter.repository.MallTradeNotificationRepository;
 import groupbuy.market.plus.domain.trade.model.valobj.MallNotifyTaskVO;
 import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
@@ -16,8 +15,6 @@ import javax.annotation.Resource;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /** 记录商城交易通知，处理补偿投递、运营重试及退款结果。 */
@@ -26,13 +23,9 @@ import java.util.regex.Pattern;
 public class MallTradeNotificationService {
 
     private static final Pattern MALL_ID = Pattern.compile("[a-z0-9][a-z0-9_-]{0,31}");
-    private static final int DISPATCH_BATCH_SIZE = 20;
 
     @Resource
     private MallTradeNotificationRepository repository;
-
-    @Resource
-    private MallTradeNotificationPort port;
 
     /** 在成团事务内登记可履约通知。 */
     public void enqueueTeamCompleted(ActivityOwnerVO owner, Long activityId, String teamId, List<String> outTradeNos,
@@ -66,27 +59,6 @@ public class MallTradeNotificationService {
                                    NotifyConfigVO target, MallTradeEventVO.Type type) {
         repository.enqueue(new MallTradeEventVO("MALL_TEAM:" + teamId, type, owner.getMallId(), owner.getMerchantId(),
                 activityId, teamId, null, null, List.copyOf(outTradeNos), null, null, null, null, null), target);
-    }
-
-    /** 分批投递商城通知，每个事件独立处理失败。 */
-    public Map<String, Integer> dispatchPending() {
-        List<String> eventIds = repository.listPending(DISPATCH_BATCH_SIZE);
-        long dispatchDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        int delivered = 0;
-        for (String eventId : eventIds) {
-            // 一次扫描有时间上限，下次扫描继续，避免慢商家的网络请求长时间占用调度线程。
-            if (Thread.currentThread().isInterrupted() || System.nanoTime() - dispatchDeadline >= 0) {
-                break;
-            }
-            try {
-                if (port.deliver(eventId)) {
-                    delivered++;
-                }
-            } catch (Exception exception) {
-                log.error("商城通知执行失败，任务ID：{}", eventId, exception);
-            }
-        }
-        return Map.of("size", eventIds.size(), "successCount", delivered);
     }
 
     /** 查询该商城的通知任务及发送状态，最多返回 100 条。 */

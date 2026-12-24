@@ -36,6 +36,7 @@ import static org.mockito.Mockito.*;
 public class MallTradeNotificationUnitTest {
     private static final ActivityOwnerVO OWNER = ActivityOwnerVO.merchant("mall-a", "merchant-a");
     private static final String EVENT_ID = "MALL_REFUND:ORDER1";
+    private static final String CALLBACK_URL = "https://mall-b.example/callback";
 
     @Test
     public void teamResultEventsUseStableIdAndPersistCallbackSeparately() {
@@ -149,39 +150,188 @@ public class MallTradeNotificationUnitTest {
 
     @Test
     public void routesByPersistedMallAndKeepsLockThroughDeliveryWriteback() {
-        RedissonClient redisson = mock(RedissonClient.class);
-        RLock lock = mock(RLock.class);
-        MallNotifyTaskDao dao = mock(MallNotifyTaskDao.class);
-        MallWebhookGateway gateway = mock(MallWebhookGateway.class);
-        MallTradeNotificationPortImpl port = new MallTradeNotificationPortImpl();
-        ReflectionTestUtils.setField(port, "redissonClient", redisson);
-        ReflectionTestUtils.setField(port, "dao", dao);
-        ReflectionTestUtils.setField(port, "gateway", gateway);
-        when(redisson.getLock("notify_job_lock_key_" + EVENT_ID)).thenReturn(lock);
-        when(lock.tryLock()).thenReturn(true);
-        when(lock.isHeldByCurrentThread()).thenReturn(true);
-        when(dao.findPending(EVENT_ID)).thenReturn(
-                MallNotifyTask.builder().mallId("mall-b").notifyType("HTTP").notifyUrl("https://mall-b.example/callback")
-                        .parameterJson("{}").notifyCount(1).build(),
-                MallNotifyTask.builder().mallId("mall-b").notifyType("HTTP").notifyUrl("https://mall-b.example/callback")
-                        .parameterJson("{}").notifyCount(2).build());
-        when(gateway.send("mall-b", EVENT_ID, "https://mall-b.example/callback", "{}")).thenReturn(false, true);
-        when(dao.updateDelivery(EVENT_ID, 1)).thenReturn(1);
+        DeliveryFixture delivery = new DeliveryFixture(EVENT_ID);
+        RLock firstSlot = delivery.httpSlot(0, false);
+        RLock secondSlot = delivery.httpSlot(1, true);
+        when(delivery.dao.findPending(EVENT_ID)).thenReturn(httpTask(1), httpTask(2));
+        when(delivery.dao.startDelivery(EVENT_ID, 1, 120)).thenReturn(1);
+        when(delivery.dao.startDelivery(EVENT_ID, 2, 300)).thenReturn(1);
+        when(delivery.gateway.send("mall-b", EVENT_ID, CALLBACK_URL, "{}")).thenReturn(false, true);
+        when(delivery.dao.updateDelivery(EVENT_ID, 2, 2, 120)).thenReturn(1);
+        when(delivery.dao.updateDelivery(EVENT_ID, 3, 1, null)).thenReturn(1);
 
-        assertFalse(port.deliver(EVENT_ID));
-        assertTrue(port.deliver(EVENT_ID));
-        var sequence = inOrder(lock, dao, gateway);
-        sequence.verify(lock).tryLock();
-        sequence.verify(dao).findPending(EVENT_ID);
-        sequence.verify(gateway).send("mall-b", EVENT_ID, "https://mall-b.example/callback", "{}");
-        sequence.verify(dao).updateDelivery(EVENT_ID, 2);
-        sequence.verify(lock).unlock();
-        sequence.verify(lock).tryLock();
-        sequence.verify(dao).findPending(EVENT_ID);
-        sequence.verify(gateway).send("mall-b", EVENT_ID, "https://mall-b.example/callback", "{}");
-        sequence.verify(dao).updateDelivery(EVENT_ID, 1);
-        sequence.verify(lock).unlock();
-        verifyNoMoreInteractions(gateway);
+        assertFalse(delivery.port.deliver(EVENT_ID));
+        assertTrue(delivery.port.deliver(EVENT_ID));
+        var sequence = inOrder(delivery.eventLock, delivery.dao, firstSlot, secondSlot, delivery.gateway);
+        sequence.verify(delivery.eventLock).tryLock();
+        sequence.verify(delivery.dao).findPending(EVENT_ID);
+        sequence.verify(firstSlot).tryLock();
+        sequence.verify(secondSlot).tryLock();
+        sequence.verify(delivery.dao).startDelivery(EVENT_ID, 1, 120);
+        sequence.verify(delivery.gateway).send("mall-b", EVENT_ID, CALLBACK_URL, "{}");
+        sequence.verify(delivery.dao).updateDelivery(EVENT_ID, 2, 2, 120);
+        sequence.verify(secondSlot).unlock();
+        sequence.verify(delivery.eventLock).unlock();
+        sequence.verify(delivery.eventLock).tryLock();
+        sequence.verify(delivery.dao).findPending(EVENT_ID);
+        sequence.verify(firstSlot).tryLock();
+        sequence.verify(secondSlot).tryLock();
+        sequence.verify(delivery.dao).startDelivery(EVENT_ID, 2, 300);
+        sequence.verify(delivery.gateway).send("mall-b", EVENT_ID, CALLBACK_URL, "{}");
+        sequence.verify(delivery.dao).updateDelivery(EVENT_ID, 3, 1, null);
+        sequence.verify(secondSlot).unlock();
+        sequence.verify(delivery.eventLock).unlock();
+        verify(firstSlot, never()).unlock();
+        verifyNoMoreInteractions(delivery.gateway);
+    }
+
+    @Test
+    public void skipsHttpDeliveryWithoutConsumingAnAttemptWhenBothMallSlotsAreBusy() {
+        DeliveryFixture delivery = new DeliveryFixture(EVENT_ID);
+        RLock firstSlot = delivery.httpSlot(0, false);
+        RLock secondSlot = delivery.httpSlot(1, false);
+        when(delivery.dao.findPending(EVENT_ID)).thenReturn(httpTask(1));
+
+        assertFalse(delivery.port.deliver(EVENT_ID));
+
+        verify(firstSlot).tryLock();
+        verify(secondSlot).tryLock();
+        verify(firstSlot, never()).unlock();
+        verify(secondSlot, never()).unlock();
+        verify(delivery.eventLock).unlock();
+        verify(delivery.dao).findPending(EVENT_ID);
+        verifyNoMoreInteractions(delivery.dao);
+        verifyNoInteractions(delivery.gateway);
+    }
+
+    @Test
+    public void skipsDeliveryWhenTheEventIsNoLongerDueAfterTakingItsLock() {
+        DeliveryFixture delivery = new DeliveryFixture(EVENT_ID);
+
+        assertFalse(delivery.port.deliver(EVENT_ID));
+
+        var sequence = inOrder(delivery.eventLock, delivery.dao);
+        sequence.verify(delivery.eventLock).tryLock();
+        sequence.verify(delivery.dao).findPending(EVENT_ID);
+        sequence.verify(delivery.eventLock).unlock();
+        verify(delivery.redisson).getLock("notify_job_lock_key_" + EVENT_ID);
+        verifyNoMoreInteractions(delivery.redisson, delivery.dao);
+        verifyNoInteractions(delivery.gateway, delivery.publisher);
+    }
+
+    @Test
+    public void skipsSendingWhenTheAttemptReservationNoLongerMatches() {
+        DeliveryFixture delivery = new DeliveryFixture(EVENT_ID);
+        RLock slot = delivery.httpSlot(0, true);
+        when(delivery.dao.findPending(EVENT_ID)).thenReturn(httpTask(0));
+
+        assertFalse(delivery.port.deliver(EVENT_ID));
+
+        var sequence = inOrder(slot, delivery.eventLock, delivery.dao);
+        sequence.verify(slot).tryLock();
+        sequence.verify(delivery.dao).startDelivery(EVENT_ID, 0, 30);
+        sequence.verify(slot).unlock();
+        sequence.verify(delivery.eventLock).unlock();
+        verify(delivery.dao).findPending(EVENT_ID);
+        verifyNoMoreInteractions(delivery.dao);
+        verifyNoInteractions(delivery.gateway, delivery.publisher);
+    }
+
+    @Test
+    public void recordsFourRetryDelaysBeforeMarkingTheFifthFailureTerminal() {
+        DeliveryFixture delivery = new DeliveryFixture(EVENT_ID);
+        delivery.httpSlot(0, true);
+        when(delivery.dao.findPending(EVENT_ID)).thenReturn(httpTask(0), httpTask(1), httpTask(2), httpTask(3), httpTask(4));
+        when(delivery.dao.startDelivery(eq(EVENT_ID), anyInt(), anyInt())).thenReturn(1);
+        when(delivery.dao.updateDelivery(eq(EVENT_ID), anyInt(), anyInt(), nullable(Integer.class))).thenReturn(1);
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            assertFalse(delivery.port.deliver(EVENT_ID));
+        }
+
+        var updates = inOrder(delivery.dao);
+        updates.verify(delivery.dao).startDelivery(EVENT_ID, 0, 30);
+        updates.verify(delivery.dao).updateDelivery(EVENT_ID, 1, 2, 30);
+        updates.verify(delivery.dao).startDelivery(EVENT_ID, 1, 120);
+        updates.verify(delivery.dao).updateDelivery(EVENT_ID, 2, 2, 120);
+        updates.verify(delivery.dao).startDelivery(EVENT_ID, 2, 300);
+        updates.verify(delivery.dao).updateDelivery(EVENT_ID, 3, 2, 300);
+        updates.verify(delivery.dao).startDelivery(EVENT_ID, 3, 900);
+        updates.verify(delivery.dao).updateDelivery(EVENT_ID, 4, 2, 900);
+        updates.verify(delivery.dao).startDelivery(EVENT_ID, 4, 30);
+        updates.verify(delivery.dao).updateDelivery(EVENT_ID, 5, 3, null);
+        verify(delivery.gateway, times(5)).send("mall-b", EVENT_ID, CALLBACK_URL, "{}");
+    }
+
+    @Test
+    public void marksTheUncertainFifthAttemptFailedWithoutSendingAgainAfterAWritebackFailure() {
+        DeliveryFixture delivery = new DeliveryFixture(EVENT_ID);
+        RLock slot = delivery.httpSlot(0, true);
+        when(delivery.dao.findPending(EVENT_ID)).thenReturn(httpTask(4), httpTask(5));
+        when(delivery.dao.startDelivery(EVENT_ID, 4, 30)).thenReturn(1);
+        when(delivery.gateway.send("mall-b", EVENT_ID, CALLBACK_URL, "{}")).thenReturn(true);
+        when(delivery.dao.updateDelivery(EVENT_ID, 5, 1, null)).thenThrow(new IllegalStateException("write failed"));
+        when(delivery.dao.updateDelivery(EVENT_ID, 5, 3, null)).thenReturn(1);
+
+        assertThrows(IllegalStateException.class, () -> delivery.port.deliver(EVENT_ID));
+        assertFalse(delivery.port.deliver(EVENT_ID));
+
+        var sequence = inOrder(delivery.dao, delivery.gateway, slot, delivery.eventLock);
+        sequence.verify(delivery.dao).startDelivery(EVENT_ID, 4, 30);
+        sequence.verify(delivery.gateway).send("mall-b", EVENT_ID, CALLBACK_URL, "{}");
+        sequence.verify(delivery.dao).updateDelivery(EVENT_ID, 5, 1, null);
+        sequence.verify(slot).unlock();
+        sequence.verify(delivery.eventLock).unlock();
+        sequence.verify(delivery.eventLock).tryLock();
+        sequence.verify(delivery.dao).findPending(EVENT_ID);
+        sequence.verify(delivery.dao).updateDelivery(EVENT_ID, 5, 3, null);
+        sequence.verify(delivery.eventLock).unlock();
+        verify(slot).tryLock();
+        verifyNoMoreInteractions(delivery.gateway);
+    }
+
+    @Test
+    public void skipsInterruptedWorkerBeforeAcquiringTheEventLock() {
+        DeliveryFixture delivery = new DeliveryFixture(EVENT_ID);
+
+        Thread.currentThread().interrupt();
+        try {
+            assertFalse(delivery.port.deliver(EVENT_ID));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+
+        verifyNoInteractions(delivery.redisson, delivery.dao, delivery.gateway, delivery.publisher);
+    }
+
+    @Test
+    public void restoresTheMqWorkerInterruptAfterRecordingTheAttemptAndReleasingTheEventLock() throws Exception {
+        String eventId = "MALL_TEAM:TEAM1";
+        DeliveryFixture delivery = new DeliveryFixture(eventId);
+        when(delivery.dao.findPending(eventId)).thenReturn(MallNotifyTask.builder().mallId("mall-a").notifyType("MQ")
+                .notifyExchange("mall-a.events").notifyMQ("team.result").parameterJson("{}").notifyCount(0).build());
+        when(delivery.dao.startDelivery(eventId, 0, 30)).thenReturn(1);
+        when(delivery.publisher.publish(eventId, "mall-a.events", "team.result", "{}"))
+                .thenThrow(new InterruptedException());
+        when(delivery.dao.updateDelivery(eventId, 1, 2, 30)).thenAnswer(invocation -> {
+            assertFalse(Thread.currentThread().isInterrupted());
+            return 1;
+        });
+        doAnswer(invocation -> {
+            assertFalse(Thread.currentThread().isInterrupted());
+            return null;
+        }).when(delivery.eventLock).unlock();
+
+        try {
+            assertFalse(delivery.port.deliver(eventId));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+
+        verify(delivery.dao).updateDelivery(eventId, 1, 2, 30);
+        verify(delivery.eventLock).unlock();
     }
 
     @Test
@@ -217,41 +367,69 @@ public class MallTradeNotificationUnitTest {
     @Test
     public void retriesMqSendFailureAndUsesTheSamePersistedDestination() throws Exception {
         String eventId = "MALL_TEAM:TEAM1";
-        RedissonClient redisson = mock(RedissonClient.class);
-        RLock lock = mock(RLock.class);
-        MallNotifyTaskDao dao = mock(MallNotifyTaskDao.class);
-        MallWebhookGateway gateway = mock(MallWebhookGateway.class);
-        EventPublisher publisher = mock(EventPublisher.class);
-        MallTradeNotificationPortImpl port = new MallTradeNotificationPortImpl();
-        ReflectionTestUtils.setField(port, "redissonClient", redisson);
-        ReflectionTestUtils.setField(port, "dao", dao);
-        ReflectionTestUtils.setField(port, "gateway", gateway);
-        ReflectionTestUtils.setField(port, "eventPublisher", publisher);
-        when(redisson.getLock("notify_job_lock_key_" + eventId)).thenReturn(lock);
-        when(lock.tryLock()).thenReturn(true);
-        when(lock.isHeldByCurrentThread()).thenReturn(true);
+        DeliveryFixture delivery = new DeliveryFixture(eventId);
         MallNotifyTask task = MallNotifyTask.builder().mallId("mall-a").notifyType("MQ")
-                .notifyExchange("mall-a.events").notifyMQ("team.result").parameterJson("{}").notifyCount(1).build();
-        when(dao.findPending(eventId)).thenReturn(task);
-        when(publisher.publish(eventId, "mall-a.events", "team.result", "{}"))
+                .notifyExchange("mall-a.events").notifyMQ("team.result").parameterJson("{}").notifyCount(0).build();
+        when(delivery.dao.findPending(eventId)).thenReturn(task);
+        when(delivery.dao.startDelivery(eventId, 0, 30)).thenReturn(1);
+        when(delivery.dao.startDelivery(eventId, 1, 120)).thenReturn(1);
+        when(delivery.publisher.publish(eventId, "mall-a.events", "team.result", "{}"))
                 .thenThrow(new AmqpException("temporary send failure")).thenReturn(true);
-        when(dao.updateDelivery(eventId, 1)).thenReturn(1);
+        when(delivery.dao.updateDelivery(eventId, 1, 2, 30)).thenReturn(1);
+        when(delivery.dao.updateDelivery(eventId, 2, 1, null)).thenReturn(1);
 
-        assertFalse(port.deliver(eventId));
-        assertTrue(port.deliver(eventId));
+        assertFalse(delivery.port.deliver(eventId));
+        task.setNotifyCount(1);
+        assertTrue(delivery.port.deliver(eventId));
 
-        var sequence = inOrder(lock, dao, publisher);
-        sequence.verify(lock).tryLock();
-        sequence.verify(dao).findPending(eventId);
-        sequence.verify(publisher).publish(eventId, "mall-a.events", "team.result", "{}");
-        sequence.verify(dao).updateDelivery(eventId, 2);
-        sequence.verify(lock).unlock();
-        sequence.verify(lock).tryLock();
-        sequence.verify(dao).findPending(eventId);
-        sequence.verify(publisher).publish(eventId, "mall-a.events", "team.result", "{}");
-        sequence.verify(dao).updateDelivery(eventId, 1);
-        sequence.verify(lock).unlock();
-        verifyNoInteractions(gateway);
+        var sequence = inOrder(delivery.eventLock, delivery.dao, delivery.publisher);
+        sequence.verify(delivery.eventLock).tryLock();
+        sequence.verify(delivery.dao).findPending(eventId);
+        sequence.verify(delivery.dao).startDelivery(eventId, 0, 30);
+        sequence.verify(delivery.publisher).publish(eventId, "mall-a.events", "team.result", "{}");
+        sequence.verify(delivery.dao).updateDelivery(eventId, 1, 2, 30);
+        sequence.verify(delivery.eventLock).unlock();
+        sequence.verify(delivery.eventLock).tryLock();
+        sequence.verify(delivery.dao).findPending(eventId);
+        sequence.verify(delivery.dao).startDelivery(eventId, 1, 120);
+        sequence.verify(delivery.publisher).publish(eventId, "mall-a.events", "team.result", "{}");
+        sequence.verify(delivery.dao).updateDelivery(eventId, 2, 1, null);
+        sequence.verify(delivery.eventLock).unlock();
+        verify(delivery.redisson, times(2)).getLock("notify_job_lock_key_" + eventId);
+        verifyNoMoreInteractions(delivery.redisson);
+        verifyNoInteractions(delivery.gateway);
+    }
+
+    private static MallNotifyTask httpTask(int notifyCount) {
+        return MallNotifyTask.builder().mallId("mall-b").notifyType("HTTP").notifyUrl(CALLBACK_URL)
+                .parameterJson("{}").notifyCount(notifyCount).build();
+    }
+
+    private static final class DeliveryFixture {
+        private final RedissonClient redisson = mock(RedissonClient.class);
+        private final RLock eventLock = mock(RLock.class);
+        private final MallNotifyTaskDao dao = mock(MallNotifyTaskDao.class);
+        private final MallWebhookGateway gateway = mock(MallWebhookGateway.class);
+        private final EventPublisher publisher = mock(EventPublisher.class);
+        private final MallTradeNotificationPortImpl port = new MallTradeNotificationPortImpl();
+
+        private DeliveryFixture(String eventId) {
+            ReflectionTestUtils.setField(port, "redissonClient", redisson);
+            ReflectionTestUtils.setField(port, "dao", dao);
+            ReflectionTestUtils.setField(port, "gateway", gateway);
+            ReflectionTestUtils.setField(port, "eventPublisher", publisher);
+            when(redisson.getLock("notify_job_lock_key_" + eventId)).thenReturn(eventLock);
+            when(eventLock.tryLock()).thenReturn(true);
+            when(eventLock.isHeldByCurrentThread()).thenReturn(true);
+        }
+
+        private RLock httpSlot(int slot, boolean available) {
+            RLock lock = mock(RLock.class);
+            when(redisson.getLock("mall_notify_http_slot:mall-b:" + slot)).thenReturn(lock);
+            when(lock.tryLock()).thenReturn(available);
+            when(lock.isHeldByCurrentThread()).thenReturn(available);
+            return lock;
+        }
     }
 
     private static NotifyConfigVO httpCallback(String url) {

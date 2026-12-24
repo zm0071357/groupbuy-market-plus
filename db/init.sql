@@ -364,6 +364,11 @@ ALTER TABLE notify_task
     ADD KEY idx_notify_task_mall_pending (notify_status, task_type, id),
     ADD KEY idx_notify_task_mall_refund (mall_id, merchant_id, mall_out_trade_no);
 
+-- groupbuy-core/db/migration/2026-12-24-mall-notify-dispatch.sql
+ALTER TABLE notify_task
+    ADD COLUMN next_notify_at DATETIME(3) NULL COMMENT '商城任务最早下次投递时间，NULL 表示没有退避时间',
+    ADD KEY idx_notify_task_mall_dispatch (mall_id, notify_type, notify_status, task_type, next_notify_at, id);
+
 -- groupbuy-ops/db/migration/2026-12-04-1-ops-system.sql
 -- 建立运营管理表及系统权限，表中没有预设账号或密码。
 CREATE TABLE ops_user (

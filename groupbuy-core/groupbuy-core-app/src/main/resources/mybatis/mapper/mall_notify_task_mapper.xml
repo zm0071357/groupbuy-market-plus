@@ -26,6 +26,12 @@
         task_type in (6, 7, 9)
     </sql>
 
+    <!-- 初次投递和迁移前已待重试的任务时间为空，扫描和投递前复查都直接视为到期。 -->
+    <sql id="pendingMallDelivery">
+        notify_status in (0, 2) and <include refid="deliverableMallEventTypes"/>
+        and (next_notify_at is null or next_notify_at &lt;= utc_timestamp(3))
+    </sql>
+
     <insert id="enqueue">
         INSERT INTO notify_task (task_id, mall_event_id, mall_id, merchant_id, activity_id, team_id, mall_out_trade_no,
                                  task_type, notify_type, notify_url, notify_mq, notify_exchange,
@@ -44,25 +50,78 @@
         for update
     </select>
 
-    <!-- 对外事件独立调度，旧库存回补和历史 HTTP/MQ 事件由原任务类型扫描。 -->
-    <select id="listPending" resultType="java.lang.String">
-        select mall_event_id
-        from notify_task
-        where mall_event_id is not null and notify_status in (0, 2) and <include refid="deliverableMallEventTypes"/>
-        order by id
-        limit #{limit}
+    <!-- 以商城主键切分游标前后两个范围，各自限制条数。停用商城仍需处理历史任务。 -->
+    <select id="listDispatchMalls" resultType="java.lang.String">
+        <choose>
+            <when test="afterMallId != null">
+                select mall_id
+                from (
+                    select mall_id from (
+                        select mall_id from group_buy_mall
+                        where mall_id &gt; #{afterMallId}
+                        order by mall_id limit #{limit}
+                    ) as next_malls
+                    union all
+                    select mall_id from (
+                        select mall_id from group_buy_mall
+                        where mall_id &lt;= #{afterMallId}
+                        order by mall_id limit #{limit}
+                    ) as wrapped_malls
+                ) as mall_page
+                order by case when mall_id &gt; #{afterMallId} then 0 else 1 end, mall_id
+                limit #{limit}
+            </when>
+            <otherwise>
+                select mall_id from group_buy_mall order by mall_id limit #{limit}
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 每个商城独立读取并截断到期任务，合并后按商城和任务编号排序。 -->
+    <select id="listPending" resultMap="mallTask">
+        select id, mall_id, mall_event_id
+        from (
+            <foreach collection="mallIds" item="mallId" separator="union all">
+                select id, mall_id, mall_event_id from (
+                    select id, mall_id, mall_event_id
+                    from notify_task
+                    where mall_id = #{mallId} and notify_type = #{notifyType} and mall_event_id is not null
+                      and <include refid="pendingMallDelivery"/>
+                    order by id limit #{perMallLimit}
+                ) as mall_tasks
+            </foreach>
+        ) as dispatch_tasks
+        order by mall_id, id
     </select>
 
     <select id="findPending" resultMap="mallTask">
         select mall_event_id, mall_id, notify_count, parameter_json, notify_type, notify_url, notify_mq, notify_exchange
         from notify_task
-        where mall_event_id = #{eventId} and notify_status in (0, 2) and <include refid="deliverableMallEventTypes"/>
+        where mall_event_id = #{eventId} and <include refid="pendingMallDelivery"/>
     </select>
+
+    <!-- 发出通知前先记录尝试，进程退出或结果写回失败后按恢复时间继续处理。 -->
+    <update id="startDelivery">
+        update notify_task
+        set notify_status = 2, notify_count = notify_count + 1,
+            next_notify_at = date_add(utc_timestamp(3), interval #{recoveryDelaySeconds} second), update_time = now()
+        where mall_event_id = #{eventId} and notify_count = #{expectedNotifyCount} and <include refid="pendingMallDelivery"/>
+    </update>
 
     <update id="updateDelivery">
         update notify_task
-        set notify_status = #{status}, notify_count = notify_count + 1, update_time = now()
+        set notify_status = #{status},
+        <choose>
+            <when test="retryDelaySeconds != null">
+                next_notify_at = date_add(utc_timestamp(3), interval #{retryDelaySeconds} second),
+            </when>
+            <otherwise>
+                next_notify_at = null,
+            </otherwise>
+        </choose>
+            update_time = now()
         where mall_event_id = #{eventId} and notify_status in (0, 2)
+          and notify_count = #{expectedNotifyCount} and <include refid="deliverableMallEventTypes"/>
     </update>
 
     <select id="listForMall" resultMap="mallTask">
@@ -76,7 +135,7 @@
 
     <update id="retry">
         update notify_task
-        set notify_status = 2, notify_count = 0, update_time = now()
+        set notify_status = 2, notify_count = 0, next_notify_at = null, update_time = now()
         where mall_id = #{mallId} and mall_event_id = #{eventId} and notify_status = 3 and <include refid="deliverableMallEventTypes"/>
     </update>
 

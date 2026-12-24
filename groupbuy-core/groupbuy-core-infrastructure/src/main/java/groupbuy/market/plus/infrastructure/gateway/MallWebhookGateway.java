@@ -12,6 +12,7 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.logging.HttpLoggingInterceptor;
+import okio.BufferedSink;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -85,7 +86,7 @@ public class MallWebhookGateway {
                 .header("X-GroupBuy-Event-Id", eventId)
                 .header("X-GroupBuy-Timestamp", timestamp)
                 .header("X-GroupBuy-Signature", signature(key, timestamp, payload))
-                .post(RequestBody.create(EVENT_JSON, payload))
+                .post(singleAttemptBody(payload))
                 .build();
         try (Response response = client.newCall(request).execute()) {
             byte[] ack = response.isSuccessful() ? response.peekBody(MAX_ACK_BYTES).bytes() : null;
@@ -99,6 +100,32 @@ public class MallWebhookGateway {
             log.warn("商城回调请求失败，商城ID：{}，任务ID：{}，原因：{}", mallId, eventId, exception.getClass().getSimpleName());
             return false;
         }
+    }
+
+    private static RequestBody singleAttemptBody(String payload) {
+        byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
+        return new RequestBody() {
+            @Override
+            public MediaType contentType() {
+                return EVENT_JSON;
+            }
+
+            @Override
+            public long contentLength() {
+                return bytes.length;
+            }
+
+            @Override
+            public void writeTo(BufferedSink sink) throws IOException {
+                sink.write(bytes);
+            }
+
+            @Override
+            public boolean isOneShot() {
+                // 让调度统一计算尝试次数，禁止 HTTP 客户端自行重发 503 等响应对应的请求。
+                return true;
+            }
+        };
     }
 
     private static String signature(byte[] key, String timestamp, String payload) {
