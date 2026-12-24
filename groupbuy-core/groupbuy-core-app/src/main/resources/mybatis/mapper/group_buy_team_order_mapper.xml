@@ -59,11 +59,11 @@
         where <include refid="owner"/> and out_trade_no = #{outTradeNo}
     </select>
 
-    <select id="mallOrderExists" resultType="boolean">
-        select exists (
-            select 1 from group_buy_team_order
-            where mall_id = #{mallId} and out_trade_no = #{outTradeNo}
-        )
+    <!-- 单次读取商城单号的归属与订单快照，避免两次读取之间提交导致误报冲突。 -->
+    <select id="findMallOrderForReplay" resultMap="dataMap">
+        select <include refid="scopedOrderColumns"/>, <include refid="teamSalesEndTime"/> as team_sales_end_time
+        from group_buy_team_order
+        where mall_id = #{mallId} and out_trade_no = #{outTradeNo}
     </select>
 
     <select id="getScopedOrderForUpdate" resultMap="dataMap">

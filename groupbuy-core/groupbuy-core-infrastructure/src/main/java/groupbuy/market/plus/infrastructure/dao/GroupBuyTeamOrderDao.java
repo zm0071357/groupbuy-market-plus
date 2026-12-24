@@ -12,8 +12,8 @@ public interface GroupBuyTeamOrderDao {
     /** 按商城和商家查询商城订单。 */
     GroupBuyTeamOrder findMallOrder(GroupBuyTeamOrder order);
 
-    /** 判断商城订单号是否已占用。 */
-    boolean mallOrderExists(@Param("mallId") String mallId, @Param("outTradeNo") String outTradeNo);
+    /** 按商城单号读取订单和实际归属，用于锁单回放。 */
+    GroupBuyTeamOrder findMallOrderForReplay(@Param("mallId") String mallId, @Param("outTradeNo") String outTradeNo);
 
     /** 锁定已知内部编号的同归属订单，用于结算或退单。 */
     GroupBuyTeamOrder getScopedOrderForUpdate(GroupBuyTeamOrder order);

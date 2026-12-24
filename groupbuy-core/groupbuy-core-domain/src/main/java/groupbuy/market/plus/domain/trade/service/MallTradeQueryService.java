@@ -34,11 +34,8 @@ public class MallTradeQueryService {
 
     /** 校验已存在的商城订单号是否可安全回放。 */
     public LockOrderEntity findLockReplay(ActivityOwnerVO owner, String outTradeNo, LockIntent intent) {
-        LockOrderEntity order = repository.findMallOrder(owner, outTradeNo);
+        LockOrderEntity order = repository.findMallOrderForReplay(owner, outTradeNo);
         if (order == null) {
-            if (repository.mallOrderExists(owner.getMallId(), outTradeNo)) {
-                throw failure(ResponseCodeEnum.E0051);
-            }
             return null;
         }
         if (!Objects.equals(order.getUserId(), intent.userId())

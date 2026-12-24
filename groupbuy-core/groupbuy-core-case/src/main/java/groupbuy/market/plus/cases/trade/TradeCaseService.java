@@ -65,26 +65,35 @@ public class TradeCaseService implements ITradeCaseService {
         if (intent != null && !openingMallTeam && command.notifyConfig() != null) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
+        LockOrderEntity existing = owner == null
+                ? lockOrderService.getNoPayLockOrderByOutTradeNo(command.userId(), command.outTradeNo())
+                : mallTradeQueryService.findLockReplay(owner, command.outTradeNo(), intent);
+        if (existing != null) {
+            return existing;
+        }
         try {
-            LockOrderEntity existing = owner == null
-                    ? lockOrderService.getNoPayLockOrderByOutTradeNo(command.userId(), command.outTradeNo())
-                    : mallTradeQueryService.findLockReplay(owner, command.outTradeNo(), intent);
-            if (existing != null) {
-                return existing;
-            }
             return lockNewOrder(command, intent, openingMallTeam);
         } catch (AppException exception) {
-            // 并发锁单触发唯一约束时，重新读取订单并核对首次锁单意图。
-            if (owner != null && (ResponseCodeEnum.INDEX_EXCEPTION.getCode().equals(exception.getCode())
-                    || ResponseCodeEnum.E0056.getCode().equals(exception.getCode()))) {
-                try {
-                    LockOrderEntity replay = mallTradeQueryService.findLockReplay(owner, command.outTradeNo(), intent);
-                    if (replay != null) {
-                        return replay;
-                    }
-                } catch (RuntimeException lookupFailure) {
+            if (owner == null) {
+                throw exception;
+            }
+            // 首次查询后，同单号的并发锁单可能已经提交，并改变参与次数、组队等校验结果。
+            LockOrderEntity replay;
+            try {
+                replay = mallTradeQueryService.findLockReplay(owner, command.outTradeNo(), intent);
+            } catch (AppException conflict) {
+                throw conflict;
+            } catch (RuntimeException lookupFailure) {
+                String code = exception.getCode();
+                if (ResponseCodeEnum.INDEX_EXCEPTION.getCode().equals(code) || ResponseCodeEnum.E0056.getCode().equals(code)) {
                     throw new LockReplayLookupException(lookupFailure);
                 }
+                log.warn("锁单校验失败后重查不可用，商城编号：{}，商城订单号：{}，业务码：{}，异常类型：{}",
+                        owner.getMallId(), command.outTradeNo(), code, lookupFailure.getClass().getSimpleName());
+                throw exception;
+            }
+            if (replay != null) {
+                return replay;
             }
             throw exception;
         }

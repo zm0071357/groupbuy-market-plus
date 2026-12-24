@@ -469,6 +469,24 @@ public class TradeRepositoryImpl implements TradeRepository {
         if (order == null || !Objects.equals(outTradeNo, order.getOutTradeNo())) {
             return null;
         }
+        return toMallOrder(owner, order);
+    }
+
+    @Override
+    public LockOrderEntity findMallOrderForReplay(ActivityOwnerVO owner, String outTradeNo) {
+        GroupBuyTeamOrder order = groupBuyTeamOrderDao.findMallOrderForReplay(owner.getMallId(), outTradeNo);
+        if (order == null) {
+            return null;
+        }
+        // 商城内单号唯一，其他店铺的订单只作为占用冲突处理。历史排序规则下仍按原始单号核对大小写。
+        if (!Objects.equals(owner.getMerchantId(), order.getMerchantId())
+                || !Objects.equals(outTradeNo, order.getOutTradeNo())) {
+            throw failure(ResponseCodeEnum.E0051);
+        }
+        return toMallOrder(owner, order);
+    }
+
+    private LockOrderEntity toMallOrder(ActivityOwnerVO owner, GroupBuyTeamOrder order) {
         return LockOrderEntity.builder()
                 .owner(owner)
                 .userId(order.getUserId())
@@ -495,11 +513,6 @@ public class TradeRepositoryImpl implements TradeRepository {
                 .endTime(orderPaymentDeadline(order))
                 .orderStatusEnum(OrderStatusEnum.valueOf(order.getStatus()))
                 .build();
-    }
-
-    @Override
-    public boolean mallOrderExists(String mallId, String outTradeNo) {
-        return StringUtils.isNotBlank(mallId) && groupBuyTeamOrderDao.mallOrderExists(mallId, outTradeNo);
     }
 
     private boolean scoped(ActivityOwnerVO owner) {

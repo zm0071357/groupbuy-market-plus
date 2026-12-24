@@ -128,13 +128,36 @@ public class MallTradeRepositoryUnitTest {
     }
 
     @Test
+    public void replayRejectsAStoredOrderFromAnotherShopBeforeMappingItsData() {
+        var taken = GroupBuyTeamOrder.builder().merchantId("other-shop").outTradeNo(OUT_TRADE_NO).build();
+        when(orders.findMallOrderForReplay(OWNER.getMallId(), OUT_TRADE_NO)).thenReturn(taken);
+
+        assertEquals("E0051", assertThrows(AppException.class,
+                () -> repository.findMallOrderForReplay(OWNER, OUT_TRADE_NO)).getCode());
+    }
+
+    @Test
+    public void replayRejectsAnInexactOrderNumberMatchedByALegacyCollation() {
+        var taken = GroupBuyTeamOrder.builder().merchantId(OWNER.getMerchantId()).outTradeNo("Order-A").build();
+        when(orders.findMallOrderForReplay(OWNER.getMallId(), "order-a")).thenReturn(taken);
+
+        assertEquals("E0051", assertThrows(AppException.class,
+                () -> repository.findMallOrderForReplay(OWNER, "order-a")).getCode());
+    }
+
+    @Test
     public void replayUsesTheShortenedSalesDeadlineAfterOffline() {
         GroupBuyTeamOrder order = persisted(OrderStatusEnum.CREATE, null);
         order.setEndTime(new Date(5000));
         order.setTeamSalesEndTime(new Date(4000));
+        order.setMerchantId(OWNER.getMerchantId());
         when(orders.findMallOrder(any())).thenReturn(order);
+        when(orders.findMallOrderForReplay(OWNER.getMallId(), OUT_TRADE_NO)).thenReturn(order);
 
         assertEquals(new Date(4000), repository.findMallOrder(OWNER, OUT_TRADE_NO).getEndTime());
+        var replay = repository.findMallOrderForReplay(OWNER, OUT_TRADE_NO);
+        assertEquals(new Date(4000), replay.getEndTime());
+        assertEquals(TEAM, replay.getTeamId());
     }
 
     @Test

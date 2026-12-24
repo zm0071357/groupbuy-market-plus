@@ -32,8 +32,8 @@ public interface TradeRepository {
     /** 按商城与商家范围查询商城订单的当前状态及锁单快照。 */
     LockOrderEntity findMallOrder(ActivityOwnerVO owner, String outTradeNo);
 
-    /** 检查本商城订单号是否已占用，不返回其他商家的订单内容。 */
-    boolean mallOrderExists(String mallId, String outTradeNo);
+    /** 按商城单号读取回放快照，归属或单号不一致时报告冲突。 */
+    LockOrderEntity findMallOrderForReplay(ActivityOwnerVO owner, String outTradeNo);
 
     /** 获取商城商家范围内的组队进度。 */
     TeamProgressVO getTeamProgress(ActivityOwnerVO owner, String teamId);

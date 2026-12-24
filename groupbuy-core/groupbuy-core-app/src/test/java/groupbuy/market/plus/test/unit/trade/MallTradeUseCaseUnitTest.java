@@ -84,8 +84,8 @@ public class MallTradeUseCaseUnitTest {
     public void identicalOrdersInDifferentMallsReplayIndependently() {
         LockOrderEntity first = locked("order-a", OWNER);
         LockOrderEntity second = locked("order-b", OTHER);
-        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(first);
-        when(repository.findMallOrder(OTHER, "same-out-no")).thenReturn(second);
+        when(repository.findMallOrderForReplay(OWNER, "same-out-no")).thenReturn(first);
+        when(repository.findMallOrderForReplay(OTHER, "same-out-no")).thenReturn(second);
         MallTradeQueryService.LockIntent intent =
                 new MallTradeQueryService.LockIntent("user", "goods", 10L, null, null, 1L);
 
@@ -99,7 +99,7 @@ public class MallTradeUseCaseUnitTest {
 
     @Test
     public void existingLockRouteUsesOnlyAuthenticatedMallId() throws Exception {
-        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(locked("order-a", OWNER));
+        when(repository.findMallOrderForReplay(OWNER, "same-out-no")).thenReturn(locked("order-a", OWNER));
         MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/lock_order")
                         .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
                         .contentType("application/json").content("""
@@ -109,13 +109,13 @@ public class MallTradeUseCaseUnitTest {
                 .andExpect(jsonPath("$.code").value("0000"))
                 .andExpect(jsonPath("$.data.orderId").value("order-a"))
                 .andExpect(jsonPath("$.data.tradeOrderStatus").value(0));
-        verify(repository, never()).findMallOrder(eq(OTHER), any());
+        verify(repository, never()).findMallOrderForReplay(eq(OTHER), any());
     }
 
     @Test
     public void concurrentMallLockReplaysTheOriginalOrderAfterDuplicateWrite() throws Exception {
         LockOrderEntity order = locked("order-a", OWNER);
-        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(null, order);
+        when(repository.findMallOrderForReplay(OWNER, "same-out-no")).thenReturn(null, order);
         IndexGroupBuyMarketService trialService = mock(IndexGroupBuyMarketService.class);
         LockOrderService lockService = mock(LockOrderService.class);
         simulateDuplicateLock(trialService, lockService);
@@ -129,13 +129,65 @@ public class MallTradeUseCaseUnitTest {
                 && ActivityOwnerVO.OPEN_CHANNEL.equals(product.getChannel())));
         verify(lockService).lockOrder(any(), argThat(team -> Long.valueOf(1L).equals(team.getTierId())
                 && "internal-goods".equals(team.getGoodsId())), any());
-        verify(repository, times(2)).findMallOrder(OWNER, "same-out-no");
+        verify(repository, times(2)).findMallOrderForReplay(OWNER, "same-out-no");
+    }
+
+    @Test
+    public void concurrentOpeningReplaysTheSameTeamWhenActivityLimitWasReached() throws Exception {
+        LockOrderEntity firstOrder = locked("order-a", OWNER);
+        when(repository.findMallOrderForReplay(OWNER, "same-out-no")).thenReturn(null, firstOrder, firstOrder);
+        assertConcurrentOpeningReplays("E0008", firstOrder);
+    }
+
+    @Test
+    public void concurrentOpeningReplaysTheSameTeamWhenUserLockWasBusy() throws Exception {
+        LockOrderEntity firstOrder = locked("order-a", OWNER);
+        when(repository.findMallOrderForReplay(OWNER, "same-out-no")).thenReturn(null, firstOrder, firstOrder);
+        assertConcurrentOpeningReplays("E0031", firstOrder);
+    }
+
+    private void assertConcurrentOpeningReplays(String code, LockOrderEntity firstOrder) throws Exception {
+        LockOrderService lockService = mock(LockOrderService.class);
+        simulateDuplicateLock(mock(IndexGroupBuyMarketService.class), lockService);
+        doThrow(new AppException(code)).when(lockService).lockOrder(any(), any(), any());
+
+        var response = controller.lockMallOrder("mall-a", mallLockRequest());
+        var repeated = controller.lockMallOrder("mall-a", mallLockRequest());
+
+        assertEquals("0000", response.getCode());
+        assertEquals(firstOrder.getTeamId(), response.getData().getTeamId());
+        assertEquals(response.getData().getTeamId(), repeated.getData().getTeamId());
+        verify(lockService, times(1)).lockOrder(any(), any(), any());
+    }
+
+    @Test
+    public void concurrentOpeningWithoutACommittedOrderKeepsProcessingResponse() throws Exception {
+        LockOrderService lockService = mock(LockOrderService.class);
+        simulateDuplicateLock(mock(IndexGroupBuyMarketService.class), lockService);
+        doThrow(new AppException("E0031")).when(lockService).lockOrder(any(), any(), any());
+
+        var response = controller.lockMallOrder("mall-a", mallLockRequest());
+
+        assertEquals("E0031", response.getCode());
+        assertNull(response.getData());
+        verify(repository, times(2)).findMallOrderForReplay(OWNER, "same-out-no");
+    }
+
+    @Test
+    public void optionalRecheckFailureKeepsProcessingResponse() throws Exception {
+        when(repository.findMallOrderForReplay(OWNER, "same-out-no"))
+                .thenReturn(null).thenThrow(new IllegalStateException("数据库不可用"));
+        LockOrderService lockService = mock(LockOrderService.class);
+        simulateDuplicateLock(mock(IndexGroupBuyMarketService.class), lockService);
+        doThrow(new AppException("E0031")).when(lockService).lockOrder(any(), any(), any());
+
+        assertEquals("E0031", controller.lockMallOrder("mall-a", mallLockRequest()).getCode());
     }
 
     @Test
     public void replayLookupFailureKeepsTheOriginalHttpErrorBoundary() throws Exception {
         IllegalStateException unavailable = new IllegalStateException("数据库不可用");
-        when(repository.findMallOrder(OWNER, "same-out-no"))
+        when(repository.findMallOrderForReplay(OWNER, "same-out-no"))
                 .thenReturn(null).thenThrow(unavailable);
         simulateDuplicateLock(mock(IndexGroupBuyMarketService.class), mock(LockOrderService.class));
 
@@ -209,7 +261,7 @@ public class MallTradeUseCaseUnitTest {
 
         for (String mallId : java.util.List.of("mall-a", "mall-b")) {
             ActivityOwnerVO owner = ActivityOwnerVO.merchant(mallId, shopId);
-            when(repository.findMallOrder(owner, "same-out-no")).thenReturn(locked(mallId, owner));
+            when(repository.findMallOrderForReplay(owner, "same-out-no")).thenReturn(locked(mallId, owner));
 
             mvc.perform(post("/trade/lock_order")
                             .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, mallId)
@@ -235,7 +287,7 @@ public class MallTradeUseCaseUnitTest {
 
     @Test
     public void mqOpeningReplayUsesTheExistingOrderWithoutRequiringCurrentRoute() throws Exception {
-        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(locked("order-a", OWNER));
+        when(repository.findMallOrderForReplay(OWNER, "same-out-no")).thenReturn(locked("order-a", OWNER));
         MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/lock_order")
                         .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
                         .contentType("application/json").content("""
@@ -343,7 +395,8 @@ public class MallTradeUseCaseUnitTest {
     public void disabledLockReplayConflictUsesBusinessResponse() throws Exception {
         IndexGroupBuyMarketService trial = mock(IndexGroupBuyMarketService.class);
         ReflectionTestUtils.setField(tradeCaseService, "indexGroupBuyMarketService", trial);
-        when(repository.mallOrderExists("mall-a", "new-out-no")).thenReturn(false, true);
+        when(repository.findMallOrderForReplay(OWNER, "new-out-no"))
+                .thenReturn(null).thenThrow(new AppException("E0051"));
         when(trial.indexMarketTrial(any())).thenThrow(new AppException("E0056", "商城已停用"));
         MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/lock_order")
                         .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")

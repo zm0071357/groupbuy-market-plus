@@ -34,6 +34,16 @@ public class TradeOwnershipMapperUnitTest {
     }
 
     @Test
+    public void replayReadsPersistedShopAndOrderInTheSameMallOrderQuery() {
+        var statement = configuration.getMappedStatement(MAPPER + "GroupBuyTeamOrderDao.findMallOrderForReplay");
+        var bound = statement.getBoundSql(scope);
+        assertTrue(sql("GroupBuyTeamOrderDao.findMallOrderForReplay", scope)
+                .contains("from group_buy_team_order where mall_id = ? and out_trade_no = ?"));
+        assertEquals(java.util.List.of("mallId", "outTradeNo"),
+                bound.getParameterMappings().stream().map(mapping -> mapping.getProperty()).toList());
+    }
+
+    @Test
     public void savesMallMqDestinationAndLoadsItForTerminalEvents() {
         String dao = MAPPER + "GroupBuyTeamDao.";
         var insert = configuration.getMappedStatement(dao + "insert").getBoundSql(scope);
