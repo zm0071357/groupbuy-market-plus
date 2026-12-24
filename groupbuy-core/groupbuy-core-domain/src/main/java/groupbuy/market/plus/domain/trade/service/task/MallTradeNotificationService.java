@@ -38,7 +38,7 @@ public class MallTradeNotificationService {
                                              List<String> outTradeNos, int virtualFilledCount, NotifyConfigVO target) {
         repository.enqueue(new MallTradeEventVO("MALL_TEAM:" + teamId, MallTradeEventVO.Type.TEAM_COMPLETED,
                 owner.getMallId(), owner.getMerchantId(), activityId, teamId, null, null, List.copyOf(outTradeNos),
-                null, null, "VIRTUAL", outTradeNos.size(), virtualFilledCount), target);
+                null, "VIRTUAL", outTradeNos.size(), virtualFilledCount), target);
     }
 
     /** 通知商城关闭虚拟成团后未进入履约清单的单笔锁单。 */
@@ -46,7 +46,7 @@ public class MallTradeNotificationService {
                                   String outTradeNo, NotifyConfigVO target) {
         repository.enqueue(new MallTradeEventVO("MALL_CLOSE:" + orderId, MallTradeEventVO.Type.ORDER_CLOSE_REQUIRED,
                 owner.getMallId(), owner.getMerchantId(), activityId, teamId, orderId, outTradeNo,
-                null, null, null, null, null, null), target);
+                null, null, null, null, null), target);
     }
 
     /** 在超时组队转入失败的事务内登记整团超时通知。 */
@@ -58,7 +58,7 @@ public class MallTradeNotificationService {
     private void enqueueTeamResult(ActivityOwnerVO owner, Long activityId, String teamId, List<String> outTradeNos,
                                    NotifyConfigVO target, MallTradeEventVO.Type type) {
         repository.enqueue(new MallTradeEventVO("MALL_TEAM:" + teamId, type, owner.getMallId(), owner.getMerchantId(),
-                activityId, teamId, null, null, List.copyOf(outTradeNos), null, null, null, null, null), target);
+                activityId, teamId, null, null, List.copyOf(outTradeNos), null, null, null, null), target);
     }
 
     /** 查询该商城的通知任务及发送状态，最多返回 100 条。 */

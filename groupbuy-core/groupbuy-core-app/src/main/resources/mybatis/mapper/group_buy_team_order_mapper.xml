@@ -88,12 +88,6 @@
           and status in (2, 3) and out_trade_no_pay_time is null
     </update>
 
-    <update id="recordScopedPaymentMismatch">
-        update group_buy_team_order
-        set reported_paid_amount = #{reportedPaidAmount}, reported_paid_at = #{reportedPaidAt}, update_time = now()
-        where order_id = #{orderId} and team_id = #{teamId} and <include refid="owner"/>
-    </update>
-
     <insert id="insert" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
         insert into group_buy_team_order(
             user_id, team_id, order_id, invite_user_id, activity_id, start_time,

@@ -25,7 +25,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
-import java.math.BigDecimal;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -34,7 +33,6 @@ import java.util.regex.Pattern;
 public class TradeController implements TradeService {
 
     private static final Pattern MALL_ORDER_NO = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
-    private static final BigDecimal MAX_REPORTED_PAYMENT = new BigDecimal("999999999999.99");
 
     @Resource
     private ITradeCaseService tradeCaseService;
@@ -121,8 +119,7 @@ public class TradeController implements TradeService {
                     || settleOrderRequestDTO.getOutTradeNoPayTime() == null
                     || (owner == null && unboundRoute(settleOrderRequestDTO.getSource(), settleOrderRequestDTO.getChannel()))
                     || (owner != null && (!validId(settleOrderRequestDTO.getUserId(), 32)
-                    || !validMallOrderNo(settleOrderRequestDTO.getOutTradeNo())
-                    || !validPaidAmount(settleOrderRequestDTO.getPaidAmount())))) {
+                    || !validMallOrderNo(settleOrderRequestDTO.getOutTradeNo())))) {
                 return Response.<SettleOrderResponseDTO>builder()
                         .code(ResponseCodeEnum.ILLEGAL_PARAMETER.getCode())
                         .info(ResponseCodeEnum.ILLEGAL_PARAMETER.getInfo())
@@ -131,7 +128,6 @@ public class TradeController implements TradeService {
             // 结算
             SettleOrderEntity settleOrderEntity = settleOrderService.settleOrder(OrderPaySuccessEntity.builder()
                             .owner(owner)
-                            .paidAmount(settleOrderRequestDTO.getPaidAmount())
                             .userId(settleOrderRequestDTO.getUserId())
                             .outTradeNo(settleOrderRequestDTO.getOutTradeNo())
                             .outTradeNoPayTime(settleOrderRequestDTO.getOutTradeNoPayTime())
@@ -421,11 +417,6 @@ public class TradeController implements TradeService {
 
     private boolean validMallOrderNo(String outTradeNo) {
         return outTradeNo != null && MALL_ORDER_NO.matcher(outTradeNo).matches();
-    }
-
-    private boolean validPaidAmount(BigDecimal amount) {
-        return amount != null && amount.signum() > 0 && amount.compareTo(MAX_REPORTED_PAYMENT) <= 0
-                && amount.stripTrailingZeros().scale() <= 2;
     }
 
     private NotifyConfigVO toNotifyConfig(LockOrderRequestDTO.NotifyConfig config) {

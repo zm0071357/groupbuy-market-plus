@@ -173,7 +173,7 @@ public class MallTradeRepositoryUnitTest {
         when(teams.incrementScopedCompleteCount(any())).thenReturn(1);
         when(teams.completeScopedTeam(any())).thenReturn(1);
         when(orders.getScopedCompleteTeamOrders(any())).thenReturn(List.of(paid));
-        SettleOrderAggregate first = confirmation(LOCKED_AMOUNT);
+        SettleOrderAggregate first = confirmation();
 
         assertNotNull(repository.settleOrder(first));
         assertNull(repository.settleOrder(first));
@@ -202,7 +202,7 @@ public class MallTradeRepositoryUnitTest {
         when(teams.completeScopedTeam(any())).thenReturn(1);
         when(orders.getScopedCompleteTeamOrders(any())).thenReturn(List.of(paid));
 
-        assertNotNull(repository.settleOrder(confirmation(LOCKED_AMOUNT)));
+        assertNotNull(repository.settleOrder(confirmation()));
 
         verify(notifications).enqueueTeamCompleted(OWNER, 1L, TEAM, List.of(OUT_TRADE_NO), mqTarget());
     }
@@ -260,24 +260,15 @@ public class MallTradeRepositoryUnitTest {
     }
 
     @Test
-    public void rejectsAmountMismatchBeforeMutatingOrder() {
+    public void rejectsPaymentBeforeOrderCreationBeforeMutatingOrder() {
         when(orders.getScopedOrderForUpdate(any())).thenReturn(persisted(OrderStatusEnum.CREATE, null));
+        SettleOrderAggregate early = confirmation();
+        early.getOrderPaySuccessEntity().setOutTradeNoPayTime(new Date(CREATED_AT.getTime() - 1));
 
-        AppException failure = assertThrows(AppException.class, () -> repository.settleOrder(confirmation(BigDecimal.ONE)));
-        assertEquals("E0052", failure.getCode());
+        AppException failure = assertThrows(AppException.class, () -> repository.settleOrder(early));
+
+        assertEquals("E0016", failure.getCode());
         verify(orders, never()).updateScopedOrderStatusComplete(any());
-    }
-
-    @Test
-    public void discrepancyWritesOnlyTheOwnedOrderAndPreservesRawReportedTime() {
-        Date rawTime = new Date(2123);
-        BigDecimal reported = new BigDecimal("52.01");
-
-        repository.recordPaymentMismatch(snapshot(), rawTime, reported);
-
-        verify(orders).recordScopedPaymentMismatch(argThat(order -> ORDER.equals(order.getOrderId())
-                && TEAM.equals(order.getTeamId()) && "mall-a".equals(order.getMallId()) && "seller-a".equals(order.getMerchantId())
-                && rawTime.equals(order.getReportedPaidAt()) && reported.equals(order.getReportedPaidAmount())));
     }
 
     @Test
@@ -290,19 +281,19 @@ public class MallTradeRepositoryUnitTest {
         when(orders.updateScopedOrderStatusComplete(any())).thenReturn(1);
         when(teams.incrementScopedCompleteCount(any())).thenReturn(1);
 
-        assertNull(repository.settleOrder(confirmation(LOCKED_AMOUNT)));
+        assertNull(repository.settleOrder(confirmation()));
         verify(orders).updateScopedOrderStatusComplete(any());
 
         team.setPaymentReportDeadline(new Date(4000));
         assertEquals("E0016", assertThrows(AppException.class,
-                () -> repository.settleOrder(confirmation(LOCKED_AMOUNT))).getCode());
+                () -> repository.settleOrder(confirmation())).getCode());
         verify(orders, times(1)).updateScopedOrderStatusComplete(any());
     }
 
     @Test
     public void rejectsPaymentPastDeadlineEvenInTheSameSecond() {
         when(orders.getScopedOrderForUpdate(any())).thenReturn(persisted(OrderStatusEnum.CREATE, null));
-        SettleOrderAggregate late = confirmation(LOCKED_AMOUNT);
+        SettleOrderAggregate late = confirmation();
         late.getOrderPaySuccessEntity().setOutTradeNoPayTime(new Date(DEADLINE.getTime() + 1));
 
         AppException failure = assertThrows(AppException.class, () -> repository.settleOrder(late));
@@ -318,8 +309,8 @@ public class MallTradeRepositoryUnitTest {
         when(orders.recordScopedLatePayment(any())).thenReturn(1);
 
         Date paidAtWithMilliseconds = new Date(PAID_AT.getTime() + 123);
-        assertTrue(repository.recordLatePayment(snapshot(), paidAtWithMilliseconds, LOCKED_AMOUNT));
-        assertTrue(repository.recordLatePayment(snapshot(), paidAtWithMilliseconds, LOCKED_AMOUNT));
+        assertTrue(repository.recordLatePayment(snapshot(), paidAtWithMilliseconds));
+        assertTrue(repository.recordLatePayment(snapshot(), paidAtWithMilliseconds));
 
         verify(orders, times(1)).recordScopedLatePayment(argThat(order -> PAID_AT.equals(order.getOutTradeNoPayTime())));
         verifyNoInteractions(notifications);
@@ -398,9 +389,9 @@ public class MallTradeRepositoryUnitTest {
         verifyNoInteractions(orders, notifications, internalNotifications);
     }
 
-    private SettleOrderAggregate confirmation(BigDecimal amount) {
+    private SettleOrderAggregate confirmation() {
         return SettleOrderAggregate.builder().lockOrderEntity(snapshot())
-                .orderPaySuccessEntity(OrderPaySuccessEntity.builder().outTradeNoPayTime(PAID_AT).paidAmount(amount).build())
+                .orderPaySuccessEntity(OrderPaySuccessEntity.builder().outTradeNoPayTime(PAID_AT).build())
                 .build();
     }
 

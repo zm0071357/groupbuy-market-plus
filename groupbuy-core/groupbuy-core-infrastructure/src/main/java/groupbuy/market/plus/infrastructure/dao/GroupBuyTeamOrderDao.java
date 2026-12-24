@@ -33,9 +33,6 @@ public interface GroupBuyTeamOrderDao {
     /** 记录已关闭订单的有效支付，要求此前支付时间为空。 */
     Integer recordScopedLatePayment(GroupBuyTeamOrder order);
 
-    /** 保存商城订单金额不符的支付上报。 */
-    Integer recordScopedPaymentMismatch(GroupBuyTeamOrder order);
-
     /**
      * 用户参与活动次数
      * @param groupBuyTeamOrderReq

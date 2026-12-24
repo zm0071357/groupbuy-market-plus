@@ -1,6 +1,5 @@
 package groupbuy.market.plus.api.dto;
 
-import java.math.BigDecimal;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -14,9 +13,6 @@ import java.util.Date;
 public class SettleOrderRequestDTO {
     /** 订单或组队所属的商城内商家标识。 */
     private String merchantId;
-    /** 商城确认的实付金额，单位为元。 */
-    private BigDecimal paidAmount;
-
 
     /**
      * 用户ID

@@ -142,12 +142,6 @@ public class SettleOrderServiceImpl implements SettleOrderService{
                 || payment.getOutTradeNoPayTime().before(order.getCreateTime())) {
             throw failure(ResponseCodeEnum.E0016);
         }
-        if (payment.getPaidAmount() == null || order.getPayPrice().compareTo(payment.getPaidAmount()) != 0) {
-            if (payment.getPaidAmount() != null) {
-                tradeRepository.recordPaymentMismatch(order, payment.getOutTradeNoPayTime(), payment.getPaidAmount());
-            }
-            throw failure(ResponseCodeEnum.E0052);
-        }
         return order;
     }
 
@@ -162,7 +156,7 @@ public class SettleOrderServiceImpl implements SettleOrderService{
         }
         if (status == OrderStatusEnum.CLOSE
                 || status == OrderStatusEnum.REFUND) {
-            if (existingPayTime == null && !tradeRepository.recordLatePayment(order, payment.getOutTradeNoPayTime(), payment.getPaidAmount())) {
+            if (existingPayTime == null && !tradeRepository.recordLatePayment(order, payment.getOutTradeNoPayTime())) {
                 throw failure(ResponseCodeEnum.UPDATE_ZERO);
             }
             return scopedResult(payment, order, status, false, true);

@@ -1,6 +1,5 @@
 package groupbuy.market.plus.domain.trade.model.entity;
 
-import java.math.BigDecimal;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -20,8 +19,6 @@ public class OrderPaySuccessEntity {
     /** 已认证的商城及商家归属。空值供历史流程使用。 */
     private ActivityOwnerVO owner;
 
-    /** 商城确认的实付金额，单位为元。 */
-    private BigDecimal paidAmount;
     private String orderId;
 
 

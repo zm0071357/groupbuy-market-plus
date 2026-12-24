@@ -1,6 +1,7 @@
 package groupbuy.market.plus.test.unit.notify;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONWriter;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.adapter.repository.MallTradeNotificationRepository;
 import groupbuy.market.plus.domain.trade.model.valobj.MallRefundResultVO;
@@ -56,6 +57,8 @@ public class MallTradeNotificationUnitTest {
         assertEquals("merchant-a", timeout.merchantId());
         assertEquals(orders, timeout.outTradeNos());
         assertEquals("TEAM_TIMEOUT", timeout.type().name());
+        assertFalse(JSON.parseObject(JSON.toJSONString(timeout, JSONWriter.Feature.WriteNulls))
+                .containsKey("refundAmount"));
     }
 
     @Test

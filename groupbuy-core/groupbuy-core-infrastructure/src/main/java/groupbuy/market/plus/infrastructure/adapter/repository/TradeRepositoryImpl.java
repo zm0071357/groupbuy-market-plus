@@ -666,7 +666,7 @@ public class TradeRepositoryImpl implements TradeRepository {
         if (team == null || currentOrder == null) {
             throw failure(ResponseCodeEnum.UPDATE_ZERO);
         }
-        validatePayment(currentOrder, payment.getOutTradeNoPayTime(), payment.getPaidAmount());
+        validatePaymentTime(currentOrder, payment.getOutTradeNoPayTime());
         Date storedPaymentTime = payment.paymentTimeAtSecondPrecision();
         if (OrderStatusEnum.COMPLETE.getCode().equals(currentOrder.getStatus())
                 && Objects.equals(currentOrder.getOutTradeNoPayTime(), storedPaymentTime)) {
@@ -718,7 +718,7 @@ public class TradeRepositoryImpl implements TradeRepository {
 
     @Override
     @Transactional(timeout = 500)
-    public boolean recordLatePayment(LockOrderEntity order, Date payTime, BigDecimal paidAmount) {
+    public boolean recordLatePayment(LockOrderEntity order, Date payTime) {
         ActivityOwnerVO owner = order.getOwner();
         if (!scoped(owner)) {
             return false;
@@ -733,7 +733,7 @@ public class TradeRepositoryImpl implements TradeRepository {
                 && !OrderStatusEnum.REFUND.getCode().equals(current.getStatus()))) {
             return false;
         }
-        validatePayment(current, payTime, paidAmount);
+        validatePaymentTime(current, payTime);
         Date storedPaymentTime = atSecondPrecision(payTime);
         if (current.getOutTradeNoPayTime() != null) {
             return Objects.equals(current.getOutTradeNoPayTime(), storedPaymentTime);
@@ -742,25 +742,11 @@ public class TradeRepositoryImpl implements TradeRepository {
         return groupBuyTeamOrderDao.recordScopedLatePayment(key) == 1;
     }
 
-    @Override
-    public void recordPaymentMismatch(LockOrderEntity order, Date reportedAt, BigDecimal reportedAmount) {
-        if (!scoped(order.getOwner())) {
-            return;
-        }
-        GroupBuyTeamOrder key = ownedOrder(order.getOwner(), order.getOrderId(), order.getTeamId());
-        key.setReportedPaidAt(reportedAt);
-        key.setReportedPaidAmount(reportedAmount);
-        groupBuyTeamOrderDao.recordScopedPaymentMismatch(key);
-    }
-
     private Date atSecondPrecision(Date time) {
         return new Date(Math.floorDiv(time.getTime(), 1000) * 1000);
     }
 
-    private void validatePayment(GroupBuyTeamOrder order, Date payTime, BigDecimal paidAmount) {
-        if (paidAmount == null || order.getPayPrice() == null || paidAmount.compareTo(order.getPayPrice()) != 0) {
-            throw failure(ResponseCodeEnum.E0052);
-        }
+    private void validatePaymentTime(GroupBuyTeamOrder order, Date payTime) {
         if (payTime == null || order.getCreateTime() == null || payTime.before(order.getCreateTime())) {
             throw failure(ResponseCodeEnum.E0016);
         }

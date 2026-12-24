@@ -1,12 +1,11 @@
 package groupbuy.market.plus.domain.trade.model.valobj;
 
-import java.math.BigDecimal;
 import java.util.List;
 
-/** 商城收到的交易事件，退款金额以元计。 */
+/** 商城收到的交易事件。 */
 public record MallTradeEventVO(String eventId, Type type, String mallId, String merchantId,
                                Long activityId, String teamId, String orderId, String outTradeNo,
-                               List<String> outTradeNos, String refundRequestId, BigDecimal refundAmount,
+                               List<String> outTradeNos, String refundRequestId,
                                String completionMode, Integer realPaidCount, Integer virtualFilledCount) {
 
     /** 回调业务动作，编号与 notify_task.task_type 对应。 */

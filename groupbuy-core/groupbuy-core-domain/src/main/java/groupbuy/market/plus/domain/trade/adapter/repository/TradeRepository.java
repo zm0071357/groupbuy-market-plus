@@ -13,7 +13,6 @@ import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
 import groupbuy.market.plus.domain.trade.model.valobj.TimeoutOrderVO;
 import groupbuy.market.plus.domain.trade.model.valobj.TimeoutTeamVO;
 
-import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -51,10 +50,7 @@ public interface TradeRepository {
     Integer checkUserInTeam(ActivityOwnerVO owner, String userId, String teamId);
 
     /** 在已关闭或已退订单上记录迟到的付款时间，重复确认返回同一结果。 */
-    boolean recordLatePayment(LockOrderEntity order, Date payTime, BigDecimal paidAmount);
-
-    /** 保存该归属订单最近一次金额不符的支付上报，供商城对账。 */
-    void recordPaymentMismatch(LockOrderEntity order, Date reportedAt, BigDecimal reportedAmount);
+    boolean recordLatePayment(LockOrderEntity order, Date payTime);
 
     /**
      * 根据活动ID获取活动

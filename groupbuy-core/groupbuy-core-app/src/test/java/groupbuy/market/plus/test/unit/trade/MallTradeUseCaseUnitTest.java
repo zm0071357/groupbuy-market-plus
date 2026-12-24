@@ -462,6 +462,26 @@ public class MallTradeUseCaseUnitTest {
     }
 
     @Test
+    public void settlementRouteAcceptsPaymentConfirmationWithoutAmount() throws Exception {
+        LockOrderEntity paid = locked("order-a", OWNER);
+        paid.setOrderStatusEnum(OrderStatusEnum.COMPLETE);
+        paid.setOutTradeNoPayTime(PAID_AT);
+        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(paid);
+        ReflectionTestUtils.setField(controller, "settleOrderService", settleService);
+
+        MockMvcBuilders.standaloneSetup(controller).build().perform(post("/trade/settle_order")
+                        .requestAttr(MallAccessAuthConfig.MALL_ID_ATTRIBUTE, "mall-a")
+                        .contentType("application/json").content("""
+                                {"merchantId":"merchant-a","userId":"user","outTradeNo":"same-out-no",
+                                 "outTradeNoPayTime":"1970-01-01T00:00:03.000+00:00"}
+                                """))
+                .andExpect(jsonPath("$.code").value("0000"))
+                .andExpect(jsonPath("$.data.orderStatus").value(1))
+                .andExpect(jsonPath("$.data.isComplete").value(false));
+        verify(repository, never()).settleOrder(any());
+    }
+
+    @Test
     public void latePaymentRecordsTimeOnceAndKeepsOrderClosed() throws Exception {
         LockOrderEntity closed = locked("order-a", OWNER);
         closed.setOrderStatusEnum(OrderStatusEnum.CLOSE);
@@ -471,15 +491,15 @@ public class MallTradeUseCaseUnitTest {
         when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(closed, reported);
         when(repository.getTeamById(OWNER, "team")).thenReturn(GroupBuyTeamEntity.builder()
                 .teamStatusEnum(TeamStatusEnum.FAIL).build());
-        when(repository.recordLatePayment(closed, PAID_AT, LOCKED_PRICE)).thenReturn(true);
+        when(repository.recordLatePayment(closed, PAID_AT)).thenReturn(true);
 
-        var result = settleService.settleOrder(payment(LOCKED_PRICE));
+        var result = settleService.settleOrder(payment());
         assertTrue(result.getRefundRequired());
         assertFalse(result.getIsComplete());
         assertEquals(OrderStatusEnum.CLOSE.getCode(), result.getOrderStatus());
         assertEquals(TeamStatusEnum.FAIL.getStatus(), result.getTeamStatus());
-        assertTrue(settleService.settleOrder(payment(LOCKED_PRICE)).getRefundRequired());
-        verify(repository, times(1)).recordLatePayment(any(), any(), any());
+        assertTrue(settleService.settleOrder(payment()).getRefundRequired());
+        verify(repository, times(1)).recordLatePayment(any(), any());
         verify(repository, never()).settleOrder(any());
     }
 
@@ -493,37 +513,32 @@ public class MallTradeUseCaseUnitTest {
         when(repository.getTeamById(OWNER, "team")).thenReturn(GroupBuyTeamEntity.builder()
                 .teamStatusEnum(TeamStatusEnum.COMPLETE).build());
         when(repository.completeExpiredVirtualTeam(OWNER, "team")).thenReturn(true);
-        when(repository.recordLatePayment(closed, PAID_AT, LOCKED_PRICE)).thenReturn(true);
+        when(repository.recordLatePayment(closed, PAID_AT)).thenReturn(true);
         BusinessLinkedList<CheckSettleEntity, SettleOrderLinkFactory.DynamicContext, CheckSettleResEntity> link =
                 mock(BusinessLinkedList.class);
         ReflectionTestUtils.setField(settleService, "settleOrderLink", link);
         when(link.apply(any(), any())).thenThrow(new AppException(ResponseCodeEnum.E0016.getCode()));
 
-        var result = settleService.settleOrder(payment(LOCKED_PRICE));
+        var result = settleService.settleOrder(payment());
 
         assertTrue(result.getRefundRequired());
         assertEquals(OrderStatusEnum.CLOSE.getCode(), result.getOrderStatus());
         assertEquals(TeamStatusEnum.COMPLETE.getStatus(), result.getTeamStatus());
         var sequence = inOrder(repository);
         sequence.verify(repository).completeExpiredVirtualTeam(OWNER, "team");
-        sequence.verify(repository).recordLatePayment(closed, PAID_AT, LOCKED_PRICE);
+        sequence.verify(repository).recordLatePayment(closed, PAID_AT);
     }
 
     @Test
-    public void wrongAmountOrForeignUserCannotChangePaymentState() {
+    public void foreignUserCannotChangePaymentState() {
         LockOrderEntity order = locked("order-a", OWNER);
         when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(order);
-        BigDecimal reportedAmount = new BigDecimal("3.01");
-        assertEquals("E0052", assertThrows(AppException.class,
-                () -> settleService.settleOrder(payment(reportedAmount))).getCode());
-        verify(repository).recordPaymentMismatch(order, PAID_AT, reportedAmount);
-
-        OrderPaySuccessEntity foreign = payment(LOCKED_PRICE);
+        OrderPaySuccessEntity foreign = payment();
         foreign.setUserId("foreign-user");
         assertEquals("E0013", assertThrows(AppException.class,
                 () -> settleService.settleOrder(foreign)).getCode());
         verify(repository, never()).settleOrder(any());
-        verify(repository, never()).recordLatePayment(any(), any(), any());
+        verify(repository, never()).recordLatePayment(any(), any());
     }
 
     private LockOrderEntity locked(String orderId, ActivityOwnerVO owner) {
@@ -533,8 +548,8 @@ public class MallTradeUseCaseUnitTest {
                 .orderStatusEnum(OrderStatusEnum.CREATE).build();
     }
 
-    private OrderPaySuccessEntity payment(BigDecimal amount) {
+    private OrderPaySuccessEntity payment() {
         return OrderPaySuccessEntity.builder().owner(OWNER).userId("user").outTradeNo("same-out-no")
-                .outTradeNoPayTime(PAID_AT).paidAmount(amount).build();
+                .outTradeNoPayTime(PAID_AT).build();
     }
 }
