@@ -1,6 +1,6 @@
-# 团一团开放平台后端
+# 团一团运营后端
 
-通过 `ddd-project-init` 的 `create-ddd-project.sh` 生成，模板为 `ddd-scaffold-std-jdk17:1.8`。启动入口为 `groupbuy.ops.Application`。运营和商城申请人能力部署在同一个进程中。
+通过 `ddd-project-init` 的 `create-ddd-project.sh` 生成，模板为 `ddd-scaffold-std-jdk17:1.8`。启动入口为 `groupbuy.ops.Application`。开放平台、内部平台和商城申请人能力共用该服务。
 
 ## 模块边界
 
@@ -22,6 +22,8 @@
 | `POST /ops/api/v1/auth/email/code`、`/email/bind` | 已登录的内部账号获取绑定验证码并确认邮箱绑定。 |
 | `POST /merchant/api/v1/auth/registration-code`、`/register` | 商城开发者申请注册验证码并完成注册，账号保存后通知 8 位数字用户名。 |
 | `POST /merchant/api/v1/auth/registration-notice` | 账号已创建时，凭注册邮箱和密码重发用户名通知。 |
+
+内部平台通过 `POST /ops/api/v1/auth/login` 登录，登录及请求接口时携带 `X-Ops-Platform: INTERNAL`。登录账号须拥有 `platform:internal:access`，超级管理员随全量权限获得。外部运营会话及历史令牌默认归属开放平台。两种运营令牌分别在签发平台使用，内部平台每次请求都复核当前授权。商城开发者和商家继续使用开放平台的原认证接口。
 
 运营和外部账号会话分别使用原有 `/ops/api/v1/auth/me`、`/merchant/api/v1/auth/me` 及各自的退出接口。待激活邮箱和已验证邮箱共用全平台唯一索引。用户名按字符串保存，前导零是用户名的一部分。
 
@@ -50,6 +52,21 @@
 
 运营退出先写入持久化任务，再撤销 Redis 会话。任务写入失败时返回 HTTP 500，会话可继续使用。撤销失败或结果不明时返回 HTTP 500，后台继续重试。撤销成功后返回 HTTP 200，若审计写入暂时失败，后台补记单条退出审计。任务完成后清除加密后的令牌，并保留 24 小时的去重标记。后台默认每 10 秒扫描一次，单次最多处理 32 条待执行任务，失败后任务延后 30 秒重试。
 
+## 内部商城首任负责人
+
+超级管理员登录内部平台，在「用户管理」创建账号，并单独分配「内部开发者」角色。该角色只使用内部平台，不能兼任其他运营角色。账号停用或移除该角色后，开发者失去内部商城访问权限，原商城归属仍保留，超级管理员可以继续管理。
+
+登记体系内商城时，超级管理员从启用的内部开发者中选择首任负责人。登记时一并保存商城资料与负责人关联。开发者登录后只查看和编辑本人负责的商城，并在「接入配置」中分别维护交易通知和商城服务接口。启停、登记和轮换凭证由管理员执行。登记超时且结果不明时，先查询商城与负责人，再决定是否重试。
+
+以下接口使用内部会话，并携带 `X-Ops-Platform: INTERNAL`。
+
+| 路由 | 用途 |
+| --- | --- |
+| `GET /ops/api/v1/config/malls/internal-developers` | 超级管理员查询候选人。可按用户名或显示名称搜索，`query` 最多 64 字符，`limit` 默认为 20、最多 50。 |
+| `POST /ops/api/v1/config/malls` | 登记时提交 `mallId`、`name` 和内部开发者的 `ownerAccountId`。交易通知留待登记后设置。 |
+| `GET /ops/api/v1/config/malls/{mallId}` | 查询单个商城的接入配置，内部开发者的请求按首任负责人账号限制范围。 |
+| `PUT /ops/api/v1/config/malls/{mallId}/notification` | 独立保存通知方式。HTTPS 提交 `notifyType: HTTP` 和 `callbackUrl`。MQ 只提交 `notifyType: MQ`，共用交换机和按商城、事件分配的路由键由系统决定。 |
+
 ## 商城入驻
 
 开发者使用邮箱注册并提交商城名称、经营主体、网站及联系人。审核通过时，平台按原登记标识在拼团核心登记并启用商城。核心为新入驻商城随机分配 10 位数字字符串 `mallId`，首位为 1–9。申请人成为首任负责人。整团结果回调地址在商城开团锁单时传入。
@@ -72,17 +89,17 @@
 
 ## 已接入商城管理
 
-运营端使用 `/ops/api/v1/config/malls`。正式商城资料和状态由核心保存，商城列表按 `afterMallId` 和 `limit` 分页。
+运营端使用 `/ops/api/v1/config/malls`。正式商城资料和状态由核心保存，商城列表按 `afterMallId` 和 `limit` 分页。运营端按已验证的会话平台约束商城范围，并使用服务凭证向核心传递该范围。
 
 | 路由 | 用途 |
 | --- | --- |
-| `GET /ops/api/v1/config/malls` | 查询商城编号、名称和启停状态。 |
-| `POST /ops/api/v1/config/malls` | 用 `mallId`、`name` 登记商城，返回一次性凭证。 |
-| `PUT /ops/api/v1/config/malls/{mallId}/profile` | 请求仅包含 `name`。 |
+| `GET /ops/api/v1/config/malls` | 查询本平台商城编号、名称、启停状态和通知方式。 |
+| `POST /ops/api/v1/config/malls` | 用 `mallId`、`name` 登记商城，内部商城同时绑定首任负责人，返回一次性凭证。 |
+| `PUT /ops/api/v1/config/malls/{mallId}/profile` | 通过 `name` 修改商城名称。 |
 | `PUT /ops/api/v1/config/malls/{mallId}/enabled` | 用布尔值 `enabled` 设置接入状态。 |
 | `POST /ops/api/v1/config/malls/{mallId}/rotate-credential` | 返回新凭证，轮换后旧凭证立即失效。 |
 
-运营和开发人员可查看列表、修改名称。登记、启停和轮换限超级管理员。停用后禁止新增锁单，已有锁单可继续处理。交易回调地址由商城在开团锁单时提交。 商铺入驻审核回调使用正式入驻时保存的独立联调地址。直接登记的商城没有该地址，仍可使用开团时传址的团结果通知。
+运营和开发人员可查看列表、修改名称。登记、启停和轮换限超级管理员。停用后禁止新增锁单，已有锁单可继续处理。开放平台商城统一走 HTTPS，原有开团锁单时提交地址的方式继续可用。内部商城登记后的交易通知显示为待配置。完成 HTTPS 或 MQ 配置前无法开新团。修改投递方式对新开团生效，已有组队继续使用开团时保存的投递目标。商铺审核回调继续使用正式入驻时保存的独立联调地址。
 
 ## 全局 DCC
 
@@ -112,6 +129,8 @@
 升级已有库时执行[商城大促迁移](db/migration/2026-12-14-2-mall-campaign-workflow.sql)，继承历史报名主键序列。部署时使用已有核心服务地址和独立的核心管理凭证，并启用商家平台。迁移保留历史平台大促与报名记录，新商城工作区查询按商城和商铺归属隔离。
 
 ## 数据升级
+
+升级两个运营入口时，先应用核心商城归属迁移和[内部平台访问权限迁移](db/migration/2026-12-24-1-ops-internal-platform-access.sql)，再执行[内部开发者角色迁移](db/migration/2026-12-24-2-ops-internal-developer.sql)。全量更新核心后再发布运营后端和页面。其他运营角色按实际授权通过 `ops_role_permission` 获得内部平台访问权限。
 
 已有部署保留原 [商城开发者账号](db/migration/legacy-merchant/2026-12-08-1-merchant-account.sql) 和 [提交幂等映射](db/migration/legacy-merchant/2026-12-08-2-onboarding-submission.sql) 的迁移记录。尚未应用的环境先完成上述历史迁移，再按顺序执行[全局登录标识迁移](db/migration/2026-12-09-1-platform-login-identity.sql)和[登录标识回填](db/migration/2026-12-09-2-platform-login-backfill.sql)。回填使用 MySQL 客户端执行，执行账号须有该库的存储过程创建、执行和清理权限。若商城账号原先使用独立 MySQL，先完成[合并迁移方案](../docs/superpowers/plans/2026-12-09-merge-merchant-into-ops.md#数据和会话)的数据核对。迁移时保留原申请编号、登记标识和已有密码哈希，重复运行回填沿用原用户名。仅有历史验证依据的商城开发者邮箱可直接回填为已验证，历史发放的商家账号按实际验证状态处理。 对回填后仍未验证邮箱的存量商家账号，切流前通过已核实的账号交付渠道通知其用户名。仍无法确认归属的账号保留受控的旧邮箱密码登录流程，待核实后再切换。
 
@@ -242,7 +261,17 @@ HTTP 回归使用 H2 的 MySQL 兼容模式和独立内存会话适配，覆盖�
 
 ## 商城外部接口的 Bearer 设置
 
-商城开发者在「我的商城 → 商城接入」维护全局开关，以及店铺授权核验、店铺资料服务、SKU 搜索、SKU 复核和用户资格查询五个接口各自的开关与凭证。全局关闭时按各接口配置发送请求头。全局开启时所有已配置的接口均须有各自的凭证，新配置地址时也须填写。请求发往部署已允许的 HTTPS 地址，由商城执行鉴权。
+开放平台开发者在「我的商城 → 商城接入」维护接口配置，内部开发者在「体系内商城 → 接入配置 → 商城服务接口」维护本人负责的商城。店铺授权核验、店铺资料服务、SKU 搜索、SKU 复核和用户资格查询分别配置 HTTPS 地址、Bearer 开关与凭证。交易通知采用 HTTPS 或 MQ 时，商城服务接口均可独立配置。全局关闭时按各接口配置发送请求头。全局开启时所有已配置的接口均须有各自的凭证，新配置地址时也须填写。请求发往部署已允许的 HTTPS 地址，由商城执行鉴权。
+
+内部接口统一在 `/ops/api/v1/config/malls/{mallId}` 下使用 GET 查询、PUT 保存，请求携带内部会话和 `X-Ops-Platform: INTERNAL`。查询需 `config:mall:list`，写入需 `config:mall:update`，内部开发者的请求还校验本人负责的商城。各路径沿用开放平台对应的字段。
+
+| 路径后缀 | 接口配置 |
+| --- | --- |
+| `/shop-authorization` | 店铺授权核验的 `verificationUrl`、`bearerEnabled` 和 `credential` |
+| `/shop-directory` | 店铺资料服务的 `directoryUrl`、`bearerEnabled` 和 `credential` |
+| `/sku-service` | SKU 搜索和复核的 `searchUrl`、`verifyUrl`，以及各自的 Bearer 开关和凭证 |
+| `/customer-profile-service` | 用户资格查询的 `profileUrl`、`bearerEnabled` 和 `credential` |
+| `/bearer-policy` | 全局 `globalEnabled` |
 
 - 同一地址留空时沿用已保存的凭证。有效开关关闭时可以先保存地址，也可以预先填写凭证。更换地址时旧凭证清除，开启 Bearer 的接口须填写新凭证。
 - `GET /merchant/api/v1/developer-malls/{mallId}/bearer-policy` 读取 `data.globalEnabled`。同一路径的 PUT 接收 `{"globalEnabled":true}`。缺少任何已配置接口的凭证时返回 HTTP 400，并指出对应接口。各接口读取只返回凭证是否已配置。

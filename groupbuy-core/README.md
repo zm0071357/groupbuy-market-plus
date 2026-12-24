@@ -123,6 +123,9 @@ sequenceDiagram
 12. [商铺日常拼团核心生效](db/migration/2026-12-21-2-shop-daily-publication.sql)
 13. [运营工作台交易查询索引](db/migration/2026-12-21-3-operations-workbench-queries.sql)
 14. [老带新组队门槛快照](db/migration/2026-12-22-1-team-customer-rule.sql)
+15. [商城 MQ 组队和通知目标](db/migration/2026-12-23-8-mall-team-notify-mq.sql)
+16. [开放平台与内部平台商城归属和投递方式](db/migration/2026-12-24-mall-platform-notify.sql)
+17. [内部商城首任开发者](db/migration/2026-12-24-mall-platform-owner.sql)
 
 启动新版核心服务前，共享库还需应用[历史商城老带新门槛迁移](../groupbuy-ops/db/migration/2026-12-22-4-mall-customer-rule.sql)和[活动老带新门槛迁移](db/migration/2026-12-23-1-activity-customer-rule.sql)。
 
@@ -143,7 +146,7 @@ MySQL DDL 分步提交。迁移中断时先核对已创建的表、字段和索�
 | `invite` | 邀请码 |
 | `group_buy_activity_admin` | 活动草稿、发布与下架状态 |
 | `group_buy_skip_account` / `group_buy_skip_record` | 免拼机会余额与订单账本 |
-| `group_buy_mall` | 接入商城、凭证摘要及独立入驻联调地址 |
+| `group_buy_mall` | 接入商城归属、凭证摘要、入驻联调地址和新团通知配置 |
 
 #### 自选档位配置
 
@@ -226,15 +229,19 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 
 | 方法 | 运营路径 | 用途 |
 |---|---|---|
-| GET | `/admin/group-buy/malls` | 按 `afterMallId`、`limit` 查询商城 |
-| POST | `/admin/group-buy/malls` | 登记商城并签发凭证，传 `mallId`、`name` |
+| GET | `/admin/group-buy/malls` | 按平台范围、`afterMallId`、`limit` 查询商城 |
+| GET | `/admin/group-buy/malls/{mallId}` | 按平台和可选负责人范围查询单个商城及其交易通知配置 |
+| POST | `/admin/group-buy/malls` | 登记商城并签发凭证，传 `mallId` 和 `name`，内部商城还须传 `ownerAccountId` |
 | PUT | `/admin/group-buy/malls/onboarding/{onboardingId}` | 开通入驻申请，新申请省略 `mallId` 或传 `null`，已有编号的申请沿用原值 |
 | PUT | `/admin/group-buy/malls/{mallId}` | 修改 `name`、`enabled` |
-| PUT | `/admin/group-buy/malls/{mallId}/profile` | 仅修改 `name` |
+| PUT | `/admin/group-buy/malls/{mallId}/profile` | 修改 `name` 及提交的新团投递配置 |
+| PUT | `/admin/group-buy/malls/{mallId}/notification` | 独立保存内部商城面向新团的交易通知方式 |
 | PUT | `/admin/group-buy/malls/{mallId}/enabled` | 仅修改接入状态 `enabled` |
 | POST | `/admin/group-buy/malls/{mallId}/rotate-credential` | 轮换凭证，旧凭证随即失效 |
 | GET | `/admin/group-buy/malls/{mallId}/notify-tasks` | 分页查询通知及退款状态 |
 | POST | `/admin/group-buy/malls/{mallId}/notify-tasks/{eventId}/retry` | 将终态失败通知放回待投递队列 |
+
+运营服务按已校验的登录平台发送 `X-Ops-Mall-Scope`，值为 `EXTERNAL` 或 `INTERNAL`，省略时使用开放平台。新商城归属由已鉴权的管理入口确定。开放平台申请和商城交易通知使用 HTTPS。内部商城首次登记须传已核验的内部开发者运营账号 ID `ownerAccountId`，交易通知留待登记后配置。通过 `/notification` 选择 `notifyType: "HTTP"` 时传 `callbackUrl`，选择 `notifyType: "MQ"` 时由服务生成交换机和商城路由绑定。列表返回商城 `scope`、`ownerAccountId` 及交易通知配置。OPS 可按已登录的开发者账号传可选查询参数 `ownerAccountId` 限制内部商城管理操作。详情中的 `callbackUrl` 是历史入驻联调地址，`tradeCallbackUrl` 是交易通知地址，两者保存和生效的场景各自独立。
 
 新入驻商城的 `mallId` 为随机 10 位数字字符串，首位为 1–9。同一 `onboardingId` 重试沿用已登记的编号，重试响应的 `token` 为空。首次登记或轮换签发的 `data.token` 为 32 个字符，采用无填充的 URL 安全 Base64 编码。已发放的 `gbm_` 格式凭证在轮换前仍可使用。请将签发的凭证存入商城服务端的凭证管理系统。商城通过 `Authorization: Bearer <token>` 调用开放接口。凭证无效时返回 HTTP 401、业务码 `E0043`。商城停用后，已锁单订单可继续重放、查询、结算和退单。新增锁单在事务提交前校验启用状态，停用时返回 `E0056`。仅供商铺入驻审核使用的登记地址沿用独立的入驻接口，商城交易通知使用团上绑定的地址。
 
@@ -365,8 +372,8 @@ WHERE table_schema = DATABASE()
 
 开团时省略 `teamId` 和 `inviteId`。参团可传其一，同时传入时须指向同一组队。普通单档团开团可省略 `tierId`。锁单同步返回。
 
-- **HTTPS 通知**：省略 `notifyConfig` 或传 `{"notifyType":1}`。开团必传 `teamResultCallbackUrl`，地址以 HTTPS 开头，包含主机且不得含用户信息、查询参数或片段，最长 2048 字符。
-- **MQ 通知**：开团传 `"notifyConfig":{"notifyType":2}`，省略 `teamResultCallbackUrl`。平台须先为该商城登记 MQ 目标。交换机和路由键由平台读取，锁单请求只传通知类型。商城未登记 MQ 目标时，MQ 开团返回 `0002`。
+- **开放平台**：省略 `notifyConfig` 或传 `{"notifyType":1}`。开团可以按原协议提供 `teamResultCallbackUrl`。未传时，使用运营登记的交易通知地址，未登记则返回 `0002`。地址以 HTTPS 开头，包含主机且不得含用户信息、查询参数或片段，最长 2048 字符。
+- **内部平台**：省略 `notifyConfig` 和 `teamResultCallbackUrl`，新团使用接入配置中选择的 HTTPS 或 MQ 目标。待配置的内部商城开新团返回 `0002`。仍发送 `notifyConfig` 时，其方式须与商城登记一致。MQ 请求省略 HTTPS 地址。HTTPS 请求如传入地址，须与登记值一致。
 - **参团和重放**：参团省略 `notifyConfig`，结果沿用开团时保存的投递目标。同一单号的合法重放沿用已存的团和通知设置。
 
 返回 `teamId`、`orderId`、`payPrice` 和 `payDeadline`。`deductionPrice` 为原价与实付价之差，包含团长优惠。商城订单号须为 1 至 64 个 ASCII 字符，以字母或数字开头，后续允许字母、数字、点、下划线和连字符。后续请求需保留原单号的大小写。同一商城内单号和下单意图一致时回放原锁单及当前状态，关键参数不同返回 `E0051`。商城只为仍可支付的订单创建支付。归属外商品、团或邀请码按对应资源的不存在口径处理。
@@ -533,14 +540,15 @@ WHERE table_schema = DATABASE()
 中台使用开团时保存的投递目标发送成团、超时及虚拟成团余单关单通知。HTTPS 与 MQ 使用相同的事件内容和事件编号。消息中的 `mallId` 为平台商城编号，`merchantId` 为该商城自己的店铺编号。
 
 - **HTTPS**：商城验证签名及时间窗口，核对事件头与消息体的 `eventId` 一致，按事件 ID 幂等接收，返回 HTTP 2xx 和响应体 `success` 确认送达。
-- **MQ**：商城订阅平台分配的交换机和路由键，按消息体中的 `eventId` 幂等处理。消息持久化发送，RabbitMQ 确认且消息成功路由后，平台记为已投递。部署侧配置 `GROUPBUY_MALL_MQ_ROUTES`，例如 `{"mall-a":{"exchange":"mall.trade.results","routingKey":"mall-a.result"}}`。上线前配置交换机、队列绑定和商城账号权限，使各商城只能消费自己的业务事件。
-- **升级**：已有库先执行 [商城 MQ 通知迁移](db/migration/2026-12-23-8-mall-team-notify-mq.sql)，全部核心实例升级后再开放 MQ 开团。回滚前暂停新增 MQ 团，并处理在途 MQ 组队和通知。
+- **MQ**：内部商城共用 Topic Exchange，默认名为 `groupbuy.internal.mall.trade`，部署可用 `GROUPBUY_INTERNAL_MALL_NOTIFY_EXCHANGE` 覆盖，修改需重启。交换机名称为 1 至 255 个 ASCII 字符，首字符为字母或数字，其余字符允许字母、数字、点、下划线与连字符。交换机须与已有内部补偿交换机区分，避开 RabbitMQ 保留名称。平台运维在同一 vhost 预建交换机和每个商城的队列，绑定 `mall.<mallId>.#` 接收本商城的全部交易通知，也可按下表精确绑定。商城账号仅有对应队列的读权限。允许自助绑定时，须配置 RabbitMQ Topic 权限，限制该账号可绑定的商城路由。商城按 `eventId` 幂等处理，持久化消息获得 RabbitMQ 确认且成功路由后标记已投递。
+- **升级**：先执行 [商城 MQ 通知迁移](db/migration/2026-12-23-8-mall-team-notify-mq.sql)、[商城归属和通道迁移](db/migration/2026-12-24-mall-platform-notify.sql)及[首任开发者迁移](db/migration/2026-12-24-mall-platform-owner.sql)，再升级全部核心实例和运营服务。存量商城归为开放平台，新团使用 HTTPS，已保存的组队与任务继续走各自的快照。此前已登记的内部商城可继续使用其精确 MQ 路由。切换共用交换机前先创建新队列绑定，再重新保存商城的 MQ 配置。原组队及通知补偿全部结束前，保留原队列绑定和商城归属。修改全局交换机后，同样需要重新保存商城的 MQ 配置才对新团生效。首批内部商城在内部平台登记。升级前使用 `GROUPBUY_MALL_MQ_ROUTES` 的商城须核对实际归属和新团配置，再移除旧部署变量。
+- **回退**：先停止登记内部商城与新增内部组队，处理已落库的内部通知和 MQ 组队，保留其 RabbitMQ 绑定。评估旧运营版本的可见范围及旧核心的通知契约后，再回退整套应用。商城归属和投递字段保留在数据库中供再次升级。
 
-| 事件 `type` | 商城处理 |
-| --- | --- |
-| `TEAM_COMPLETED` | 按 `outTradeNos` 逐单校验当前订单状态，再为仍可履约的订单发货 |
-| `TEAM_TIMEOUT` | 按 `outTradeNos` 逐笔核对实际支付状态，未支付的关单，已支付的退款 |
-| `ORDER_CLOSE_REQUIRED` | 虚拟成团后，核对单个未计入成团的 `outTradeNo`，未支付则关单，已支付则退款。按事件 ID 幂等处理 |
+| 事件 `type` | MQ 路由键 | 商城处理 |
+| --- | --- | --- |
+| `TEAM_COMPLETED` | `mall.<mallId>.team.completed` | 按 `outTradeNos` 逐单校验当前订单状态，再为仍可履约的订单发货 |
+| `TEAM_TIMEOUT` | `mall.<mallId>.team.timeout` | 按 `outTradeNos` 逐笔核对实际支付状态，未支付的关单，已支付的退款 |
+| `ORDER_CLOSE_REQUIRED` | `mall.<mallId>.order.close-required` | 虚拟成团后，核对单个未计入成团的 `outTradeNo`，未支付则关单，已支付则退款。按事件 ID 幂等处理 |
 
 不同事件可能因重试而乱序到达。商城收到成团通知时，应按本地订单当前状态推进履约，跳过退款中、已退款和已关闭的订单，并正常确认该事件。关单、退款和履约并发时，以同一订单的原状态作为更新条件。验收覆盖退款先处理、成团通知后重试的场景，确认已退款订单不会发货，其他符合条件的团员订单仍可履约。
 
