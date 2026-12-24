@@ -249,7 +249,7 @@
         where t.status = 0 and t.payment_report_deadline &lt;= now(3)
           and t.mall_id = '' and t.merchant_id = ''
           and <include refid="timeoutTeamIds"/>
-          and <include refid="timeoutTeamHasNoActiveOrders"/>
+          and <include refid="teamHasNoActiveOrders"/>
     </update>
 
     <sql id="timeoutTeamIds">
@@ -259,7 +259,7 @@
         </foreach>
     </sql>
 
-    <sql id="timeoutTeamHasNoActiveOrders">
+    <sql id="teamHasNoActiveOrders">
         not exists (
             select 1 from group_buy_team_order o
             where o.team_id = t.team_id and o.status in (0, 1)
@@ -267,12 +267,22 @@
         )
     </sql>
 
+    <!-- 主动退单结束空团，锁单和结算都必须以拼单中为前提。 -->
+    <update id="failEmptyTeam">
+        update group_buy_team t
+        set t.status = 2, t.update_time = now()
+        where t.team_id = #{teamId} and t.mall_id = coalesce(#{mallId,jdbcType=VARCHAR}, '')
+          and t.merchant_id = coalesce(#{merchantId,jdbcType=VARCHAR}, '')
+          and t.status = 0 and t.lock_count = 0 and t.complete_count = 0
+          and <include refid="teamHasNoActiveOrders"/>
+    </update>
+
     <select id="listScopedTeamsReadyToFail" resultMap="dataMap">
         select t.team_id, t.activity_id, t.mall_id, t.merchant_id, t.notify_type, t.notify_url, t.notify_mq, t.notify_exchange
         from group_buy_team t
         where t.status = 0 and t.payment_report_deadline &lt;= now(3) and t.mall_id != '' and t.merchant_id != ''
           and <include refid="timeoutTeamIds"/>
-          and <include refid="timeoutTeamHasNoActiveOrders"/>
+          and <include refid="teamHasNoActiveOrders"/>
         order by t.end_time, t.id
     </select>
 
@@ -281,7 +291,7 @@
         update group_buy_team t
         set t.status = 2, t.update_time = now()
         where t.team_id = #{teamId} and t.mall_id = #{mallId} and t.merchant_id = #{merchantId}
-          and t.status = 0 and t.payment_report_deadline &lt;= now(3) and <include refid="timeoutTeamHasNoActiveOrders"/>
+          and t.status = 0 and t.payment_report_deadline &lt;= now(3) and <include refid="teamHasNoActiveOrders"/>
     </update>
 
     <!-- 先写补报截止，再更新 end_time；两者用同一数据库时间点。 -->

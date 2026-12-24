@@ -141,6 +141,9 @@ public interface GroupBuyTeamDao {
      */
     Integer updateTeamByTeamCompletePaidRefund(GroupBuyTeam groupBuyTeamReq);
 
+    /** 将无有效订单且人数归零的拼单中组队置为失败，返回受影响行数。 */
+    int failEmptyTeam(GroupBuyTeam team);
+
     /** 读取数据库当前时间，固定本轮超时扫描范围。 */
     Date getTimeoutScanCutoff();
 

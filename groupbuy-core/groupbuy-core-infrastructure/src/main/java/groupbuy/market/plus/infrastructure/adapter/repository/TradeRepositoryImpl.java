@@ -856,9 +856,11 @@ public class TradeRepositoryImpl implements TradeRepository {
                 .build();
     }
 
-    private NotifyTaskEntity transferHeader(RefundOrderEntity refundOrder, GroupBuyTeam team) {
-        if (refundOrder.isTimeoutRefund()
-                || !Integer.valueOf(1).equals(groupBuyTeamOrderDao.getOrderHeaderFlag(refundOrder.getTeamId(), refundOrder.getOrderId()))) {
+    private NotifyTaskEntity transferHeaderOrEndEmptyTeam(RefundOrderEntity refundOrder, GroupBuyTeam team) {
+        if (refundOrder.isTimeoutRefund() || endTeamIfEmpty(refundOrder, team)) {
+            return null;
+        }
+        if (!Integer.valueOf(1).equals(groupBuyTeamOrderDao.getOrderHeaderFlag(refundOrder.getTeamId(), refundOrder.getOrderId()))) {
             return null;
         }
         String newHeaderUserId = groupBuyTeamOrderDao.getNewHeaderUserId(refundOrder.getTeamId());
@@ -870,6 +872,25 @@ public class TradeRepositoryImpl implements TradeRepository {
             throw new AppException(ResponseCodeEnum.UPDATE_ZERO.getCode(), ResponseCodeEnum.UPDATE_ZERO.getInfo());
         }
         return scoped(refundOrder.getOwner()) ? null : insertHeaderNotify(newHeaderUserId, refundOrder.getOrderId(), team);
+    }
+
+    private boolean endTeamIfEmpty(RefundOrderEntity refundOrder, GroupBuyTeam team) {
+        ActivityOwnerVO owner = refundOrder.getOwner();
+        String teamId = refundOrder.getTeamId();
+        GroupBuyTeam teamKey = scoped(owner) ? ownedTeam(owner, teamId) : GroupBuyTeam.builder().teamId(teamId).build();
+        if (groupBuyTeamDao.failEmptyTeam(teamKey) == 0) {
+            return false;
+        }
+        inviteDao.inviteExpire(List.of(teamId));
+        if (scoped(owner)) {
+            // 超时任务可能已处理部分订单，主动退单收尾时仍须通知这些订单。
+            List<String> timedOutOrders = groupBuyTeamOrderDao.listScopedTimeoutTradeNos(ownedOrder(owner, null, teamId));
+            if (!timedOutOrders.isEmpty()) {
+                mallTradeNotificationService.enqueueTeamTimeout(owner, team.getActivityId(), teamId,
+                        timedOutOrders, mallTeamNotifyTarget(team));
+            }
+        }
+        return true;
     }
 
     private GroupBuyTeam lockRefundTeam(RefundOrderEntity order) {
@@ -947,7 +968,7 @@ public class TradeRepositoryImpl implements TradeRepository {
         if (lockedTeam != null && Boolean.TRUE.equals(lockedTeam.getSkipGroup())) {
             skipGroupLedger.release(refundOrderEntity.getOrderId());
         }
-        NotifyTaskEntity headerTask = transferHeader(refundOrderEntity, lockedTeam);
+        NotifyTaskEntity headerTask = transferHeaderOrEndEmptyTeam(refundOrderEntity, lockedTeam);
 
         // 回调任务
         String taskId = refundOrderEntity.getTeamId() + Constants.UNDERSCORE +
@@ -999,7 +1020,7 @@ public class TradeRepositoryImpl implements TradeRepository {
             throw new AppException(ResponseCodeEnum.UPDATE_ZERO.getCode(), ResponseCodeEnum.UPDATE_ZERO.getInfo());
         }
 
-        NotifyTaskEntity headerTask = transferHeader(refundOrderEntity, lockedTeam);
+        NotifyTaskEntity headerTask = transferHeaderOrEndEmptyTeam(refundOrderEntity, lockedTeam);
 
         // 回调任务
         String taskId = refundOrderEntity.getTeamId() + Constants.UNDERSCORE +
@@ -1315,17 +1336,17 @@ public class TradeRepositoryImpl implements TradeRepository {
     }
 
     @Override
+    @Transactional(timeout = 500)
     public InviteEntity invite(String userId, String teamId) {
-        return createInvite(userId, teamId, null);
+        return invite(null, userId, teamId);
     }
 
     @Override
     @Transactional(timeout = 500)
     public InviteEntity invite(ActivityOwnerVO owner, String userId, String teamId) {
-        if (!scoped(owner)) {
-            return invite(userId, teamId);
-        }
-        GroupBuyTeam team = groupBuyTeamDao.getScopedTeamForUpdate(ownedTeam(owner, teamId));
+        // 签发邀请码与空团结束使用同一组队行锁，防止失效后又写入有效邀请码。
+        GroupBuyTeam team = scoped(owner) ? groupBuyTeamDao.getScopedTeamForUpdate(ownedTeam(owner, teamId))
+                : groupBuyTeamDao.getTeamByIdForUpdate(teamId);
         if (team == null || !TeamStatusEnum.PROGRESS.getStatus().equals(team.getStatus())
                 || team.getEndTime().before(new Date()) || checkUserInTeam(owner, userId, teamId) < 1) {
             throw failure(ResponseCodeEnum.E0015);
@@ -1333,7 +1354,7 @@ public class TradeRepositoryImpl implements TradeRepository {
         return createInvite(userId, teamId, team);
     }
 
-    private InviteEntity createInvite(String userId, String teamId, GroupBuyTeam lockedTeam) {
+    private InviteEntity createInvite(String userId, String teamId, GroupBuyTeam groupBuyTeam) {
         Invite inviteReq = new Invite();
         inviteReq.setInviteUserId(userId);
         inviteReq.setTeamId(teamId);
@@ -1348,7 +1369,6 @@ public class TradeRepositoryImpl implements TradeRepository {
                     .build();
         }
 
-        GroupBuyTeam groupBuyTeam = lockedTeam == null ? groupBuyTeamDao.getTeamById(teamId) : lockedTeam;
         String inviteId = getInviteId(userId, teamId);
         Date startTime = new Date();
         inviteDao.insert(Invite.builder()
