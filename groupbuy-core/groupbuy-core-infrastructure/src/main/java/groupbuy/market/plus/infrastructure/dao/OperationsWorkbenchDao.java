@@ -2,12 +2,14 @@ package groupbuy.market.plus.infrastructure.dao;
 
 import groupbuy.market.plus.domain.trade.model.valobj.OperationsWorkbenchVO;
 import groupbuy.market.plus.infrastructure.dao.po.OperationsWorkbenchRows;
+import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.Instant;
 import java.util.List;
 
 /** 按商城和店铺范围查询运营工作台交易。 */
+@Mapper
 public interface OperationsWorkbenchDao {
 
     /** 分页读取订单记录。 */
