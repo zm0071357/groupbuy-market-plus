@@ -13,6 +13,7 @@ import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationServi
 import groupbuy.market.plus.infrastructure.dao.*;
 import groupbuy.market.plus.infrastructure.dao.po.*;
 import groupbuy.market.plus.infrastructure.dcc.DCCServiceImpl;
+import groupbuy.market.plus.infrastructure.id.SnowflakeTeamIdGenerator;
 import groupbuy.market.plus.types.common.Constants;
 import groupbuy.market.plus.types.common.GroupBuyConstants;
 import groupbuy.market.plus.types.common.WebhookAddress;
@@ -44,6 +45,11 @@ import java.util.function.Supplier;
 @Slf4j
 @Service
 public class TradeRepositoryImpl implements TradeRepository {
+
+    private static final int TEAM_ID_INSERT_ATTEMPTS = 3;
+
+    @Resource
+    private SnowflakeTeamIdGenerator teamIdGenerator;
 
     @Resource
     private ActivityDao activityDao;
@@ -208,13 +214,11 @@ public class TradeRepositoryImpl implements TradeRepository {
                 throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
             }
             log.info("用户ID：{}为团长，新建一个团", userEntity.getUserId());
-            teamId = GroupBuyConstants.TEAM.concat(RandomStringUtils.randomNumeric(8));
             CustomerRuleVO customerRule = checkLockResEntity.getOpeningCustomerRule();
-            // 拼团组队写入数据库
-            groupBuyTeamDao.insert(GroupBuyTeam.builder()
+            // 组队写入成功后，才使用最终团号写订单。
+            teamId = insertNewTeam(GroupBuyTeam.builder()
                     .mallId(scoped ? owner.getMallId() : null)
                     .merchantId(scoped ? owner.getMerchantId() : null)
-                    .teamId(teamId)
                     .activityId(groupBuyTeamEntity.getActivityId())
                     .goodsId(groupBuyTeamEntity.getGoodsId())
                     .tierId(groupBuyTeamEntity.getTierId())
@@ -331,6 +335,26 @@ public class TradeRepositoryImpl implements TradeRepository {
                 .payPrice(payPrice)
                 .orderStatusEnum(OrderStatusEnum.CREATE)
                 .build();
+    }
+
+    private String insertNewTeam(GroupBuyTeam team) {
+        for (int attempt = 1; attempt <= TEAM_ID_INSERT_ATTEMPTS; attempt++) {
+            String teamId = teamIdGenerator.nextTeamId();
+            team.setTeamId(teamId);
+            try {
+                groupBuyTeamDao.insert(team);
+                return teamId;
+            } catch (DuplicateKeyException exception) {
+                String message = exception.getMostSpecificCause().getMessage();
+                // MySQL 可返回索引名或表名限定的索引名，只对组队号唯一键冲突重新发号。
+                if (message == null || !(message.endsWith("'uk_group_buy_team_id'")
+                        || message.endsWith("'group_buy_team.uk_group_buy_team_id'"))) {
+                    throw exception;
+                }
+                log.warn("组队编号写入冲突，组队ID：{}，尝试次数：{}", teamId, attempt);
+            }
+        }
+        throw failure(ResponseCodeEnum.E0031);
     }
 
     @Override

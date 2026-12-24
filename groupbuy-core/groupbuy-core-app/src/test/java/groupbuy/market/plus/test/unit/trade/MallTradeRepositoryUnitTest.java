@@ -19,6 +19,7 @@ import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
 import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
 import groupbuy.market.plus.domain.trade.service.task.MallTradeNotificationService;
 import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImpl;
+import groupbuy.market.plus.infrastructure.id.SnowflakeTeamIdGenerator;
 import groupbuy.market.plus.infrastructure.adapter.repository.SkipGroupLedger;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
 import groupbuy.market.plus.infrastructure.dao.InviteDao;
@@ -32,6 +33,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
@@ -76,6 +78,7 @@ public class MallTradeRepositoryUnitTest {
     @Before
     public void prepare() {
         ReflectionTestUtils.setField(repository, "groupBuyTeamDao", teams);
+        ReflectionTestUtils.setField(repository, "teamIdGenerator", new SnowflakeTeamIdGenerator(0, Clock.systemUTC()));
         ReflectionTestUtils.setField(repository, "inviteDao", invites);
         ReflectionTestUtils.setField(repository, "groupBuyTeamOrderDao", orders);
         ReflectionTestUtils.setField(repository, "notifyTaskDao", internalNotifications);
@@ -101,7 +104,8 @@ public class MallTradeRepositoryUnitTest {
                 .checkLockResEntity(CheckLockResEntity.builder().isHeader(true).openingCustomerRule(checked).build())
                 .build());
 
-        verify(teams).insert(argThat(team -> Integer.valueOf(14).equals(team.getCustomerNewDays())
+        verify(teams).insert(argThat(team -> team.getTeamId().matches("TEAM[0-9]{16,19}")
+                && Integer.valueOf(14).equals(team.getCustomerNewDays())
                 && Integer.valueOf(0).equals(team.getCustomerMaxCompletedOrders()) && OWNER.getMallId().equals(team.getMallId())
                 && "MQ".equals(team.getNotifyType()) && "mall.trade".equals(team.getNotifyExchange())
                 && "mall-a.result".equals(team.getNotifyMQ()) && team.getNotifyUrl() == null));

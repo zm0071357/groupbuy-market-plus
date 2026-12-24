@@ -131,3 +131,8 @@ logging:
   level:
     root: info
   config: classpath:logback-spring.xml
+
+# 单实例开发环境可用节点 0，多实例应为每个 Core 进程配置不同的编号。
+groupbuy:
+  team-id:
+    worker-id: ${GROUPBUY_TEAM_ID_WORKER_ID:0}

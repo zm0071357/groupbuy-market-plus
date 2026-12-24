@@ -30,6 +30,7 @@ import groupbuy.market.plus.domain.trade.service.lock.LockOrderServiceImpl;
 import groupbuy.market.plus.domain.trade.service.lock.factory.LockOrderLinkFactory;
 import groupbuy.market.plus.domain.trade.service.lock.filter.*;
 import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImpl;
+import groupbuy.market.plus.infrastructure.id.SnowflakeTeamIdGenerator;
 import groupbuy.market.plus.infrastructure.adapter.repository.SkipGroupLedger;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
@@ -80,6 +81,7 @@ public class TieredGroupBuyUnitTest {
     public void setUp() throws Exception {
         GroupBuyTeamDao teamDao = mock(GroupBuyTeamDao.class);
         ReflectionTestUtils.setField(repository, "groupBuyTeamDao", teamDao);
+        ReflectionTestUtils.setField(repository, "teamIdGenerator", new SnowflakeTeamIdGenerator(0, Clock.systemUTC()));
         ReflectionTestUtils.setField(repository, "groupBuyTeamOrderDao", orderDao);
         ReflectionTestUtils.setField(repository, "notifyTaskDao", notifyTaskDao);
         ReflectionTestUtils.setField(repository, "skipGroupLedger", mock(SkipGroupLedger.class));

@@ -32,6 +32,7 @@ import groupbuy.market.plus.domain.trade.service.refund.RefundOrderService;
 import groupbuy.market.plus.domain.trade.service.settle.SettleOrderServiceImpl;
 import groupbuy.market.plus.domain.trade.service.settle.factory.SettleOrderLinkFactory;
 import groupbuy.market.plus.infrastructure.adapter.repository.TradeRepositoryImpl;
+import groupbuy.market.plus.infrastructure.id.SnowflakeTeamIdGenerator;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
 import groupbuy.market.plus.infrastructure.dao.MallAccessDao;
@@ -45,6 +46,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.time.Clock;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -306,6 +309,7 @@ public class MallTradeUseCaseUnitTest {
         GroupBuyTeamOrderDao orders = mock(GroupBuyTeamOrderDao.class);
         ReflectionTestUtils.setField(writes, "mallAccessDao", malls);
         ReflectionTestUtils.setField(writes, "groupBuyTeamDao", teams);
+        ReflectionTestUtils.setField(writes, "teamIdGenerator", new SnowflakeTeamIdGenerator(0, Clock.systemUTC()));
         ReflectionTestUtils.setField(writes, "groupBuyTeamOrderDao", orders);
         ReflectionTestUtils.setField(writes, "teamSuccessTopic", "legacy.success");
         ReflectionTestUtils.setField(writes, "orderRefundTopic", "legacy.refund");
@@ -432,6 +436,7 @@ public class MallTradeUseCaseUnitTest {
         GroupBuyTeamOrderDao orders = mock(GroupBuyTeamOrderDao.class);
         ReflectionTestUtils.setField(writes, "mallAccessDao", mallDao);
         ReflectionTestUtils.setField(writes, "groupBuyTeamDao", teams);
+        ReflectionTestUtils.setField(writes, "teamIdGenerator", new SnowflakeTeamIdGenerator(0, Clock.systemUTC()));
         ReflectionTestUtils.setField(writes, "groupBuyTeamOrderDao", orders);
         when(mallDao.lockEnabledMall("mall-a")).thenReturn(1);
 

@@ -8,3 +8,7 @@ spring:
     name: groupbuy-market-plus-app
   profiles:
     active: dev
+
+groupbuy:
+  team-id:
+    worker-id: ${GROUPBUY_TEAM_ID_WORKER_ID}
