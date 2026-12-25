@@ -70,7 +70,7 @@ class ShopDailyCaseServiceTest {
         when(sku.verify(eq("mall"), eq("merchant"), anyList())).thenReturn(verified(now));
         var manager = new ShopWorkspaceSession(new ShopSsoGrant("mall", "id", "login", "merchant",
                 new ShopAuthorization("ALLOWED", "MANAGE", "a", "ACTIVE", "b", "shop")), "mall", "shop");
-        doThrow(new groupbuy.ops.types.MerchantException(groupbuy.ops.types.MerchantErrorCodeEnum.INVALID_PARAMETER,
+        doThrow(new groupbuy.ops.types.exception.MerchantException(groupbuy.ops.types.enums.MerchantErrorCodeEnum.INVALID_PARAMETER,
                 "标签未开放给店铺")).when(audienceTags).validate("mall", List.of("gold-member", "new-member"), true, true);
 
         var failure = assertThrows(groupbuy.ops.domain.shop.access.exception.ShopSsoException.class,

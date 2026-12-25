@@ -4,9 +4,9 @@ import groupbuy.ops.api.account.merchant.dto.MerchantAuthDTO.CreatedAccountRespo
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
+import groupbuy.ops.types.exception.OpsException;
 import groupbuy.ops.types.common.SanitizedException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;

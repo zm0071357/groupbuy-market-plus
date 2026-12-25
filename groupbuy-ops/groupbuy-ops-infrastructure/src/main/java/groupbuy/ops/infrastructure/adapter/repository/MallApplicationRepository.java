@@ -8,8 +8,8 @@ import groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationStatusEnu
 import groupbuy.ops.infrastructure.dao.IMallApplicationDao;
 import groupbuy.ops.infrastructure.dao.IOpsSystemDao;
 import groupbuy.ops.infrastructure.dao.po.MallApplicationPO;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 import jakarta.annotation.Resource;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;

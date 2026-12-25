@@ -1,7 +1,7 @@
 package groupbuy.ops.domain.account.merchant.service;
 
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Component;
 

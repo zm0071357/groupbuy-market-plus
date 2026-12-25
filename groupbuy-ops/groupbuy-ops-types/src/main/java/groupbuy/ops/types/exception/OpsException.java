@@ -1,4 +1,6 @@
-package groupbuy.ops.types;
+package groupbuy.ops.types.exception;
+
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
 
 /** 拒绝无效的运营用例请求。 */
 public class OpsException extends RuntimeException {

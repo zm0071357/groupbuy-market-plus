@@ -2,8 +2,8 @@ package groupbuy.ops.domain.mall.management.model.valobj;
 
 import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 
 /** 沿用已接入商城的权限码并声明管理员专属操作。 */
 public enum MallManagementPermissionEnum {

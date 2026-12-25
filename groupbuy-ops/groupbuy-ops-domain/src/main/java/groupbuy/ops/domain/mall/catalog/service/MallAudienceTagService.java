@@ -5,8 +5,8 @@ import groupbuy.ops.domain.mall.catalog.adapter.repository.MallAudienceTagReposi
 import groupbuy.ops.domain.mall.catalog.model.valobj.MallAudienceTag;
 import groupbuy.ops.domain.mall.catalog.model.valobj.MallAudienceTag.Page;
 import groupbuy.ops.domain.mall.catalog.model.valobj.MallAudienceTag.Scope;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.stereotype.Service;
 

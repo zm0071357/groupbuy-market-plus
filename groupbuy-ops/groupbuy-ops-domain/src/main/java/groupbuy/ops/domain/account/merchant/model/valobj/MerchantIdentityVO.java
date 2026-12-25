@@ -1,7 +1,7 @@
 package groupbuy.ops.domain.account.merchant.model.valobj;
 
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 
 /** 从商家会话与当前账号读取的身份，供用例校验申请归属。 */
 public record MerchantIdentityVO(long accountId, String email, AccountRoleEnum role, String username) {

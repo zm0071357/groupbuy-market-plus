@@ -5,10 +5,10 @@ import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepos
 import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort;
 import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

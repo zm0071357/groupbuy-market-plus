@@ -1,4 +1,4 @@
-package groupbuy.ops.types;
+package groupbuy.ops.types.enums;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;

@@ -2,8 +2,8 @@ package groupbuy.ops.infrastructure.gateway;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;

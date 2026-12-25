@@ -1,6 +1,6 @@
 package groupbuy.ops.domain.activity.model.valobj;
 
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.exception.MerchantException;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;

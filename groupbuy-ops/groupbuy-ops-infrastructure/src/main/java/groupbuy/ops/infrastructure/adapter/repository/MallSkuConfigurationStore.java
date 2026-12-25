@@ -4,8 +4,8 @@ import groupbuy.ops.domain.mall.integration.adapter.repository.MallSkuConfigurat
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
 import groupbuy.ops.infrastructure.dao.MallSkuConfigurationDao;
 import groupbuy.ops.infrastructure.dao.MallSkuConfigurationDao.EndpointWrite;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 

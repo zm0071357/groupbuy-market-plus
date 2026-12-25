@@ -1,9 +1,9 @@
 package groupbuy.ops.domain.shop.onboarding.model.valobj;
 
 import groupbuy.ops.domain.account.merchant.service.AccountPolicy;
-import groupbuy.ops.types.MerchantException;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.exception.MerchantException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 
 import java.util.regex.Pattern;
 

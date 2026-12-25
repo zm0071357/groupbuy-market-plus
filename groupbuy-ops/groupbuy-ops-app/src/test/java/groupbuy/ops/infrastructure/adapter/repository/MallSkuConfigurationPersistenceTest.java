@@ -6,7 +6,7 @@ import groupbuy.ops.infrastructure.gateway.MallSkuGateway;
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallSkuConfigurationRepository.EndpointChange;
 import groupbuy.ops.infrastructure.dao.MallSkuConfigurationDao;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.exception.MerchantException;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -3,8 +3,8 @@ package groupbuy.ops.infrastructure.adapter.repository;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallShopDirectoryConfigurationRepository;
 import groupbuy.ops.domain.mall.operations.adapter.port.MallShopDirectoryPort;
 import groupbuy.ops.infrastructure.dao.MallShopDirectoryConfigurationDao;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 

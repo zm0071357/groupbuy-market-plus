@@ -1,8 +1,8 @@
 package groupbuy.ops.domain.mall.developer.model.entity;
 
 import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 
 import java.time.Instant;
 import java.util.Set;

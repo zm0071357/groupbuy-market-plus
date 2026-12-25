@@ -1,7 +1,7 @@
 package groupbuy.ops.cases.mall.integration;
 
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 
 /** 计算单个商城服务地址的凭证更新及所属接口的开关。 */
 record MallEndpointBearerChange(boolean enabled, boolean retainCredential) {

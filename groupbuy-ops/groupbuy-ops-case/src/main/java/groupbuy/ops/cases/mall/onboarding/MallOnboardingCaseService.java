@@ -13,8 +13,8 @@ import groupbuy.ops.domain.mall.onboarding.model.valobj.MallApplicationStatusEnu
 import groupbuy.ops.domain.mall.onboarding.model.valobj.MallOnboardingPermissionEnum;
 import groupbuy.ops.domain.mall.onboarding.adapter.repository.ISubmissionKeyRepository;
 import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 import groupbuy.ops.types.common.SanitizedException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;

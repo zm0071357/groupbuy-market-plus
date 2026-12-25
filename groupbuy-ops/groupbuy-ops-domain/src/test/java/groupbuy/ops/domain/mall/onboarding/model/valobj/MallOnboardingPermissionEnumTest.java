@@ -4,8 +4,8 @@ import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionKindEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

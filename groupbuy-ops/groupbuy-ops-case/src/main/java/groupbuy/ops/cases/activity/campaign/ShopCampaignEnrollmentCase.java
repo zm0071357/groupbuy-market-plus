@@ -14,8 +14,8 @@ import groupbuy.ops.domain.activity.daily.adapter.repository.ShopDailyRepository
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;

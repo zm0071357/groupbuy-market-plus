@@ -1,7 +1,7 @@
 package groupbuy.ops.domain.shop.onboarding.model.valobj;
 
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 
 /** 商铺申请的待审核、驳回和已开户状态。 */
 public enum ShopApplicationStatusEnum {

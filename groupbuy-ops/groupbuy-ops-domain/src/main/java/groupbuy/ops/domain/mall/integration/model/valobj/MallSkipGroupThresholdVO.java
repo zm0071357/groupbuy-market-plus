@@ -1,7 +1,7 @@
 package groupbuy.ops.domain.mall.integration.model.valobj;
 
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 
 /** 商城级免拼开关和机会获取门槛，门槛按有效订单笔数计。 */
 public record MallSkipGroupThresholdVO(boolean enabled, int requiredOrders) {

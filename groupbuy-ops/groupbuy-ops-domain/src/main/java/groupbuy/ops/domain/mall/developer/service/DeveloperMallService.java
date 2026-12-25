@@ -12,8 +12,8 @@ import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEnti
 import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity.TransferStatus;
 import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity.TransferType;
 import groupbuy.ops.domain.account.identity.adapter.repository.IPlatformLoginRepository;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 

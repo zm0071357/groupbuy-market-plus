@@ -1,7 +1,7 @@
 package groupbuy.ops.domain.mall.management.model.valobj;
 
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 
 import java.util.Arrays;
 import java.util.List;

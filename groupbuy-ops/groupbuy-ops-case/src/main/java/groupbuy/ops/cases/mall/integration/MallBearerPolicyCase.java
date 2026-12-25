@@ -3,8 +3,8 @@ package groupbuy.ops.cases.mall.integration;
 import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepository;
 import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallBearerPolicyRepository;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import org.springframework.stereotype.Service;
 
 import static groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum.CONFIGURATION;

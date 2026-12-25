@@ -5,8 +5,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
 import groupbuy.ops.domain.activity.campaign.adapter.port.ICampaignCorePort;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 

@@ -6,7 +6,7 @@ import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallSkuConfigurationRepository;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallSkuConfigurationRepository.EndpointChange;
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallSkuConfigurationRepository.View;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.exception.MerchantException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

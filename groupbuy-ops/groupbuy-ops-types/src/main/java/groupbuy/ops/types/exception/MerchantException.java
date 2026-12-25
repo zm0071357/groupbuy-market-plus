@@ -1,4 +1,6 @@
-package groupbuy.ops.types;
+package groupbuy.ops.types.exception;
+
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
 
 /** 商家端可返回给调用方的业务异常。 */
 public final class MerchantException extends RuntimeException {

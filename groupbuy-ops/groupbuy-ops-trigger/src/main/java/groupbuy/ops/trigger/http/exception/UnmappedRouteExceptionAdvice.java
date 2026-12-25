@@ -1,8 +1,8 @@
 package groupbuy.ops.trigger.http.exception;
 
-import groupbuy.ops.types.MerchantErrorCodeEnum;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.types.OpsErrorCodeEnum;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;

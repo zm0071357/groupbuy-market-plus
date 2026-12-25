@@ -5,8 +5,8 @@ import groupbuy.ops.domain.account.ops.configuration.adapter.port.CoreDccParamet
 import groupbuy.ops.domain.account.ops.configuration.model.valobj.DccPermissionEnum;
 import groupbuy.ops.domain.account.ops.adapter.repository.ISystemRepository;
 import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;

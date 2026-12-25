@@ -18,8 +18,8 @@ import groupbuy.ops.domain.activity.daily.adapter.repository.ShopDailyRepository
 import groupbuy.ops.domain.activity.daily.model.entity.ShopDailyActivity;
 import groupbuy.ops.domain.activity.enforcement.adapter.repository.ActivityEnforcementRepository;
 import groupbuy.ops.domain.activity.enforcement.model.valobj.ActivityEnforcementModels.*;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

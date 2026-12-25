@@ -2,8 +2,8 @@ package groupbuy.ops.trigger.http.exception;
 
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 import groupbuy.ops.types.common.SanitizedException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;

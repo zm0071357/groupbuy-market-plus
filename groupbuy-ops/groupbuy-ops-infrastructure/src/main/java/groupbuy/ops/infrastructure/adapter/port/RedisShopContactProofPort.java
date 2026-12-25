@@ -1,8 +1,8 @@
 package groupbuy.ops.infrastructure.adapter.port;
 
 import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopContactProofPort;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import jakarta.annotation.Resource;
 import org.redisson.api.RBucket;

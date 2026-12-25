@@ -7,8 +7,8 @@ import groupbuy.ops.domain.account.identity.model.valobj.PlatformLoginIdentityVO
 import groupbuy.ops.infrastructure.dao.IMerchantAccountDao;
 import groupbuy.ops.infrastructure.dao.IPlatformLoginDao;
 import groupbuy.ops.infrastructure.dao.po.MerchantAccountPO;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import jakarta.annotation.Resource;
 import org.springframework.dao.DuplicateKeyException;

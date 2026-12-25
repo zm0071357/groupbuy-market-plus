@@ -2,8 +2,8 @@ package groupbuy.ops.domain.account.ops.configuration.model.valobj;
 
 import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 
 /** 全局 DCC 菜单、查询和管理员写入权限。 */
 public enum DccPermissionEnum {

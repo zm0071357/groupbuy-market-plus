@@ -1,7 +1,7 @@
 package groupbuy.ops.domain.mall.onboarding.model.valobj;
 
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 
 /** 商城申请的存储状态。对外使用新业务状态名称，沿用原状态值兼容历史数据。 */
 public enum MallApplicationStatusEnum {

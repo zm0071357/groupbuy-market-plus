@@ -2,7 +2,7 @@ package groupbuy.ops.infrastructure.adapter.repository;
 
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.infrastructure.dao.MallShopDirectoryConfigurationDao;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.exception.MerchantException;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

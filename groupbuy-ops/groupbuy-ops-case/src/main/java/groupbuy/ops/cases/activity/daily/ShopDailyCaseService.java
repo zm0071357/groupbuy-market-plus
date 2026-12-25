@@ -12,7 +12,7 @@ import groupbuy.ops.domain.mall.management.adapter.repository.MallGameplayReposi
 import groupbuy.ops.domain.mall.management.model.valobj.MallGameplay;
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.exception.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;

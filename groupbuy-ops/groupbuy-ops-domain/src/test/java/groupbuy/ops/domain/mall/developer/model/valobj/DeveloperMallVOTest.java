@@ -6,8 +6,8 @@ import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallVO.Member;
 import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity;
 import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity.TransferStatus;
 import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity.TransferType;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;

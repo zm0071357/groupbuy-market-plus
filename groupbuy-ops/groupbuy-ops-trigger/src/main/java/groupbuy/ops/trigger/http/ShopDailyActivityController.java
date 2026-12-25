@@ -9,7 +9,7 @@ import groupbuy.ops.domain.activity.daily.service.ShopDailyRules;
 import groupbuy.ops.domain.shop.access.model.valobj.ShopWorkspaceSession;
 import groupbuy.ops.trigger.http.exception.ShopSsoEndpoint;
 import groupbuy.ops.trigger.http.security.ShopWorkspaceTokens;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.exception.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;

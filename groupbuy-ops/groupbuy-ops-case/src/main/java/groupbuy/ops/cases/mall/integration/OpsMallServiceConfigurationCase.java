@@ -9,9 +9,9 @@ import groupbuy.ops.domain.mall.integration.adapter.repository.MallShopDirectory
 import groupbuy.ops.domain.mall.integration.adapter.repository.MallSkuConfigurationRepository;
 import groupbuy.ops.domain.mall.integration.adapter.repository.ShopAuthorizationConfigurationRepository;
 import groupbuy.ops.domain.mall.management.model.valobj.MallManagementPermissionEnum;
-import groupbuy.ops.types.MerchantException;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.exception.MerchantException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 import org.springframework.stereotype.Service;
 
 import java.util.function.Supplier;

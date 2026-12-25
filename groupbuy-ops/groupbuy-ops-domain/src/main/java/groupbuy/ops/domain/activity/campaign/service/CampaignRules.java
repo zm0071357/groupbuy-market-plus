@@ -2,8 +2,8 @@ package groupbuy.ops.domain.activity.campaign.service;
 
 import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
 import groupbuy.ops.domain.activity.model.valobj.ActivityCustomerRule;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 
 import java.math.BigDecimal;
 import java.util.HashSet;

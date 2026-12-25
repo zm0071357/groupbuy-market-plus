@@ -6,8 +6,8 @@ import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEn
 import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallInvitationEntity.InvitationStatus;
 import groupbuy.ops.domain.mall.developer.model.entity.DeveloperMallTransferEntity;
 import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
-import groupbuy.ops.types.MerchantErrorCodeEnum;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
+import groupbuy.ops.types.exception.MerchantException;
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
 import org.springframework.stereotype.Service;
 

@@ -1,8 +1,8 @@
 package groupbuy.ops.domain.mall.management.model.valobj;
 
 import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 
 /** 按商城归属校验运营端允许设置的交易通知通道。 */
 public record MallNotificationConfigVO(String notifyType, String callbackUrl, String mqExchange, String mqRoutingKey) {

@@ -10,8 +10,8 @@ import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationDetailsVO
 import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationStatusEnum;
 import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopOnboardingPermissionEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

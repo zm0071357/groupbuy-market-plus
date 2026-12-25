@@ -1,7 +1,7 @@
 package groupbuy.ops.domain.activity.campaign.service;
 
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.exception.MerchantException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;

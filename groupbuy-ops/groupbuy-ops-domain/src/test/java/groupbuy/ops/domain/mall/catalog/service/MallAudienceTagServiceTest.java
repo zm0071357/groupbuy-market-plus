@@ -2,7 +2,7 @@ package groupbuy.ops.domain.mall.catalog.service;
 
 import groupbuy.ops.domain.mall.catalog.adapter.repository.MallAudienceTagRepository;
 import groupbuy.ops.domain.mall.catalog.model.valobj.MallAudienceTag;
-import groupbuy.ops.types.MerchantException;
+import groupbuy.ops.types.exception.MerchantException;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

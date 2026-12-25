@@ -2,8 +2,8 @@ package groupbuy.ops.domain.shop.onboarding.model.entity;
 
 import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationDetailsVO;
 import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationStatusEnum;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 

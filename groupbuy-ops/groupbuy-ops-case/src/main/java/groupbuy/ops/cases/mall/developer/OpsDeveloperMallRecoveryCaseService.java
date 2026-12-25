@@ -7,9 +7,9 @@ import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.domain.mall.developer.service.DeveloperMallService.Page;
 import groupbuy.ops.domain.mall.onboarding.model.valobj.MallOnboardingPermissionEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
-import groupbuy.ops.types.MerchantException;
-import groupbuy.ops.types.OpsErrorCodeEnum;
-import groupbuy.ops.types.OpsException;
+import groupbuy.ops.types.exception.MerchantException;
+import groupbuy.ops.types.enums.OpsErrorCodeEnum;
+import groupbuy.ops.types.exception.OpsException;
 import org.springframework.stereotype.Service;
 
 import java.util.function.Supplier;
