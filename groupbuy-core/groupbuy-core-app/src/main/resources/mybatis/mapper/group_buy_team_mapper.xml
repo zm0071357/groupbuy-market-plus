@@ -79,11 +79,11 @@
         where <include refid="scopedTeamKey"/> and complete_count &lt; target_count and status = 0
     </update>
 
-    <!-- 仅在原团仍有效且没有其他待付或已付成员时完成。参团和支付也先更新或锁定同一组队。 -->
+    <!-- 仅在原团仍有效且只有团长已付时完成。截止判断与提前停售按相同的毫秒精度比较。 -->
     <update id="completeBySkipping">
         update group_buy_team
         set status = 1, skip_group = 1, update_time = now()
-        where <include refid="scopedTeamKey"/> and status = 0 and end_time > now()
+        where <include refid="scopedTeamKey"/> and status = 0 and end_time > now(3)
           and tiered = 0 and eligibility_shop_id is null and skip_group = 0
           and lock_count = 1 and complete_count = 1
           and not exists (select 1 from group_buy_team_order

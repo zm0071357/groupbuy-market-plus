@@ -130,8 +130,9 @@ public class TradeOwnershipMapperUnitTest {
         String skip = sql("GroupBuyTeamDao.completeBySkipping", scope);
         for (String update : java.util.List.of(join, skip)) {
             assertTrue(update.contains("team_id = ? and mall_id = ? and merchant_id = ?"));
-            assertTrue(update.contains("status = 0 and end_time > now()"));
         }
+        assertTrue(join.contains("status = 0 and end_time > now()"));
+        assertTrue(skip.contains("status = 0 and end_time > now(3)"));
         assertTrue(skip.contains("lock_count = 1 and complete_count = 1"));
         assertTrue(skip.contains("tiered = 0 and eligibility_shop_id is null"));
         assertTrue(skip.contains("not exists (select 1 from group_buy_team_order"));
