@@ -11,6 +11,13 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShopDailyRulesTest {
+    @Test
+    void rejectsStandaloneSkipGroupEvenWithoutVirtualGroup() {
+        var draft = new ShopDailyActivity.Spec("sku-1", "绿茶", "SKIP_GROUP", start, end, 30, 2,
+                List.of(new ShopDailyActivity.Tier(1, money("80"), null)), money("80"));
+        assertThrows(ShopSsoException.class, () -> ShopDailyRules.validateShape(draft));
+    }
+
     private final Instant start = Instant.parse("2027-01-01T10:00:00Z");
     private final Instant end = start.plusSeconds(3600);
 

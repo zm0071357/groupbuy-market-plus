@@ -18,10 +18,4 @@
         SELECT play_mask, discount_mask FROM ops_mall_activity_policy WHERE mall_id = #{mallId}
         <if test="lock">FOR UPDATE</if>
     </select>
-
-    <select id="skipGroupEnabled" resultType="java.lang.Boolean">
-        SELECT enabled FROM ops_mall_skip_group_rule WHERE mall_id = #{mallId}
-        <if test="lock">FOR UPDATE</if>
-    </select>
-
 </mapper>

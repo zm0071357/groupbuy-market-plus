@@ -80,9 +80,6 @@ public class CoreShopDailyGateway implements ShopDailyCorePort {
         }
         body.put("requiredAudienceTagIds", spec.requiredAudienceTagIds());
         body.put("audienceTagMatchMode", spec.audienceTagMatchMode());
-        if (spec.skipGroupPrice() != null) {
-            body.put("skipGroupPrice", spec.skipGroupPrice());
-        }
         return activityId(call(activity, route, "PUT", "", body));
     }
 

@@ -89,10 +89,6 @@ function save() {
     failure.value = '人数或时长的最小值不能超过最大值。'
     return
   }
-  if (result.plays.includes('SKIP_GROUP') && result.minPeople > 1) {
-    failure.value = '开放免拼时，最小成团人数应为 1 人。'
-    return
-  }
   if (result.plays.includes('TIERED') && result.maxPeople <= Math.max(result.minPeople, 2)) {
     failure.value = '开放阶梯团时，人数范围内应至少有两个可选档位。'
     return

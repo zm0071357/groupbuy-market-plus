@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import {
   campaignApi, PLAY_LABELS, STRATEGY_LABELS, type Campaign,
-  type CampaignTier, type CampaignProduct, type Play, type Submission, type SubmissionDraft,
+  type CampaignTier, type CampaignProduct, type Submission, type SubmissionDraft,
 } from '../../api/campaign'
 import Button from '../ui/Button.vue'
 import { formatPrice } from '../workflows/workflowDisplay'
@@ -15,26 +15,26 @@ const productList = useCampaignList((after, limit, signal) => campaignApi.listSh
 const { rows: products, loading: productsLoading, error: productsError, cursors, hasNext: moreProducts } = productList
 const selectedProduct = ref<CampaignProduct | null>(null)
 const failure = ref('')
-const initialPlay = props.existing?.play ?? props.campaign.plays[0]!
+const plays = props.campaign.plays.filter(play => play !== 'SKIP_GROUP')
+const initialPlay = props.existing?.play ?? plays[0] ?? 'ORDINARY'
 const draft = reactive<SubmissionDraft>({
   goodsId: props.existing?.goodsId ?? '',
   play: initialPlay,
   validMinutes: props.existing?.validMinutes ?? props.campaign.minMinutes,
   tiers: props.existing?.tiers.map(item => ({
     ...item, amount: isDiscountRate(item.strategy) ? Number((Number(item.amount) * 10).toFixed(3)) : item.amount,
-  })) ?? [defaultTier(initialPlay)],
+  })) ?? [defaultTier()],
 })
 if (!props.existing && initialPlay === 'TIERED') addTier()
 
 const tiered = computed(() => draft.play === 'TIERED')
-const skipping = computed(() => draft.play === 'SKIP_GROUP')
-const minPeople = computed(() => skipping.value ? 1 : Math.max(2, props.campaign.minPeople))
+const minPeople = computed(() => Math.max(2, props.campaign.minPeople))
 
 onMounted(() => { if (!props.existing) void productList.load() })
 
-function defaultTier(play: Play, people?: number): CampaignTier {
+function defaultTier(people?: number): CampaignTier {
   return {
-    people: people ?? (play === 'SKIP_GROUP' ? 1 : Math.max(2, props.campaign.minPeople)),
+    people: people ?? Math.max(2, props.campaign.minPeople),
     strategy: props.campaign.strategies[0]!,
     amount: '',
     threshold: null,
@@ -42,7 +42,7 @@ function defaultTier(play: Play, people?: number): CampaignTier {
 }
 
 function changePlay() {
-  draft.tiers = [defaultTier(draft.play)]
+  draft.tiers = [defaultTier()]
   if (tiered.value) addTier()
 }
 
@@ -54,7 +54,7 @@ function addTier() {
   if (draft.tiers.length >= 10) return
   const last = draft.tiers.at(-1)
   const people = Math.min((last?.people ?? Math.max(2, props.campaign.minPeople)) + 1, props.campaign.maxPeople)
-  draft.tiers.push(defaultTier(draft.play, people))
+  draft.tiers.push(defaultTier(people))
 }
 
 function changeStrategy(tier: CampaignTier) {
@@ -65,6 +65,10 @@ function changeStrategy(tier: CampaignTier) {
 function save() {
   if (props.busy) return
   failure.value = ''
+  if (!plays.some(play => play === draft.play)) {
+    failure.value = '请选择本场大促开放的玩法。'
+    return
+  }
   if (!draft.goodsId) {
     failure.value = '请先选择本店商品。'
     return
@@ -72,7 +76,7 @@ function save() {
   const price = Number(selectedProduct.value?.originalPrice)
   const tiers = draft.tiers.map((tier) => {
     const amount = Number(tier.amount)
-    const minimum = props.campaign.virtualGroupEnabled && !skipping.value && tier.people > 2
+    const minimum = props.campaign.virtualGroupEnabled && tier.people > 2
       ? tier.minimumRealPaidCount : null
     return {
       ...tier,
@@ -126,7 +130,7 @@ function save() {
     <div class="workflow-form-grid">
       <label class="field-label">拼团方式
         <select v-model="draft.play" class="field-input" :disabled="busy" @change="changePlay">
-          <option v-for="play in campaign.plays" :key="play" :value="play">{{ PLAY_LABELS[play] }}</option>
+          <option v-for="play in plays" :key="play" :value="play">{{ PLAY_LABELS[play] }}</option>
         </select>
       </label>
       <label class="field-label">单团有效期（分钟）
@@ -139,9 +143,9 @@ function save() {
       <div class="workflow-form-grid">
         <label class="field-label">成团人数（人）
           <input v-model.number="tier.people" type="number" class="field-input" :min="minPeople"
-            :max="skipping ? 1 : campaign.maxPeople" required :readonly="skipping">
+            :max="campaign.maxPeople" required>
         </label>
-        <label v-if="campaign.virtualGroupEnabled && !skipping && tier.people > 2" class="field-label">
+        <label v-if="campaign.virtualGroupEnabled && tier.people > 2" class="field-label">
           最低真实付款人数（留空关闭虚拟成团）
           <input v-model.number="tier.minimumRealPaidCount" class="field-input" type="number" min="2"
             :max="tier.people - 1" step="1">

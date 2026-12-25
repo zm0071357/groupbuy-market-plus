@@ -58,21 +58,14 @@ public final class ShopCampaignEnrollmentRules {
         } catch (MerchantException failure) {
             throw invalid(failure.getMessage());
         }
-        BigDecimal skipPrice = input.skipGroupPrice() == null ? null
-                : price(input.skipGroupPrice(), original, minimumDiscountRatio, maximumDiscountAmount);
-        if (play == Play.SKIP_GROUP) {
-            if (prices.get(0).leaderPrice() != null || (skipPrice != null && skipPrice.compareTo(prices.get(0).memberPrice()) != 0)) {
-                throw invalid("免拼仅支持一个最终价格");
-            }
-            skipPrice = prices.get(0).memberPrice();
-        } else if (skipPrice != null) {
-            throw invalid("非免拼玩法不可指定免拼价");
+        if (input.skipGroupPrice() != null) {
+            throw invalid("付款后免拼沿用原订单价格，不能指定免拼价");
         }
         if (goodsName == null || goodsName.isBlank() || goodsName.length() > 128) {
             throw invalid("商城返回的商品名称不合法");
         }
         return new PriceSnapshot(new EnrollmentInput(input.skuId(), storedPlay, input.validMinutes(),
-                List.copyOf(prices), skipPrice), original, goodsName, now);
+                List.copyOf(prices), null), original, goodsName, now);
     }
 
     /** 校验报名只能在商城已经公开的报名时段提交。 */

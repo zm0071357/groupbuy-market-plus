@@ -15,6 +15,8 @@ const tradeEndpoints = [
   { method: 'POST', path: '/index/calc', title: '商品页试算', detail: '获取活动编号、档位价格和可参与组队。' },
   { method: 'POST', path: '/trade/lock_order', title: '开团或参团锁单', detail: '返回组队编号、拼团订单编号、实付金额和支付截止时间。' },
   { method: 'POST', path: '/trade/settle_order', title: '支付结果上报', detail: '确认渠道付款后，上报商城单号、实付金额和原始支付时间。' },
+  { method: 'GET', path: '/trade/skip_group/balance', title: '查询免拼机会', detail: '传入查询参数 userId，查看商城开关、获取门槛、可用次数和距下次获得机会所需的订单数。' },
+  { method: 'POST', path: '/trade/skip_group', title: '付款后免拼', detail: '普通团仅团长一人锁单且已付款时，在组队有效期内传入 merchantId、userId 和 outTradeNo，消耗一次机会按原订单实付价成团。重复申请成功的同一笔订单不会再次扣减。' },
   { method: 'GET', path: '/trade/orders/{outTradeNo}', title: '订单补查', detail: '通过查询参数 merchantId 指定店铺，查询订单、组队和退款状态。' },
   { method: 'POST', path: '/trade/refund_order', title: '退单', detail: '按店铺、用户和商城单号处理拼团侧退单，资金退款由商城执行。' },
   { method: 'POST', path: '/trade/team_progress/{teamId}', title: '查询组队', detail: '通过查询参数 merchantId 指定店铺，查询组队状态、人数和截止时间。' },
@@ -155,7 +157,7 @@ Content-Type: application/json</code></pre>
           </div>
         </dl>
 
-        <p>活动启用了人群限制时，试算展示资格，新增开团、参团和免拼锁单实时校验。未达到人群条件返回 <code>E0058</code>，人群资格暂不可确认返回 <code>E0059</code>。</p>
+        <p>活动启用了人群限制时，试算展示资格，开团和参团锁单时实时校验。未达到人群条件返回 <code>E0058</code>，人群资格暂不可确认返回 <code>E0059</code>。</p>
 
         <h3>开团锁单请求示例</h3>
         <pre aria-label="开团锁单 JSON 请求示例"><code>{{ lockExample }}</code></pre>

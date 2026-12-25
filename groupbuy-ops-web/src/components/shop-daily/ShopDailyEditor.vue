@@ -67,11 +67,10 @@ const customerMaxCompletedOrders = ref<number | ''>(initial?.customerMaxComplete
 const policyError = ref('')
 const loadingPolicy = ref(true)
 const policy = shallowRef<ShopDailyActivityPolicy>()
-const allowedPlays = computed(() => (Object.keys(dailyPlayLabels) as DailyPlay[]).filter(play => policy.value?.allowedPlayTypes.includes(play)))
+const allowedPlays = computed(() => (Object.keys(dailyPlayLabels) as DailyPlay[]).filter(play => play !== 'SKIP_GROUP' && policy.value?.allowedPlayTypes.includes(play)))
 const playAllowed = computed(() => allowedPlays.value.includes(draft.playType))
 let policyRequest: AbortController | undefined
 const ladder = computed(() => draft.playType === 'LADDER')
-const skip = computed(() => draft.playType === 'SKIP_GROUP')
 const oldBringsNew = computed(() => draft.playType === 'OLD_BRINGS_NEW')
 
 async function loadPolicy(interactive = false) {
@@ -101,12 +100,6 @@ async function loadPolicy(interactive = false) {
 function changePlay() {
   error.value = ''
   const first = draft.tiers[0]
-  if (skip.value) {
-    draft.tiers = [tierInput()]
-    draft.tiers[0].target = 1
-    draft.tiers[0].member = first?.member ?? ''
-    return
-  }
   if (!first) {
     draft.tiers = [tierInput()]
   } else if (first.target === 1) {
@@ -162,12 +155,12 @@ function submit() {
   }
   const tiers: DailyTier[] = []
   for (const [index, tier] of draft.tiers.entries()) {
-    const targetCount = skip.value ? 1 : tier.target
-    if (!validInteger(targetCount, skip.value ? 1 : 2, 100) || !isPrice(tier.member)) {
+    const targetCount = tier.target
+    if (!validInteger(targetCount, 2, 100) || !isPrice(tier.member)) {
       error.value = '请填写有效的成团人数和最终团员价。价格须为正数，最多两位小数。'
       return
     }
-    if (!skip.value && tier.leader && (!isPrice(tier.leader) || Number(tier.leader) > Number(tier.member))) {
+    if (tier.leader && (!isPrice(tier.leader) || Number(tier.leader) > Number(tier.member))) {
       error.value = '团长价须为正数，且不高于同档团员价。'
       return
     }
@@ -183,7 +176,7 @@ function submit() {
     }
     tiers.push({ targetCount, memberPrice: tier.member,
       minimumRealPaidCount: minimumRealPaidCount === '' ? null : minimumRealPaidCount,
-      ...(!skip.value && tier.leader ? { leaderPrice: tier.leader } : {}) })
+      ...(tier.leader ? { leaderPrice: tier.leader } : {}) })
   }
   emit('save', {
     name, skuId: sku.skuId, playType: draft.playType, startTime, endTime,
@@ -270,7 +263,6 @@ onUnmounted(() => policyRequest?.abort())
           </Button>
         </div>
         <p class="daily-editor-note" v-if="ladder">同一 SKU，成团人数逐档增加，团员价逐档降低。</p>
-        <p class="daily-editor-note" v-else-if="skip">免拼活动由消费者直接参与，按最终拼团价锁单。</p>
         <p v-if="policy && !policy.allowedDiscountStrategies.length" class="daily-editor-note">
           商城当前未开放辅助优惠试算，可以直接填写最终价格。
         </p>
@@ -278,7 +270,7 @@ onUnmounted(() => policyRequest?.abort())
         <fieldset v-for="(tier, index) in draft.tiers" :key="tier.key" class="daily-tier">
           <legend v-if="ladder">第 {{ index + 1 }} 档</legend>
           <div class="daily-form-grid daily-tier-grid">
-            <label v-if="!skip" class="field-label">
+            <label class="field-label">
               成团人数
               <input v-model.number="tier.target" :aria-label="ladder ? '第 ' + (index + 1) + ' 档成团人数' : undefined" class="field-input" type="number" required min="2" max="100" step="1" />
             </label>
@@ -288,10 +280,10 @@ onUnmounted(() => policyRequest?.abort())
                 min="2" :max="Number(tier.target) - 1" step="1" />
             </label>
             <label class="field-label">
-              {{ skip ? '最终拼团价（元）' : '最终团员价（元）' }}
+              最终团员价（元）
               <input v-model.trim="tier.member" class="field-input" inputmode="decimal" maxlength="9" required />
             </label>
-            <label v-if="!skip" class="field-label">
+            <label class="field-label">
               最终团长价（元，可选）
               <input v-model.trim="tier.leader" class="field-input" inputmode="decimal" maxlength="9" placeholder="沿用团员价" />
             </label>
@@ -300,7 +292,7 @@ onUnmounted(() => policyRequest?.abort())
             <template v-if="policy?.allowedDiscountStrategies.length">
               <ShopDailyPriceHelper :base="selected?.originalPrice ?? null" :saved-quote="savedQuote"
                 :strategies="policy.allowedDiscountStrategies" audience="团员" :disabled="saving" @apply="tier.member = $event" />
-              <ShopDailyPriceHelper v-if="!skip" :base="isPrice(tier.member) ? tier.member : null"
+              <ShopDailyPriceHelper :base="isPrice(tier.member) ? tier.member : null"
                 :strategies="policy.allowedDiscountStrategies" audience="团长" :disabled="saving" @apply="tier.leader = $event" />
             </template>
             <Button

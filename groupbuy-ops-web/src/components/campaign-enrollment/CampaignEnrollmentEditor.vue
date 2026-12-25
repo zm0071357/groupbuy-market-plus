@@ -35,7 +35,8 @@ interface DraftTier {
 }
 
 const source = props.editing?.pendingOffer ?? props.editing?.approvedOffer
-const defaultPlay = props.campaign.plays[0] ?? 'ORDINARY'
+const plays = props.campaign.plays.filter(play => play !== 'SKIP_GROUP')
+const defaultPlay = plays[0] ?? 'ORDINARY'
 const defaultStrategy = props.campaign.strategies.includes('N') ? 'N' : props.campaign.strategies[0] ?? 'N'
 const playType = ref<DailyPlay>(source?.playType ?? defaultPlay)
 const duration = ref<number | ''>(source?.validMinutes ?? props.campaign.minMinutes)
@@ -45,9 +46,8 @@ const selected = ref<ShopSku | null>(props.editing ? {
 } : null)
 const error = ref('')
 const ladder = computed(() => playType.value === 'LADDER')
-const skip = computed(() => playType.value === 'SKIP_GROUP')
-const minPeople = computed(() => skip.value ? 1 : Math.max(props.campaign.minPeople, 2))
-const maxPeople = computed(() => skip.value ? 1 : props.campaign.maxPeople)
+const minPeople = computed(() => Math.max(props.campaign.minPeople, 2))
+const maxPeople = computed(() => props.campaign.maxPeople)
 const maxTiers = computed(() => Math.min(10, maxPeople.value - minPeople.value + 1))
 let tierId = 0
 
@@ -76,7 +76,6 @@ watch(playType, () => {
       || (ladder.value && i > 0 && Number(tier.targetCount) <= Number(tiers.value[i - 1]?.targetCount))) {
       tier.targetCount = minPeople.value + i
     }
-    if (skip.value) tier.leaderPrice = ''
   })
   error.value = ''
 })
@@ -109,7 +108,7 @@ function save() {
     error.value = '请先选择一个本店可售的 SKU。'
     return
   }
-  if (!props.campaign.plays.includes(playType.value)) {
+  if (!plays.some(play => play === playType.value)) {
     error.value = '请选择本场大促开放的玩法。'
     return
   }
@@ -152,7 +151,7 @@ function save() {
       error.value = prefix + '请填写有效的满额门槛。'
       return
     }
-    const minimumRealPaidCount = props.campaign.virtualGroupEnabled && !skip.value && people > 2
+    const minimumRealPaidCount = props.campaign.virtualGroupEnabled && people > 2
       ? tier.minimumRealPaidCount : ''
     if (minimumRealPaidCount !== '' && (!Number.isSafeInteger(minimumRealPaidCount)
       || minimumRealPaidCount < 2 || minimumRealPaidCount >= people)) {
@@ -162,14 +161,14 @@ function save() {
     validated.push({
       minimumRealPaidCount: minimumRealPaidCount === '' ? null : minimumRealPaidCount,
       targetCount: people, memberPrice: tier.memberPrice,
-      leaderPrice: skip.value ? undefined : tier.leaderPrice || undefined, strategy: tier.strategy,
+      leaderPrice: tier.leaderPrice || undefined, strategy: tier.strategy,
       amount: tier.strategy === 'N' ? tier.memberPrice : tier.amount,
       threshold: requiresThreshold(tier.strategy) ? tier.threshold : undefined,
     })
   }
   emit('submit', {
     skuId: selected.value.skuId, playType: playType.value, validMinutes: Number(duration.value), tiers: validated,
-    skipGroupPrice: skip.value ? validated[0]?.memberPrice : undefined, version: props.editing?.version,
+    version: props.editing?.version,
   })
 }
 
@@ -195,7 +194,7 @@ function addTier() {
       <div class="workflow-form-grid">
         <label class="field-label">拼团玩法
           <select v-model="playType" class="field-input">
-            <option v-for="play in campaign.plays" :key="play" :value="play">{{ dailyPlayLabels[play] }}</option>
+            <option v-for="play in plays" :key="play" :value="play">{{ dailyPlayLabels[play] }}</option>
           </select>
         </label>
         <label class="field-label">单团有效期（分钟）
@@ -207,10 +206,10 @@ function addTier() {
     <fieldset v-for="(tier, index) in tiers" :key="tier.key" class="campaign-fields" :disabled="busy">
       <legend>{{ ladder ? `第 ${index + 1} 档` : '拼团价格' }}</legend>
       <div class="workflow-form-grid">
-        <label v-if="!skip" class="field-label">成团人数
+        <label class="field-label">成团人数
           <input v-model.number="tier.targetCount" class="field-input" type="number" :min="minPeople" :max="maxPeople" required>
         </label>
-        <label v-if="campaign.virtualGroupEnabled && !skip && Number(tier.targetCount) > 2" class="field-label">
+        <label v-if="campaign.virtualGroupEnabled && Number(tier.targetCount) > 2" class="field-label">
           最低真实付款人数（留空关闭虚拟成团）
           <input v-model.number="tier.minimumRealPaidCount" class="field-input" type="number"
             min="2" :max="Number(tier.targetCount) - 1" step="1">
@@ -227,10 +226,10 @@ function addTier() {
           {{ isDiscountRate(tier.strategy) ? '折扣比例（如 0.85）' : '减免金额（元）' }}
           <input v-model.trim="tier.amount" class="field-input" inputmode="decimal" maxlength="9" required>
         </label>
-        <label class="field-label">{{ skip ? '最终免拼价（元）' : '最终团员价（元）' }}
+        <label class="field-label">最终团员价（元）
           <input v-model.trim="tier.memberPrice" class="field-input" inputmode="decimal" maxlength="9" required>
         </label>
-        <label v-if="!skip" class="field-label">最终团长价（元，可选）
+        <label class="field-label">最终团长价（元，可选）
           <input v-model.trim="tier.leaderPrice" class="field-input" inputmode="decimal" maxlength="9" placeholder="沿用团员价">
         </label>
       </div>

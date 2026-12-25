@@ -1,7 +1,7 @@
 import { ShopWorkspaceError } from '../../api/shop-workspace'
 
 export const orderStatuses: Record<string, string> = {
-  CREATE: '待支付', COMPLETE: '已支付', REFUND: '已退单', CLOSE: '已关闭',
+  CREATE: '待支付', COMPLETE: '已支付', SETTLED: '结算完成', REFUND: '已退单', CLOSE: '已关闭',
 }
 export const teamStatuses: Record<string, string> = {
   PROGRESS: '拼团中', COMPLETE: '已成团', FAIL: '未成团', COMPLETE_REFUND: '成团后有退单', EXPIRED: '已超时，待处理',

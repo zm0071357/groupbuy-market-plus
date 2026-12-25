@@ -12,7 +12,7 @@ import java.util.Set;
 
 /** 校验活动结构、商家确认价格及店铺开场资格。 */
 public final class ShopDailyRules {
-    private static final Set<String> PLAY_TYPES = Set.of("ORDINARY", "LADDER", "OLD_BRINGS_NEW", "SKIP_GROUP");
+    private static final Set<String> PLAY_TYPES = Set.of("ORDINARY", "LADDER", "OLD_BRINGS_NEW");
     private static final BigDecimal MIN_PRICE = new BigDecimal("0.01");
     private static final BigDecimal MAX_PRICE = new BigDecimal("999999.99");
 
@@ -33,17 +33,12 @@ public final class ShopDailyRules {
             throw invalid("注册天数须大于或等于 1，已完成订单数上限须大于或等于 0");
         }
         boolean ladder = "LADDER".equals(spec.playType());
-        boolean skip = "SKIP_GROUP".equals(spec.playType());
-        if (ladder != (spec.tiers().size() > 1) || (!skip && spec.skipGroupPrice() != null)) {
+        if (ladder != (spec.tiers().size() > 1) || spec.skipGroupPrice() != null) {
             throw invalid("档位或免拼价与当前玩法不匹配");
-        }
-        if (skip && spec.skipGroupPrice() != null) {
-            requireAmount(spec.skipGroupPrice());
         }
         ShopDailyActivity.Tier previous = null;
         for (var tier : spec.tiers()) {
-            if (tier == null || (skip ? tier.targetCount() != 1 : tier.targetCount() < 2 || tier.targetCount() > 100)
-                    || (skip && tier.leaderPrice() != null)) {
+            if (tier == null || tier.targetCount() < 2 || tier.targetCount() > 100) {
                 throw invalid("请核对成团人数与团长价");
             }
             Integer minimum = tier.minimumRealPaidCount();
@@ -78,9 +73,6 @@ public final class ShopDailyRules {
             if (tier.leaderPrice() != null) {
                 validatePrice(tier.leaderPrice(), originalPrice, minimumRatio, maximumDiscount);
             }
-        }
-        if (spec.skipGroupPrice() != null) {
-            validatePrice(spec.skipGroupPrice(), originalPrice, minimumRatio, maximumDiscount);
         }
     }
 

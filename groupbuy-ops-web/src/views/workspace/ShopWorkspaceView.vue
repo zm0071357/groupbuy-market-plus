@@ -8,7 +8,7 @@ import ShopDailyActivities from '../../components/shop-daily/ShopDailyActivities
 import ShopHome from '../../components/workbenches/ShopHome.vue'
 import ShopCampaignEnrollment from '../../components/campaign-enrollment/ShopCampaignEnrollment.vue'
 import TeamStatisticsSummary from '../../components/workbenches/TeamStatisticsSummary.vue'
-import { teamProgress } from '../../components/workbenches/operations-display'
+import { orderStatuses, teamProgress } from '../../components/workbenches/operations-display'
 import WorkbenchOrders from '../../components/workbenches/WorkbenchOrders.vue'
 import {
   restoreWorkspaceSession, ShopWorkspaceError, shopWorkspaceApi, storeWorkspaceSession,
@@ -52,9 +52,6 @@ const activityLabels: Record<string, string> = {
 }
 const teamLabels: Record<string, string> = {
   PROGRESS: '拼团中', COMPLETE: '已成团', FAIL: '未成团', COMPLETE_REFUND: '成团后有退单',
-}
-const orderLabels: Record<string, string> = {
-  CREATE: '待支付', COMPLETE: '已支付', REFUND: '已退单', CLOSE: '已关闭',
 }
 const dateTime = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
@@ -364,7 +361,7 @@ onUnmounted(() => request?.abort())
             <tbody>
               <tr v-for="item in team.orders.items" :key="item.outTradeNo">
                 <th scope="row" class="technical-id">{{ item.outTradeNo }}</th>
-                <td><span class="shop-cell-label">拼团订单状态</span><span class="shop-status" :data-status="item.status">{{ orderLabels[item.status] ?? '状态待确认' }}</span></td>
+                <td><span class="shop-cell-label">拼团订单状态</span><span class="shop-status" :data-status="item.status">{{ orderStatuses[item.status] ?? '状态待确认' }}</span></td>
               </tr>
             </tbody>
           </table>
@@ -427,7 +424,7 @@ onUnmounted(() => request?.abort())
 .shop-dates time { display: inline-block; }
 .shop-status { display: inline-flex; align-items: center; gap: .375rem; }
 .shop-status::before { content: ''; width: .375rem; height: .375rem; flex: 0 0 .375rem; border-radius: 50%; background: currentColor; }
-.shop-status[data-status='ACTIVE'], .shop-status[data-status='COMPLETE'] { color: var(--positive); }
+.shop-status[data-status='ACTIVE'], .shop-status[data-status='COMPLETE'], .shop-status[data-status='SETTLED'] { color: var(--positive); }
 .shop-status[data-status='FAIL'], .shop-status[data-status='REFUND'] { color: var(--danger); }
 .shop-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: .5rem; padding: .75rem 1rem; border-top: 1px solid var(--rule); }
 .shop-pagination > span { color: var(--muted-foreground); }

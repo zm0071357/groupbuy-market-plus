@@ -8,7 +8,7 @@ import java.util.List;
 
 /** 商城可用玩法，数据库掩码中的每一位对应一个稳定的玩法标识。 */
 public record MallGameplay(int mask, int discountMask) {
-    public static final MallGameplay ALL = new MallGameplay(15);
+    public static final MallGameplay ALL = new MallGameplay(7);
 
     public MallGameplay(int mask) {
         this(mask, 31);
@@ -42,14 +42,9 @@ public record MallGameplay(int mask, int discountMask) {
         return Arrays.stream(Play.values()).anyMatch(play -> play.name().equals(name) && contains(play));
     }
 
-    /** 商城关闭免拼时，仅收窄活动提交的有效玩法。 */
-    public MallGameplay withoutSkipGroup() {
-        return new MallGameplay(mask & ~Play.SKIP_GROUP.bit, discountMask);
-    }
-
-    /** 叠加商城常规玩法和优惠方式，免拼继续由独立开关控制。 */
+    /** 免拼在付款后申请，不参与活动玩法选择。 */
     public MallGameplay withMallSelection(int playMask, int enabledDiscountMask) {
-        return new MallGameplay(mask & (playMask | Play.SKIP_GROUP.bit), enabledDiscountMask);
+        return new MallGameplay(mask & playMask, enabledDiscountMask);
     }
 
     /** 返回当前商城允许的优惠方式。 */
@@ -77,7 +72,7 @@ public record MallGameplay(int mask, int discountMask) {
     }
 
     private enum Play {
-        ORDINARY(1, "普通"), LADDER(2, "阶梯"), OLD_BRINGS_NEW(4, "老带新"), SKIP_GROUP(8, "免拼");
+        ORDINARY(1, "普通"), LADDER(2, "阶梯"), OLD_BRINGS_NEW(4, "老带新");
 
         private final int bit;
         private final String label;

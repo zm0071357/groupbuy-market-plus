@@ -9,8 +9,4 @@ public interface MallGameplayDao {
 
     /** 读取商城的经营选择，活动提交时读取最新数据。 */
     MallActivityPolicy activityPolicy(@Param("mallId") String mallId, @Param("lock") boolean lock);
-
-    /** 读取商城免拼开关，活动提交时读取最新数据。 */
-    Boolean skipGroupEnabled(@Param("mallId") String mallId, @Param("lock") boolean lock);
-
 }

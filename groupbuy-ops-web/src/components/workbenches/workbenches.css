@@ -26,7 +26,7 @@
 .wb-link { color: var(--primary); text-underline-offset: .2em; text-decoration: underline; overflow-wrap: anywhere; }
 .wb-link svg { display: inline-block; vertical-align: -.17em; }
 .wb-tag { white-space: normal; font-weight: 500; }
-.wb-tag[data-status="ACTIVE"], .wb-tag[data-status="COMPLETE"], .wb-tag[data-status="APPROVED"] { color: var(--positive); }
+.wb-tag[data-status="ACTIVE"], .wb-tag[data-status="COMPLETE"], .wb-tag[data-status="SETTLED"], .wb-tag[data-status="APPROVED"] { color: var(--positive); }
 .wb-tag[data-status="FAILED"], .wb-tag[data-status="FAIL"], .wb-tag[data-status="REJECTED"], .wb-tag[data-status="SUSPENDED"] { color: var(--danger); }
 .wb-comfort { margin-bottom: 1rem; }
 .wb-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 0 0 .85rem; }

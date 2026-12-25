@@ -112,7 +112,7 @@ onUnmounted(() => request?.abort())
           开放商城免拼
         </label>
         <p id="mall-skip-group-threshold-note" class="wb-muted">
-          日常拼团和大促共用门槛，默认 2 笔。修改门槛后，免拼机会按新门槛重新计算。
+          日常拼团和大促共用门槛，默认每 2 笔结算完成订单获得一次机会。修改门槛后按新值重新计算。普通团仅团长一人锁单且已付款时，可在有效期内按原订单实付价免拼成团。
         </p>
         <label class="field-label skip-rule-field">兑换一次机会所需订单数（笔）
           <input

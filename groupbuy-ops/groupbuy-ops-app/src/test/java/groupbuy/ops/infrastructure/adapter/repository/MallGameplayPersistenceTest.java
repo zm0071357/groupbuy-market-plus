@@ -65,7 +65,7 @@ class MallGameplayPersistenceTest {
         }));
 
         var effective = repository.effective(MALL_ID);
-        assertEquals(List.of("LADDER", "OLD_BRINGS_NEW", "SKIP_GROUP"), effective.playTypes());
+        assertEquals(List.of("LADDER", "OLD_BRINGS_NEW"), effective.playTypes());
         assertEquals(List.of("ZK"), effective.discountStrategies());
         assertEquals(effective, transaction.execute(status -> repository.withCurrent(MALL_ID, policy -> policy)));
         assertFalse(repository.effective("mall-b").allows("SKIP_GROUP"));

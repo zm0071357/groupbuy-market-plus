@@ -30,8 +30,7 @@ public final class CampaignRules {
                 && !new ActivityCustomerRule(rules.customerNewDays(), rules.customerMaxCompletedOrders()).isValid()) {
             throw invalid("注册天数须大于或等于 1，已完成订单数上限须大于或等于 0");
         }
-        if (rules.plays().contains(Play.SKIP_GROUP) && rules.minPeople() != 1
-                || rules.plays().stream().anyMatch(play -> play != Play.SKIP_GROUP) && rules.maxPeople() < 2) {
+        if (rules.plays().contains(Play.SKIP_GROUP) || rules.maxPeople() < 2) {
             throw invalid("配置的人数范围与已选玩法不符");
         }
         return new Draft(text(draft.name(), 100, true, "活动名称"), text(draft.description(), 1000, false, "活动说明"),
@@ -43,7 +42,7 @@ public final class CampaignRules {
     }
 
     public static Offer offer(Offer offer, Rules rules) {
-        if (offer == null || offer.play() == null || !rules.plays().contains(offer.play())
+        if (offer == null || offer.play() == null || offer.play() == Play.SKIP_GROUP || !rules.plays().contains(offer.play())
                 || offer.validMinutes() < rules.minMinutes() || offer.validMinutes() > rules.maxMinutes()
                 || offer.tiers() == null) {
             throw invalid("报名玩法或有效期不在本场允许范围内");
@@ -59,7 +58,7 @@ public final class CampaignRules {
             Tier tier = tiers.get(index);
             if (tier == null || !rules.strategies().contains(tier.strategy()) || tier.people() <= previousPeople
                     || tier.people() < rules.minPeople() || tier.people() > rules.maxPeople()
-                    || (offer.play() == Play.SKIP_GROUP ? tier.people() != 1 : tier.people() < 2)
+                    || tier.people() < 2
                     || !validTier(tier)) {
                 throw invalid("第 " + (index + 1) + " 档人数或优惠参数不合法");
             }

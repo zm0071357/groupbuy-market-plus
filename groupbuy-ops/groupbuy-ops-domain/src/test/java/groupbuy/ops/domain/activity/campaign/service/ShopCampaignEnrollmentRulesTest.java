@@ -1,6 +1,7 @@
 package groupbuy.ops.domain.activity.campaign.service;
 
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
+import groupbuy.ops.types.exception.MerchantException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -17,6 +18,23 @@ class ShopCampaignEnrollmentRulesTest {
             now.plusSeconds(300), now.plusSeconds(600), now.plusSeconds(7200),
             new Rules(List.of(Play.ORDINARY, Play.TIERED), List.of(Strategy.N, Strategy.ZK), 2, 20, 1, 1440)),
             CampaignStatus.PUBLISHED);
+
+    @Test
+    void rejectsStandaloneSkipGroupEvenForCampaignsThatPreviouslyAllowedIt() {
+        var existing = campaign.draft();
+        var draft = new Draft(existing.name(), existing.description(), existing.enrollStart(), existing.enrollEnd(),
+                existing.startAt(), existing.endAt(), new Rules(List.of(Play.SKIP_GROUP), List.of(Strategy.N), 1, 5, 1, 60));
+        assertThrows(MerchantException.class, () -> CampaignRules.draft(draft));
+        var oldCampaign = new Campaign(2, "mall", draft, CampaignStatus.PUBLISHED);
+        var price = new BigDecimal("80");
+        var input = new EnrollmentInput("tea", "SKIP_GROUP", 30,
+                List.of(new PriceTier(1, price, null, "N", price, null)), price);
+        assertThrows(ShopSsoException.class, () -> ShopCampaignEnrollmentRules.snapshot(oldCampaign, input,
+                "茶", new BigDecimal("100"), null, null, null, now));
+        var ordinary = new EnrollmentInput("tea", "ORDINARY", 30, proposal("79").offer().tiers(), price);
+        assertThrows(ShopSsoException.class, () -> ShopCampaignEnrollmentRules.snapshot(campaign, ordinary,
+                "茶", new BigDecimal("100"), null, null, null, now));
+    }
 
     @Test
     void preservesTheApprovedPriceUntilRevisionApproved() {

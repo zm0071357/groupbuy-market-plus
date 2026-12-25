@@ -43,7 +43,6 @@ public class MallGameplayRepositoryAdapter implements MallGameplayRepository {
         if (selection == null) {
             selection = MallActivityPolicy.DEFAULT;
         }
-        MallGameplay gameplay = MallGameplay.ALL.withMallSelection(selection.playMask(), selection.discountMask());
-        return Boolean.TRUE.equals(dao.skipGroupEnabled(mallId, lock)) ? gameplay : gameplay.withoutSkipGroup();
+        return MallGameplay.ALL.withMallSelection(selection.playMask(), selection.discountMask());
     }
 }
