@@ -9,7 +9,7 @@
 | 商品页试算 | 按活动配置计算原价、优惠金额、拼团商品价，支持直减 / 满减 / 折扣 / 满折扣 / N 元购 5 种优惠，支持人群标签限定 |
 | 拼团组队 | 支持普通拼团和自选档位团，Redis 按组队目标人数抢占名额，团长额外 95 折 |
 | [老带新拼团](#老带新拼团) | 按商城配置的注册时长和已完成订单数区分新老客，老客开团、新客参团 |
-| [完成订单赚免拼](#完成订单赚免拼) | 同一来源和渠道下，默认累计 2 笔符合条件的拼团订单可换 1 次免拼 |
+| [完成订单赚免拼](#完成订单赚免拼) | 同一商城内默认每累计 2 笔结算完成订单获得一次机会，符合条件的普通团可在支付后使用 |
 | [活动运营管理](#运营管理接口) | 提供选品、草稿维护、价格预览、发布和下架接口 |
 | 锁单 | 用户下单时占用组队名额，同一外部交易单号幂等 |
 | 结算 | 商城支付成功后结算，凑满人数即拼团完成并触发回调 |
@@ -126,6 +126,7 @@ sequenceDiagram
 15. [商城 MQ 组队和通知目标](db/migration/2026-12-23-8-mall-team-notify-mq.sql)
 16. [开放平台与内部平台商城归属和投递方式](db/migration/2026-12-24-mall-platform-notify.sql)
 17. [内部商城首任开发者](db/migration/2026-12-24-mall-platform-owner.sql)
+18. [付款后免拼与结算状态](db/migration/2026-12-25-post-payment-skip-group.sql)
 
 启动新版核心服务前，共享库还需应用[历史商城老带新门槛迁移](../groupbuy-ops/db/migration/2026-12-22-4-mall-customer-rule.sql)和[活动老带新门槛迁移](db/migration/2026-12-23-1-activity-customer-rule.sql)。
 
@@ -217,7 +218,9 @@ java -jar groupbuy-core-app/target/groupbuy-core-app.jar
 | POST | `/trade/lock_order` | 锁单 |
 | POST | `/trade/settle_order` | 结算 |
 | POST | `/trade/refund_order` | 退单 |
-| POST | `/trade/refund_result` | 历史退款结果回传，新团结果通知无需调用 |
+| POST | `/trade/refund_result` | 回传全额退款成功结果或历史退款请求结果 |
+| POST | `/trade/skip_group` | 对已付款的原团使用免拼机会 |
+| GET | `/trade/skip_group/balance?userId=...` | 查询本商城用户的免拼机会及累计进度 |
 | GET | `/trade/orders/{outTradeNo}?merchantId=...` | 补查订单、组队及退款状态 |
 | POST | `/trade/team_progress/{teamId}` | 查询组队进度 |
 | POST | `/trade/invite` | 生成邀请码 |
@@ -423,7 +426,7 @@ WHERE table_schema = DATABASE()
 
 商城可在店铺日常拼团及商城大促中使用老带新，也可以通过历史活动管理入口配置。商城通用活动管理接口支持普通单档团。
 
-运营在历史活动草稿中设置 `oldBringsNewEnabled: true` 即可启用老带新，设为 `false` 可关闭。旧草稿、商品映射和已有组队的 `eligibilityShopId` 非空时仍表示已开启，店铺值不参与资格计算。开团时保存启用状态，参团按组队保存的状态判断。档位活动可开启老带新，免拼与老带新互斥（`E0050`）。
+运营在历史活动草稿中设置 `oldBringsNewEnabled: true` 即可启用老带新，设为 `false` 可关闭。旧草稿、商品映射和已有组队的 `eligibilityShopId` 非空时仍表示已开启，店铺值不参与资格计算。开团时保存启用状态，参团按组队保存的状态判断。档位活动可开启老带新。组队启用老带新时不能使用免拼。
 
 | 用户资格 | 条件 | 可进行的操作 |
 | --- | --- | --- |
@@ -476,15 +479,19 @@ WHERE table_schema = DATABASE()
 
 ### 完成订单赚免拼
 
-在运营活动草稿、预览和发布配置中增加 `skipGroupEnabled: true` 与 `skipGroupPrice: 75.00`。免拼价是该玩法的拼团商品价，范围为 0.01 元到商品原价，精确到分。旧草稿省略这两个字段时自动关闭免拼。活动仍可配置常规档位供用户选择。
+商城运营继续通过经营设置配置免拼，开关默认关闭，机会门槛默认 2 笔。开关对待成团的订单立即生效，关闭期间仍累计结算完成的订单。累计按商城及精确用户编号记录，同一商城内可以跨店使用。
 
-- 一个用户在同一来源和渠道下跨活动累计，每累计达到本商城门槛的已支付且已成团的普通团或档位团订单换一次免拼。未配置门槛时为 2 笔。试算余额和锁单占用均读取商城当前门槛。以功能上线后的成团为起点。免拼订单不计入累计。
-- 活动开放免拼且用户符合原有参与资格时，`/index/calc` 在 `data.skipGroup` 返回 `payPrice`、`available` 和 `ordersUntilNext`。后者表示再有几笔有效订单可以增加一次可用机会，包含退款后的抵扣。
-- 由可信商城调用方传入已认证的用户标识，免拼机会沿用现有拼团交易的用户归属。免拼锁单在原请求中传 `skipGroup: true`，省略 `teamId`、`inviteId` 和 `tierId`。成功时占用一次机会并锁价，支付即成团，并沿用现有成团回调。未支付退单或超时归还占用。免拼订单支付后的退款保留已用次数。
-- 曾累计过的订单退单时扣回一笔进度。已用机会超过退款后的可赚取次数时，后续有效订单先弥补缺口。重复结算、重复退款及同一未支付订单重试均沿用现有幂等口径。
-- 免拼未开放或价格配置无效返回 `E0044`，免拼机会不足返回 `E0045`，免拼请求携带组队、邀请码或档位，或其他用户尝试加入免拼组队时返回 `E0046`。
+| 操作 | 商城服务端调用 | 成功响应的 `data` |
+| --- | --- | --- |
+| 查机会 | `GET /trade/skip_group/balance?userId=buyer-1` | `enabled`、`threshold`、`available`、`ordersUntilNext` |
+| 用机会 | `POST /trade/skip_group`，传入 `merchantId`、`userId`、`outTradeNo` | `teamId`、`orderStatus: 4` |
 
-先执行档位迁移、运营管理迁移，再执行 [免拼账本迁移](db/migration/2026-11-18-3-earned-skip-group.sql)。目标库先核对现有交易标识长度与字符排序规则，账本的用户、来源和渠道应与交易表使用相同的标识口径。新应用实例全部部署后再启用免拼价，避免旧实例跳过订单累计或机会结算。回滚前停止开启新免拼活动，把现有映射的免拼价格清空，并等待在途免拼订单支付或退单结束。保留账本和组队标记以便恢复发布。
+- 普通团团长按原规则锁价并付款。组队仍可成团、且唯一有效订单为团长的已付款订单时，可使用一次机会让原团一人成团。其他团员已锁单未付款也占名额。阶梯团和老带新团禁用免拼。同一订单成功后重试只返回原结果。
+- 免拼沿用原订单价格。旧的锁单免拼入口停止接受新订单，曾按旧流程预占的订单仍可继续支付或取消。已有独立免拼价不再用于新开团。
+- 付款后等待成团时订单状态为 `1`。自然成团、付款后免拼或虚拟成团时，参与履约的真实已付款订单进入结算完成状态 `4`，每笔只累计一次。
+- 商城整单退款成功后走原退款结果入口同步。团一团只扣回退款订单贡献的一笔累计，已使用的免拼机会不返还。余额因为扣回出现缺口时，后续有效订单先抵扣缺口。
+
+已有库在商城、店铺归属和原免拼账本迁移就绪后执行[付款后免拼迁移](db/migration/2026-12-25-post-payment-skip-group.sql)。升级时暂停交易写入，先核对旧账本与账户的累计、占用和消耗，再核对新商城账户的归集结果。已成团的历史订单不补记贡献。未知档位类型的在途团按原规则等待成团。回滚前暂停交易，对账切换后余额，再按迁移说明恢复旧版识别的订单状态。
 
 ### 结算 `/trade/settle_order`
 
@@ -511,7 +518,8 @@ WHERE table_schema = DATABASE()
 - `POST /trade/team_progress/{teamId}?merchantId=merchant-a` 返回组队状态、人数和截止时间。
 - `POST /trade/invite` 传 `merchantId`、`userId`、`teamId`。邀请人须是团内成员。
 - `GET /trade/orders/{outTradeNo}?merchantId=merchant-a` 补查订单、组队及退款状态。
-- 历史 `POST /trade/refund_result` 接收 `merchantId`、`outTradeNo`、通知中的 `refundRequestId` 和 `status`。`SUCCEEDED` 同时传 `outRefundNo`、带时区的 `completedAt`，`FAILED` 省略这两项。相同结果可以重试。
+- 商城确认已退单订单的整单退款成功后，调 `POST /trade/refund_result`，传 `merchantId`、`outTradeNo`、`status: SUCCEEDED`、`outRefundNo`、带时区的 `completedAt`。可重试同一结果，退款尚未成功或只退部分时无需回报。
+- 持有团一团签发的历史退款请求号时，回报继续传 `refundRequestId`。历史 `FAILED` 回报省略退款单号和完成时间。
 
 ### 全局动态参数
 
@@ -571,7 +579,7 @@ WHERE table_schema = DATABASE()
 
 部署先应用[商城通知并发与重试迁移](db/migration/2026-12-24-mall-notify-dispatch.sql)。滚动发布时，先以 `groupbuy.mall-notify.dispatch.enabled=false` 启动新版 Core，等全部旧版 Core 退出后再开启新版扫描，避免旧发送器忽略重试到期时间和商城发送位。暂停扫描期间，交易继续记录通知任务。存量待发和待重试任务在恢复后可立即领取，保留已用次数。部署可配置 `groupbuy.mall-notify.dispatch.http-threads`、`mq-threads` 分别设定每进程的 HTTPS 与 MQ 线程数（默认 8、4），`scan-delay-ms` 设置各通道的扫描间隔（默认 2000 毫秒）。前述配置项均使用同一前缀并在启动时读取。
 
-商城跟踪超时关单及资金退款，根据原订单和原支付记录确定退款金额，无需回传最终结果。旧交易链路沿用原 HTTP 或 MQ 约定，拼团内部退单 MQ 继续用于库存补偿。
+商城跟踪超时关单及资金退款，根据原订单和原支付记录确定退款金额。已退单订单的整单退款成功后，通过 `/trade/refund_result` 回报结果。旧交易链路沿用原 HTTP 或 MQ 约定，拼团内部退单 MQ 继续用于库存补偿。
 
 ## 定时任务
 
