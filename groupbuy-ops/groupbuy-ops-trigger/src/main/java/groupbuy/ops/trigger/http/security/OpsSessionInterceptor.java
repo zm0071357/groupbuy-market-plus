@@ -2,7 +2,7 @@ package groupbuy.ops.trigger.http.security;
 
 import groupbuy.ops.domain.account.ops.model.valobj.OpsPlatformEnum;
 import groupbuy.ops.api.account.ops.OpsAuthApi;
-import groupbuy.ops.cases.IOpsSystemCaseService;
+import groupbuy.ops.cases.account.ops.IOpsSystemCaseService;
 import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 import groupbuy.ops.types.enums.OpsErrorCodeEnum;
 import groupbuy.ops.types.exception.OpsException;

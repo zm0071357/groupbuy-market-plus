@@ -1,5 +1,6 @@
 package groupbuy.ops.cases.shop.onboarding;
 
+import groupbuy.ops.cases.shop.onboarding.impl.ShopNotificationCaseService;
 import groupbuy.ops.domain.shop.onboarding.adapter.port.IShopNotificationDeliveryPort;
 import groupbuy.ops.domain.shop.onboarding.adapter.repository.IShopNotificationRepository;
 import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopNotificationChannelEnum;

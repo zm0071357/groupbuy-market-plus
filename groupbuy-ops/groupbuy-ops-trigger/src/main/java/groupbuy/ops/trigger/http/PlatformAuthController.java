@@ -9,7 +9,7 @@ import groupbuy.ops.api.account.identity.dto.PlatformAuthDTO.EmailRequestDTO;
 import groupbuy.ops.api.account.identity.dto.PlatformAuthDTO.LoginResponseDTO;
 import groupbuy.ops.api.account.identity.PlatformAuthApi;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.IPlatformAuthCaseService;
+import groupbuy.ops.cases.account.identity.IPlatformAuthCaseService;
 import groupbuy.ops.trigger.http.security.BearerAuthorization;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;

@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.job;
 
-import groupbuy.ops.cases.IShopNotificationCaseService;
+import groupbuy.ops.cases.shop.onboarding.IShopNotificationCaseService;
 import jakarta.annotation.Resource;
 import org.springframework.scheduling.annotation.Scheduled;
 

@@ -4,7 +4,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
-import groupbuy.ops.cases.IMerchantAuthCaseService;
+import groupbuy.ops.cases.account.merchant.IMerchantAuthCaseService;
 import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;

@@ -1,5 +1,6 @@
 package groupbuy.ops.cases.account.ops;
 
+import groupbuy.ops.cases.account.ops.impl.OpsLogoutCaseService;
 import groupbuy.ops.domain.account.ops.service.IOpsLogoutService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

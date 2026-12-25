@@ -1,6 +1,6 @@
 package groupbuy.ops.cases.activity.campaign;
 
-import groupbuy.ops.cases.IShopMembershipCaseService;
+import groupbuy.ops.cases.shop.onboarding.IShopMembershipCaseService;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.activity.campaign.model.valobj.CampaignModels.*;
 import groupbuy.ops.domain.activity.campaign.service.CampaignRules;

@@ -1,7 +1,7 @@
 package groupbuy.ops.trigger.http.security;
 
 import groupbuy.ops.types.annotation.MerchantFeatureComponent;
-import groupbuy.ops.cases.IMerchantAuthCaseService;
+import groupbuy.ops.cases.account.merchant.IMerchantAuthCaseService;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.types.enums.MerchantErrorCodeEnum;
 import groupbuy.ops.types.exception.MerchantException;

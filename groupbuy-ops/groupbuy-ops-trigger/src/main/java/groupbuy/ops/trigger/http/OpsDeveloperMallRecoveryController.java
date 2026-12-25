@@ -3,7 +3,7 @@ package groupbuy.ops.trigger.http;
 import groupbuy.ops.api.mall.developer.OpsDeveloperMallRecoveryApi;
 import groupbuy.ops.api.mall.developer.dto.DeveloperMallDTO.*;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.IOpsDeveloperMallRecoveryCaseService;
+import groupbuy.ops.cases.mall.developer.IOpsDeveloperMallRecoveryCaseService;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import jakarta.annotation.Resource;
 import org.springframework.http.ResponseEntity;

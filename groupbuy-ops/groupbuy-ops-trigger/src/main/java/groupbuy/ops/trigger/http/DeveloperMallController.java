@@ -3,7 +3,7 @@ package groupbuy.ops.trigger.http;
 import groupbuy.ops.api.mall.developer.DeveloperMallApi;
 import groupbuy.ops.api.mall.developer.dto.DeveloperMallDTO.*;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.IDeveloperMallCollaborationCaseService;
+import groupbuy.ops.cases.mall.developer.IDeveloperMallCollaborationCaseService;
 import groupbuy.ops.cases.mall.developer.DeveloperInvitationCaseService;
 import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;

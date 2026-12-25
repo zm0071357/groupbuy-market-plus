@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.http;
 
-import groupbuy.ops.cases.IMerchantAuthCaseService;
+import groupbuy.ops.cases.account.merchant.IMerchantAuthCaseService;
 import groupbuy.ops.cases.mall.integration.MallBearerPolicyCase;
 import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;

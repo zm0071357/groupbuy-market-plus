@@ -4,7 +4,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
-import groupbuy.ops.cases.IOpsSystemCaseService;
+import groupbuy.ops.cases.account.ops.IOpsSystemCaseService;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionKindEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;

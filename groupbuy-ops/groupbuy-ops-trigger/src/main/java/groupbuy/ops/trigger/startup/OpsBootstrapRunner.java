@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.startup;
 
-import groupbuy.ops.cases.IOpsSystemCaseService;
+import groupbuy.ops.cases.account.ops.IOpsSystemCaseService;
 import jakarta.annotation.Resource;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;

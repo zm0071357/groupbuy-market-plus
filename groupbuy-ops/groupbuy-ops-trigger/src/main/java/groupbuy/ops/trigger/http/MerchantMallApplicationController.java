@@ -6,7 +6,7 @@ import groupbuy.ops.api.mall.onboarding.dto.MallApplicationDTO.ResubmitRequestDT
 import groupbuy.ops.api.mall.onboarding.dto.MallApplicationDTO.SubmitRequestDTO;
 import groupbuy.ops.api.mall.onboarding.MerchantMallApplicationApi;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.IMallOnboardingCaseService;
+import groupbuy.ops.cases.mall.onboarding.IMallOnboardingCaseService;
 import groupbuy.ops.trigger.http.security.MerchantServiceInterceptor;
 import jakarta.annotation.Resource;
 import org.springframework.web.bind.annotation.RestController;

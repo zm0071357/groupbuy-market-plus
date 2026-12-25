@@ -6,7 +6,7 @@ import groupbuy.ops.api.account.ops.dto.OpsAuthDTO.LoginRequestDTO;
 import groupbuy.ops.api.account.ops.dto.OpsAuthDTO.LoginResponseDTO;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.account.ops.OpsAuthApi;
-import groupbuy.ops.cases.IOpsSystemCaseService;
+import groupbuy.ops.cases.account.ops.IOpsSystemCaseService;
 import groupbuy.ops.trigger.http.security.BearerAuthorization;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import jakarta.annotation.Resource;

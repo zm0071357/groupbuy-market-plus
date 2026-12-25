@@ -1,7 +1,7 @@
 package groupbuy.ops;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import groupbuy.ops.cases.IShopMembershipCaseService;
+import groupbuy.ops.cases.shop.onboarding.IShopMembershipCaseService;
 import groupbuy.ops.cases.activity.campaign.MallCampaignCaseService;
 import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;

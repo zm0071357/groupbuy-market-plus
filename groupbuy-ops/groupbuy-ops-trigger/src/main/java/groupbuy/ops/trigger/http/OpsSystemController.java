@@ -10,7 +10,7 @@ import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.SetEnabledRequestDTO;
 import groupbuy.ops.api.account.ops.dto.OpsSystemDTO.UserResponseDTO;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.account.ops.OpsSystemApi;
-import groupbuy.ops.cases.IOpsSystemCaseService;
+import groupbuy.ops.cases.account.ops.IOpsSystemCaseService;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;
 import jakarta.annotation.Resource;
 import org.springframework.web.bind.annotation.RestController;

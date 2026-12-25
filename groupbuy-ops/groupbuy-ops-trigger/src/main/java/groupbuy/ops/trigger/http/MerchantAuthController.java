@@ -9,7 +9,7 @@ import groupbuy.ops.api.account.merchant.dto.MerchantAuthDTO.RegisterRequestDTO;
 import groupbuy.ops.api.account.merchant.dto.MerchantAuthDTO.RegistrationCodeRequestDTO;
 import groupbuy.ops.api.account.merchant.dto.MerchantAuthDTO.RegistrationCodeResponseDTO;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.IMerchantAuthCaseService;
+import groupbuy.ops.cases.account.merchant.IMerchantAuthCaseService;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
 import groupbuy.ops.trigger.http.security.BearerAuthorization;

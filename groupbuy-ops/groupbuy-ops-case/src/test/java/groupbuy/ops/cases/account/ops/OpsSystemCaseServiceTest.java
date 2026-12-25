@@ -1,6 +1,7 @@
 package groupbuy.ops.cases.account.ops;
 
-import groupbuy.ops.cases.IOpsSystemCaseService;
+import groupbuy.ops.cases.account.ops.impl.OpsSystemCaseService;
+import groupbuy.ops.cases.account.ops.IOpsSystemCaseService;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionGrantVO;
 import groupbuy.ops.domain.account.ops.model.valobj.PermissionKindEnum;
 import groupbuy.ops.domain.account.ops.model.valobj.RoleCodeEnum;

@@ -10,7 +10,7 @@ import groupbuy.ops.api.mall.management.dto.MallManagementDTO.UpdateNameRequestD
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.UpdateNotificationRequestDTO;
 import groupbuy.ops.api.mall.management.OpsMallManagementApi;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.IMallManagementCaseService;
+import groupbuy.ops.cases.mall.management.IMallManagementCaseService;
 import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;
 import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.MallVO;
 import groupbuy.ops.trigger.http.security.OpsSessionInterceptor;

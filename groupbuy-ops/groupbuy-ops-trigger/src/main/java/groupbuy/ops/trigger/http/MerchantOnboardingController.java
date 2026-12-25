@@ -6,7 +6,7 @@ import groupbuy.ops.api.mall.onboarding.dto.MerchantOnboardingDTO.ApplicationRes
 import groupbuy.ops.api.mall.onboarding.dto.MerchantOnboardingDTO.ResubmitRequestDTO;
 import groupbuy.ops.api.mall.onboarding.MerchantOnboardingApi;
 import groupbuy.ops.api.response.Response;
-import groupbuy.ops.cases.IMerchantOnboardingCaseService;
+import groupbuy.ops.cases.mall.onboarding.IMerchantOnboardingCaseService;
 import groupbuy.ops.domain.mall.onboarding.model.valobj.ApplicationDetailsVO;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;

@@ -1,5 +1,6 @@
 package groupbuy.ops.cases.mall.developer;
 
+import groupbuy.ops.cases.mall.developer.impl.OpsDeveloperMallRecoveryCaseService;
 import groupbuy.ops.domain.mall.developer.service.DeveloperMallService;
 import groupbuy.ops.domain.account.ops.model.valobj.SessionIdentityVO;
 import groupbuy.ops.types.enums.MerchantErrorCodeEnum;

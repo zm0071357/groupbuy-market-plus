@@ -5,7 +5,7 @@ import groupbuy.ops.api.shop.onboarding.dto.ShopMembershipDTO.ShopResponseDTO;
 import groupbuy.ops.api.shop.onboarding.dto.ShopMembershipDTO.ShopsResponseDTO;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.shop.onboarding.ShopMembershipApi;
-import groupbuy.ops.cases.IShopMembershipCaseService;
+import groupbuy.ops.cases.shop.onboarding.IShopMembershipCaseService;
 import groupbuy.ops.domain.shop.onboarding.model.valobj.AuthorizedShopVO;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;

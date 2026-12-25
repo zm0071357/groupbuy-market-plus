@@ -5,7 +5,7 @@ import groupbuy.ops.api.shop.onboarding.dto.ShopApplicationDTO.ResubmitRequestDT
 import groupbuy.ops.api.shop.onboarding.dto.ShopApplicationDTO.SubmitRequestDTO;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.api.shop.onboarding.MallShopApplicationApi;
-import groupbuy.ops.cases.IShopOnboardingCaseService;
+import groupbuy.ops.cases.shop.onboarding.IShopOnboardingCaseService;
 import groupbuy.ops.domain.shop.onboarding.model.valobj.ShopApplicationDetailsVO;
 import groupbuy.ops.trigger.http.security.ShopIntakeServiceInterceptor;
 import jakarta.annotation.Resource;

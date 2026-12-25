@@ -1,6 +1,6 @@
 package groupbuy.ops.trigger.job;
 
-import groupbuy.ops.cases.IOpsLogoutCaseService;
+import groupbuy.ops.cases.account.ops.IOpsLogoutCaseService;
 import groupbuy.ops.types.common.SanitizedException;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;

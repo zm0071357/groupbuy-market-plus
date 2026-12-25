@@ -1,9 +1,9 @@
 package groupbuy.ops.infrastructure.adapter.repository;
 
-import groupbuy.ops.cases.IDeveloperMallCollaborationCaseService;
-import groupbuy.ops.cases.IOpsDeveloperMallRecoveryCaseService;
-import groupbuy.ops.cases.mall.developer.DeveloperMallCollaborationCaseService;
-import groupbuy.ops.cases.mall.developer.OpsDeveloperMallRecoveryCaseService;
+import groupbuy.ops.cases.mall.developer.IDeveloperMallCollaborationCaseService;
+import groupbuy.ops.cases.mall.developer.IOpsDeveloperMallRecoveryCaseService;
+import groupbuy.ops.cases.mall.developer.impl.DeveloperMallCollaborationCaseService;
+import groupbuy.ops.cases.mall.developer.impl.OpsDeveloperMallRecoveryCaseService;
 import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallCredentialIssuanceRepository;
 import groupbuy.ops.domain.mall.developer.adapter.repository.IDeveloperMallRepository;
 import groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum;
