@@ -116,6 +116,14 @@ public class LockOrderActivityCheckUnitTest {
         verify(lockOrderService, never()).lockOrder(any(), any(), any());
     }
 
+    @Test
+    public void rejectsCreatingSkipGroupAtLockOrderEntry() throws Exception {
+        request.setSkipGroup(true);
+
+        Assert.assertEquals(ResponseCodeEnum.E0046.getCode(), tradeController.lockOrder(request).getCode());
+        verify(lockOrderService, never()).lockOrder(any(), any(), any());
+    }
+
     private TrialBalanceEntity buildTrial(Long activityId) {
         return TrialBalanceEntity.builder()
                 .goodsId("9890001")

@@ -114,7 +114,7 @@ public class GroupBuyTeamOrder {
     private Integer isHeader;
 
     /**
-     * 状态；0初始锁定、1支付完成、2用户退单、3超时关单
+     * 状态；0初始锁定、1支付完成、2用户退单、3超时关单、4成团结算完成
      */
     private Integer status;
 

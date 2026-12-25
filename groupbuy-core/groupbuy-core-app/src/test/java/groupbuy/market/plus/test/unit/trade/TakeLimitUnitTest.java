@@ -43,7 +43,7 @@ public class TakeLimitUnitTest {
         Configuration configuration = MapperTestSupport.parse("mybatis/mapper/group_buy_team_order_mapper.xml");
         String sql = MapperTestSupport.sql(configuration, "groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao.checkUserTakeActivityCount", new GroupBuyTeamOrder());
 
-        Assert.assertTrue(sql, sql.contains("and status in (0, 1)"));
+        Assert.assertTrue(sql, sql.contains("and status in (0, 1, 4)"));
     }
 
     private UserFilter buildFilter(int takeCount) {

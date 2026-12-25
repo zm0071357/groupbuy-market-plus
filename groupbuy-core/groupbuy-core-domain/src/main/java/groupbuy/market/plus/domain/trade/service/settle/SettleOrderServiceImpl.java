@@ -119,7 +119,11 @@ public class SettleOrderServiceImpl implements SettleOrderService{
         }
 
         if (scopedOrder != null) {
-            return scopedResult(orderPaySuccessEntity, scopedOrder, OrderStatusEnum.COMPLETE, notifyTaskEntity != null, false);
+            // 在等待组队锁期间，另一笔支付或免拼可能已完成结算。重放必须返回最新订单状态。
+            if (notifyTaskEntity == null) {
+                return confirmExistingPayment(orderPaySuccessEntity, scopedOrder(orderPaySuccessEntity));
+            }
+            return scopedResult(orderPaySuccessEntity, scopedOrder, OrderStatusEnum.SETTLED, true, false);
         }
         return SettleOrderEntity.builder()
                 .userId(orderPaySuccessEntity.getUserId())
@@ -151,7 +155,7 @@ public class SettleOrderServiceImpl implements SettleOrderService{
             throw failure(ResponseCodeEnum.E0014);
         }
         OrderStatusEnum status = order.getOrderStatusEnum();
-        if (status == OrderStatusEnum.COMPLETE) {
+        if (status == OrderStatusEnum.COMPLETE || status == OrderStatusEnum.SETTLED) {
             return scopedResult(payment, order, status, false, false);
         }
         if (status == OrderStatusEnum.CLOSE

@@ -2,6 +2,7 @@ package groupbuy.market.plus.infrastructure.adapter.repository;
 
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupBalanceVO;
+import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupPolicyVO;
 import groupbuy.market.plus.infrastructure.dao.SkipGroupDao;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder;
 import groupbuy.market.plus.infrastructure.dao.po.SkipGroupAccount;
@@ -93,7 +94,7 @@ public class SkipGroupLedger {
         transition(dao.getRecordForUpdate(orderId), HELD, RELEASED, 0, -1, 0);
     }
 
-    /** 已贡献累计的成团订单退单时扣回进度，历史无记录的订单和免拼订单无变化。 */
+    /** 全额退款成功后只撤销已入账的贡献，保留已消费次数。 */
     @Transactional(propagation = Propagation.MANDATORY)
     public void revokeEarning(String orderId) {
         SkipGroupRecord record = dao.getRecordForUpdate(orderId);
@@ -120,5 +121,17 @@ public class SkipGroupLedger {
 
     private AppException failure(ResponseCodeEnum code) {
         return new AppException(code.getCode(), code.getInfo());
+    }
+
+    /** 先扣已有机会，再由成团结算记入本单贡献。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void spend(String mallId, String userId) {
+        SkipGroupPolicyVO policy = dao.policy(mallId, true);
+        if (policy == null || !policy.enabled()) {
+            throw failure(ResponseCodeEnum.E0044);
+        }
+        if (dao.spend(mallId, userId, policy.threshold()) != 1) {
+            throw failure(ResponseCodeEnum.E0045);
+        }
     }
 }

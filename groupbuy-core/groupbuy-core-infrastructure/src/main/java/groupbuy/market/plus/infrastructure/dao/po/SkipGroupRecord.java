@@ -23,11 +23,12 @@ public class SkipGroupRecord {
     /** 按资格操作读写同一用户账户。 */
     public SkipGroupAccount account() {
         SkipGroupAccount account = new SkipGroupAccount();
+        boolean legacy = mallId == null || mallId.isEmpty();
         account.setUserId(userId);
-        account.setSource(source);
-        account.setChannel(channel);
-        account.setMallId(mallId);
-        account.setMerchantId(merchantId);
+        account.setSource(legacy ? source : "");
+        account.setChannel(legacy ? channel : "");
+        account.setMallId(legacy ? "" : mallId);
+        account.setMerchantId("");
         return account;
     }
 }

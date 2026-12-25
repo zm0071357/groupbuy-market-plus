@@ -10,6 +10,7 @@
         <result column="activity_id" property="activityId"/>
         <result column="goods_id" property="goodsId"/>
         <result column="tier_id" property="tierId"/>
+        <result column="tiered" property="tiered"/>
         <result column="skip_group" property="skipGroup"/>
         <result column="eligibility_shop_id" property="eligibilityShopId"/>
         <result column="customer_new_days" property="customerNewDays"/>
@@ -58,7 +59,7 @@
     <select id="getScopedTeamForUpdate" resultMap="dataMap">
         select team_id, mall_id, merchant_id, activity_id, status, target_count, lock_count, complete_count,
                start_time, end_time, payment_report_deadline, notify_type, notify_url, notify_mq, notify_exchange,
-               header_refund_notify_url, skip_group,
+               header_refund_notify_url, skip_group, tiered, eligibility_shop_id,
                minimum_real_paid_count, virtual_completed, virtual_completed_count, virtual_completion_blocked
         from group_buy_team
         where <include refid="scopedTeamKey"/>
@@ -76,6 +77,18 @@
         update group_buy_team
         set complete_count = complete_count + 1, update_time = now()
         where <include refid="scopedTeamKey"/> and complete_count &lt; target_count and status = 0
+    </update>
+
+    <!-- 仅在原团仍有效且没有其他待付或已付成员时完成。参团和支付也先更新或锁定同一组队。 -->
+    <update id="completeBySkipping">
+        update group_buy_team
+        set status = 1, skip_group = 1, update_time = now()
+        where <include refid="scopedTeamKey"/> and status = 0 and end_time > now()
+          and tiered = 0 and eligibility_shop_id is null and skip_group = 0
+          and lock_count = 1 and complete_count = 1
+          and not exists (select 1 from group_buy_team_order
+                          where <include refid="scopedTeamKey"/> and status in (0, 1, 4)
+                            and (is_header = 0 or status != 1))
     </update>
 
     <update id="completeScopedTeam">
@@ -112,14 +125,14 @@
         insert into group_buy_team(
             team_id, activity_id, goods_id, tier_id, source, channel, original_price,
             deduction_price, pay_price, target_count, complete_count, lock_count,
-            status, start_time, end_time, notify_type, notify_url, notify_mq, notify_exchange, skip_group, eligibility_shop_id,
+            status, start_time, end_time, notify_type, notify_url, notify_mq, notify_exchange, skip_group, eligibility_shop_id, tiered,
             customer_new_days, customer_max_completed_orders, minimum_real_paid_count,
             refund_notify_mq, header_refund_notify_url, header_refund_notify_mq, create_time, update_time,
             mall_id, merchant_id
         ) values(
                     #{teamId}, #{activityId}, #{goodsId}, #{tierId,jdbcType=BIGINT}, #{source}, #{channel}, #{originalPrice}, #{deductionPrice}, #{payPrice},
                     #{targetCount}, #{completeCount}, #{lockCount}, 0, #{startTime}, #{endTime}, #{notifyType}, #{notifyUrl},
-                    #{notifyMQ}, #{notifyExchange,jdbcType=VARCHAR}, coalesce(#{skipGroup,jdbcType=TINYINT}, 0), #{eligibilityShopId,jdbcType=VARCHAR},
+                    #{notifyMQ}, #{notifyExchange,jdbcType=VARCHAR}, coalesce(#{skipGroup,jdbcType=TINYINT}, 0), #{eligibilityShopId,jdbcType=VARCHAR}, #{tiered,jdbcType=TINYINT},
                     #{customerNewDays,jdbcType=INTEGER}, #{customerMaxCompletedOrders,jdbcType=INTEGER},
                     #{minimumRealPaidCount,jdbcType=INTEGER}, #{refundNotifyMQ}, #{headerRefundNotifyUrl}, #{headerRefundNotifyMQ}, now(), now(),
                     coalesce(#{mallId,jdbcType=VARCHAR}, ''), coalesce(#{merchantId,jdbcType=VARCHAR}, '')

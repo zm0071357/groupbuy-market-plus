@@ -6,15 +6,12 @@ import groupbuy.market.plus.domain.activity.model.entity.MarketProductEntity;
 import groupbuy.market.plus.domain.activity.model.entity.TrialBalanceEntity;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityVO;
-import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
 import groupbuy.market.plus.domain.activity.model.valobj.StatisticsVO;
 import groupbuy.market.plus.domain.activity.service.IndexGroupBuyMarketService;
 import groupbuy.market.plus.domain.trade.model.valobj.CustomerRuleVO;
-import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupBalanceVO;
 import groupbuy.market.plus.domain.trade.service.lock.CustomerEligibilityService;
 import groupbuy.market.plus.domain.trade.service.lock.CustomerEligibilityService.Assessment;
-import groupbuy.market.plus.domain.trade.service.lock.LockOrderService;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import org.springframework.stereotype.Service;
 
@@ -28,9 +25,6 @@ public class IndexCaseService implements IIndexCaseService {
 
     @Resource
     private IndexGroupBuyMarketService indexGroupBuyMarketService;
-
-    @Resource
-    private LockOrderService lockOrderService;
 
     @Resource
     private CustomerEligibilityService customerEligibilityService;
@@ -70,14 +64,6 @@ public class IndexCaseService implements IIndexCaseService {
         List<GroupBuyTierVO> tiers = eligible && canOpen && audienceRejection == null
                 ? GroupBuyTierVO.validate(activity.getTiers(), trial.getOriginalPrice()) : List.of();
 
-        SkipGroup skipGroup = null;
-        if ((owner.isLegacy() || activity.isCampaignSkipOnly()) && eligible && canOpen && !oldBringsNewEnabled
-                && audienceRejection == null && GroupBuyPrice.isValidOffer(activity.getSkipGroupPrice(), trial.getOriginalPrice())) {
-            SkipGroupBalanceVO balance = owner.isLegacy()
-                    ? lockOrderService.getSkipGroupBalance(product.getUserId(), product.getSource(), product.getChannel())
-                    : lockOrderService.getSkipGroupBalance(owner, product.getUserId(), product.getSource(), product.getChannel());
-            skipGroup = new SkipGroup(activity.getSkipGroupPrice(), balance);
-        }
         CustomerEligibility customerEligibility = null;
         if (audienceRejection != null) {
             customerEligibility = new CustomerEligibility(audienceRejection, audienceRejection);
@@ -91,7 +77,7 @@ public class IndexCaseService implements IIndexCaseService {
         var visibleTeams = teams.stream()
                 .map(team -> visibleTeam(team, eligible, canOpen, teamSnapshotTimeMillis, assessment, audienceRestricted, audienceRejection))
                 .toList();
-        return new Result(trial, tiers, visibleTeams, statistics, teamSnapshotTimeMillis, skipGroup, customerEligibility);
+        return new Result(trial, tiers, visibleTeams, statistics, teamSnapshotTimeMillis, customerEligibility);
     }
 
     private IndexTeamEntity visibleTeam(IndexTeamEntity team, boolean eligible, boolean activityOpen,

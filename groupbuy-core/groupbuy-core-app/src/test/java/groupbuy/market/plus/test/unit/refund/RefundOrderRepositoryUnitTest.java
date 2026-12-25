@@ -127,4 +127,28 @@ public class RefundOrderRepositoryUnitTest {
         Assert.assertEquals(expectStatus, captor.getValue().getStatus());
     }
 
+
+    @Test
+    public void completedOrderRefundDoesNotRevokeUntilTheMallConfirms() {
+        refundOrderEntity.setExpectedStatus(groupbuy.market.plus.domain.trade.model.valobj.OrderStatusEnum.SETTLED);
+        when(groupBuyTeamOrderDao.updateOrderStatusRefund(any())).thenReturn(1);
+        when(groupBuyTeamDao.updateTeamByTeamCompletePaidRefund(any())).thenReturn(1);
+        tradeRepository.teamCompletePaidRefund(RefundOrderAggregate.buildTeamCompletePaidRefundAggregate(refundOrderEntity, -1, -1));
+        assertRefundOrderReq(4);
+        verifyNoInteractions(skipGroupLedger);
+    }
+
+    @Test
+    public void legacyReceiptRequiresOneMatchingRefundAndDoesNotRevokeTwice() {
+        GroupBuyTeamOrder order = GroupBuyTeamOrder.builder().userId(USER_ID).outTradeNo("trade").orderId(ORDER_ID).build();
+        java.util.Date time = new java.util.Date();
+        when(groupBuyTeamOrderDao.legacyRefundCandidates(any())).thenReturn(java.util.List.of(order, order), java.util.List.of(order));
+        when(groupBuyTeamOrderDao.updateRefundNoAndRefundTime(any())).thenReturn(1);
+        Assert.assertFalse(tradeRepository.updateRefundNoAndRefundTime(USER_ID, "trade", "r", time));
+        verifyNoInteractions(skipGroupLedger);
+        Assert.assertTrue(tradeRepository.updateRefundNoAndRefundTime(USER_ID, "trade", "r", time));
+        order.setOutRefundNo("r");
+        Assert.assertTrue(tradeRepository.updateRefundNoAndRefundTime(USER_ID, "trade", "r", time));
+        verify(skipGroupLedger).revokeEarning(ORDER_ID);
+    }
 }

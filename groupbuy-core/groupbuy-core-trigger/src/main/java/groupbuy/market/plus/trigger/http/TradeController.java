@@ -370,13 +370,14 @@ public class TradeController implements TradeService {
                 || request.getActivityId() == null) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
+        if (Boolean.TRUE.equals(request.getSkipGroup())) {
+            throw failure(ResponseCodeEnum.E0046);
+        }
         if (owner != null) {
             if (!validId(request.getUserId(), 32) || !validId(request.getGoodsId(), 32)
                     || !validMallOrderNo(request.getOutTradeNo())
                     || (StringUtils.isNotBlank(request.getTeamId()) && !validId(request.getTeamId(), 32))
-                    || (StringUtils.isNotBlank(request.getInviteId()) && !validId(request.getInviteId(), 32))
-                    || Boolean.TRUE.equals(request.getSkipGroup()) && (StringUtils.isNotBlank(request.getTeamId())
-                        || StringUtils.isNotBlank(request.getInviteId()) || request.getTierId() != null)) {
+                    || (StringUtils.isNotBlank(request.getInviteId()) && !validId(request.getInviteId(), 32))) {
                 throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
             }
             validateMallNotifyConfig(request.getNotifyConfig());

@@ -18,6 +18,12 @@ import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort.CustomerProfile;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerRulePort;
 import groupbuy.market.plus.domain.trade.model.aggregate.SettleOrderAggregate;
+import groupbuy.market.plus.domain.trade.model.aggregate.LockOrderAggregate;
+import groupbuy.market.plus.domain.trade.model.entity.GroupBuyTeamEntity;
+import groupbuy.market.plus.domain.trade.model.entity.OrderDetailEntity;
+import groupbuy.market.plus.domain.trade.model.entity.CheckLockResEntity;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyConfigVO;
+import groupbuy.market.plus.domain.trade.model.valobj.NotifyTypeEnum;
 import groupbuy.market.plus.domain.trade.model.entity.ActivityEntity;
 import groupbuy.market.plus.domain.trade.model.entity.InviteEntity;
 import groupbuy.market.plus.domain.trade.model.entity.OrderPaySuccessEntity;
@@ -35,6 +41,7 @@ import groupbuy.market.plus.infrastructure.adapter.repository.SkipGroupLedger;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamDao;
 import groupbuy.market.plus.infrastructure.dao.GroupBuyTeamOrderDao;
 import groupbuy.market.plus.infrastructure.dao.NotifyTaskDao;
+import groupbuy.market.plus.infrastructure.dao.MallAccessDao;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeam;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder;
 import groupbuy.market.plus.infrastructure.dao.po.NotifyTask;
@@ -117,7 +124,11 @@ public class TieredGroupBuyUnitTest {
             return 1;
         });
         when(orderDao.updateOrderStatusComplete(any())).thenReturn(1);
-        when(orderDao.getCompleteTeamOutTradeNoList(anyString())).thenReturn(List.of());
+        when(orderDao.getCompleteTeamOutTradeNoList(anyString())).thenAnswer(call ->
+                java.util.stream.IntStream.range(0, teams.get(call.getArgument(0)).getCompleteCount())
+                        .mapToObj(i -> GroupBuyTeamOrder.builder().outTradeNo("trade-" + i).build()).toList());
+        when(orderDao.settlePaidTeamOrders(any())).thenAnswer(call ->
+                teams.get(call.getArgument(0, GroupBuyTeamOrder.class).getTeamId()).getCompleteCount());
 
         Date start = new Date(System.currentTimeMillis() - 60_000);
         Date end = new Date(System.currentTimeMillis() + 3_600_000);
@@ -178,6 +189,7 @@ public class TieredGroupBuyUnitTest {
             LockOrderResponseDTO leader = lock(prefix + "-0", null, null, tier.getTierId());
             GroupBuyTeam team = teams.get(leader.getTeamId());
             assertEquals(tier.getTierId(), team.getTierId());
+            assertEquals(Boolean.TRUE, team.getTiered());
             assertEquals(tier.getTargetCount(), team.getTargetCount());
             assertEquals(tier.getLeaderPrice(), leader.getPayPrice());
 
@@ -469,5 +481,29 @@ public class TieredGroupBuyUnitTest {
 
     private static GroupBuyTierVO tier(long id, int target, String price) {
         return new GroupBuyTierVO(id, target, new BigDecimal(price));
+    }
+
+    @Test
+    public void singleMallTierPersistsAsOrdinaryWithoutLosingItsId() {
+        ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "shop-a");
+        MallAccessDao malls = mock(MallAccessDao.class);
+        ReflectionTestUtils.setField(repository, "mallAccessDao", malls);
+        when(malls.lockEnabledMall(owner.getMallId())).thenReturn(1);
+        var order = repository.lockOrder(LockOrderAggregate.builder()
+                .userEntity(UserEntity.builder().userId("leader").build())
+                .groupBuyTeamEntity(GroupBuyTeamEntity.builder().owner(owner).activityId(ACTIVITY_ID)
+                        .goodsId(GOODS_ID).tierId(1L).targetCount(20).validTime(15)
+                        .notifyConfigVO(NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.HTTP)
+                                .notifyUrl("https://mall-a.example/callback").build()).build())
+                .orderDetailEntity(OrderDetailEntity.builder().goodsId(GOODS_ID).outTradeNo("trade")
+                        .source(ActivityOwnerVO.OPEN_SOURCE).channel(ActivityOwnerVO.OPEN_CHANNEL)
+                        .tiers(List.of(tier(1, 20, "79"))).originalPrice(new BigDecimal("100"))
+                        .payPrice(new BigDecimal("79")).build())
+                .checkLockResEntity(CheckLockResEntity.builder().isHeader(true).build()).build());
+        GroupBuyTeam saved = teams.get(order.getTeamId());
+        assertEquals("mall-a", saved.getMallId());
+        assertEquals(Long.valueOf(1), saved.getTierId());
+        assertEquals(Boolean.FALSE, saved.getTiered());
+        assertEquals(Integer.valueOf(20), saved.getTargetCount());
     }
 }

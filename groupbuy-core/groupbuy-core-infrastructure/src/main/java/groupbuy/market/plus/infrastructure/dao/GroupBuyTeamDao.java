@@ -162,4 +162,7 @@ public interface GroupBuyTeamDao {
 
     /** 将符合超时失败条件的指定商城组队置为失败，返回受影响行数。 */
     int failScopedTimeoutTeam(GroupBuyTeam team);
+
+    /** 原团免拼，保持目标人数和成交价不变。 */
+    int completeBySkipping(GroupBuyTeam key);
 }

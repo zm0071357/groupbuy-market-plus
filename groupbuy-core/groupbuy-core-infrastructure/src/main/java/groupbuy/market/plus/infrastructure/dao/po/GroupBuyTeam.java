@@ -62,7 +62,10 @@ public class GroupBuyTeam {
      */
     private String goodsId;
 
-    /** 开团时选定的档位，普通团为空。 */
+    /** 开团时是否为多档阶梯团。无法确认的存量组队不得免拼。 */
+    private Boolean tiered;
+
+    /** 开团选择的档位，商城单档普通团也会有档位编号。 */
     private Long tierId;
 
     /** 是否为免拼交易，缺省走现有拼团规则。 */

@@ -7,6 +7,7 @@ import groupbuy.market.plus.domain.trade.model.aggregate.RefundThreadTaskAggrega
 import groupbuy.market.plus.domain.trade.model.aggregate.SettleOrderAggregate;
 import groupbuy.market.plus.domain.trade.model.entity.*;
 import groupbuy.market.plus.domain.trade.model.valobj.TeamProgressVO;
+import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupPolicyVO;
 import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupBalanceVO;
 import groupbuy.market.plus.domain.trade.model.valobj.RefundNotifyTasks;
 import groupbuy.market.plus.domain.trade.model.valobj.TimedOutMallTeamVO;
@@ -294,4 +295,13 @@ public interface TradeRepository {
     /** 查询商城及店铺范围内的用户免拼机会。 */
     SkipGroupBalanceVO getSkipGroupBalance(ActivityOwnerVO owner, String userId, String source, String channel);
 
+
+    /** 在原组队事务内复核订单、扣次、结算并生成成团通知。 */
+    void skipGroup(LockOrderEntity order);
+
+    /** 查询商城免拼配置。 */
+    SkipGroupPolicyVO skipGroupPolicy(String mallId);
+
+    /** 按当前门槛计算本商城账户余额。 */
+    SkipGroupBalanceVO mallSkipGroupBalance(String mallId, String userId, int threshold);
 }

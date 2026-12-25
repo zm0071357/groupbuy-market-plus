@@ -2,6 +2,7 @@ package groupbuy.market.plus.infrastructure.dao;
 
 import groupbuy.market.plus.infrastructure.dao.po.SkipGroupAccount;
 import groupbuy.market.plus.infrastructure.dao.po.SkipGroupRecord;
+import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupPolicyVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -31,4 +32,10 @@ public interface SkipGroupDao {
 
     /** 按原状态更新记录，避免重复扣除或归还。 */
     int updateRecord(@Param("orderId") String orderId, @Param("from") String from, @Param("to") String to);
+
+    /** 消费时读取并共享锁定商城开关，避免并发关闭后按旧配置扣减。 */
+    SkipGroupPolicyVO policy(@Param("mallId") String mallId, @Param("lock") boolean lock);
+
+    /** 只从成团前已有的余额直接扣一次。 */
+    int spend(@Param("mallId") String mallId, @Param("userId") String userId, @Param("threshold") int threshold);
 }

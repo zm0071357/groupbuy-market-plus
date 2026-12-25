@@ -58,8 +58,13 @@ public class ShopDailyActivityService {
             throw failure(ResponseCodeEnum.E0036);
         }
         BigDecimal originalPrice = offer.originalPrice().setScale(2);
-        ActivityDraftVO draft = type == PlayType.SKIP_GROUP
-                ? skipGroupDraft(offer, originalPrice) : regularDraft(owner, offer, type, originalPrice);
+        if (type == PlayType.SKIP_GROUP) {
+            if (configuredTiers.get(0) == null || configuredTiers.get(0).minimumRealPaidCount() != null) {
+                throw failure(ResponseCodeEnum.E0036);
+            }
+            throw failure(ResponseCodeEnum.E0044);
+        }
+        ActivityDraftVO draft = regularDraft(owner, offer, type, originalPrice);
         return repository.publish(key, owner, offer.goodsName(), originalPrice, draft);
     }
 
@@ -117,21 +122,6 @@ public class ShopDailyActivityService {
         if (!repository.stopSales(key, owner)) {
             throw failure(ResponseCodeEnum.E0039);
         }
-    }
-
-    private ActivityDraftVO skipGroupDraft(ShopDailyOfferVO offer, BigDecimal originalPrice) {
-        var tier = offer.tiers().get(0);
-        if (tier == null || !Integer.valueOf(1).equals(tier.targetCount()) || tier.minimumRealPaidCount() != null) {
-            throw failure(ResponseCodeEnum.E0036);
-        }
-        BigDecimal price = offer.skipGroupPrice() == null ? tier.memberPrice() : offer.skipGroupPrice();
-        if (!GroupBuyPrice.isValidOffer(price, originalPrice)) {
-            throw failure(ResponseCodeEnum.E0044);
-        }
-        if (tier.leaderPrice() != null && price.compareTo(tier.leaderPrice()) != 0) {
-            throw failure(ResponseCodeEnum.E0036);
-        }
-        return draft(offer, List.of(), price.setScale(2), null);
     }
 
     private ActivityDraftVO regularDraft(ActivityOwnerVO owner, ShopDailyOfferVO offer, PlayType type,

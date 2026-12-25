@@ -97,18 +97,13 @@ public class ActivityAdminService {
     }
 
     private ActivityDraftVO normalizeDraft(ActivityDraftVO draft, BigDecimal originalPrice) {
-        boolean skipGroupEnabled = Boolean.TRUE.equals(draft.skipGroupEnabled());
-        if (skipGroupEnabled && draft.oldBringsNewEnabled()) {
-            throw failure(ResponseCodeEnum.E0050);
-        }
-        if (skipGroupEnabled && !GroupBuyPrice.isValidOffer(draft.skipGroupPrice(), originalPrice)
-                || !skipGroupEnabled && draft.skipGroupPrice() != null) {
+        if (Boolean.TRUE.equals(draft.skipGroupEnabled()) || draft.skipGroupPrice() != null) {
             throw failure(ResponseCodeEnum.E0044);
         }
         return new ActivityDraftVO(draft.name().strip(), draft.goodsId(), draft.source(), draft.channel(),
                 draft.startTime(), draft.endTime(), draft.validMinutes(), draft.userLimit(),
-                GroupBuyTierVO.validate(draft.tiers(), originalPrice), skipGroupEnabled,
-                skipGroupEnabled ? draft.skipGroupPrice().setScale(2) : null, draft.eligibilityShopId(), draft.customerRule(),
+                GroupBuyTierVO.validate(draft.tiers(), originalPrice), false,
+                null, draft.eligibilityShopId(), draft.customerRule(),
                 draft.requiredAudienceTagId(), draft.requiredAudienceTagIds(), draft.audienceTagMatchMode());
     }
 

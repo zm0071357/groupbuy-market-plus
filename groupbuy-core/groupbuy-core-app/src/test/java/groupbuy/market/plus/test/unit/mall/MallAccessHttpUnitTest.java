@@ -9,6 +9,13 @@ import groupbuy.market.plus.domain.mall.service.MallAccessService;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
 import groupbuy.market.plus.trigger.http.MallAccessAdminController;
 import groupbuy.market.plus.trigger.http.MallAccessAuthConfig;
+import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
+import groupbuy.market.plus.domain.trade.adapter.repository.TradeRepository;
+import groupbuy.market.plus.domain.trade.model.entity.LockOrderEntity;
+import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupPolicyVO;
+import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupBalanceVO;
+import groupbuy.market.plus.domain.trade.service.settle.SkipGroupService;
+import groupbuy.market.plus.trigger.http.SkipGroupController;
 import org.junit.Test;
 import org.springframework.context.annotation.Bean;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -312,10 +319,56 @@ public class MallAccessHttpUnitTest {
         }
     }
 
+    @Test
+    public void skipUsesTheAuthenticatedMallAndReturnsTheOriginalSettledTeam() throws Exception {
+        try (AnnotationConfigWebApplicationContext context = new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());
+            context.register(TestConfig.class);
+            context.refresh();
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            String path = "/trade/skip_group";
+            mvc.perform(post(path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path + "/balance")).andExpect(status().isUnauthorized());
+            MallAccessRepository access = context.getBean(MallAccessRepository.class);
+            String digest = HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(MALL_TOKEN.getBytes(StandardCharsets.US_ASCII)));
+            when(access.findActiveMallIdByCredentialHash(digest)).thenReturn("mall-a");
+            TradeRepository repository = context.getBean(TradeRepository.class);
+            SkipGroupPolicyVO policy = new SkipGroupPolicyVO(true, 3);
+            when(repository.skipGroupPolicy("mall-a")).thenReturn(policy);
+            when(repository.mallSkipGroupBalance("mall-a", "u", 3)).thenReturn(new SkipGroupBalanceVO(1, 2));
+            LockOrderEntity order = LockOrderEntity.builder().userId("u").teamId("original").build();
+            when(repository.findMallOrder(ActivityOwnerVO.merchant("mall-a", "seller"), "trade")).thenReturn(order);
+            String bearer = "Bearer " + MALL_TOKEN;
+            mvc.perform(get(path + "/balance").header(HttpHeaders.AUTHORIZATION, bearer).param("userId", "u"))
+                    .andExpect(jsonPath("$.data.threshold").value(3))
+                    .andExpect(jsonPath("$.data.available").value(1));
+            for (int replay = 0; replay < 2; replay++) {
+                mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, bearer)
+                                .contentType(MediaType.APPLICATION_JSON).content("""
+                                        {"merchantId":"seller","userId":"u","outTradeNo":"trade"}
+                                        """))
+                        .andExpect(jsonPath("$.data.teamId").value("original"))
+                        .andExpect(jsonPath("$.data.orderStatus").value(4));
+            }
+            mvc.perform(post(path).header(HttpHeaders.AUTHORIZATION, bearer)
+                            .contentType(MediaType.APPLICATION_JSON).content("""
+                                    {"merchantId":"seller","userId":"someone-else","outTradeNo":"trade"}
+                                    """))
+                    .andExpect(jsonPath("$.code").value("E0013"));
+        }
+    }
+
     @TestConfiguration
     @EnableWebMvc
-    @Import({MallAccessAuthConfig.class, MallAccessService.class, MallAccessAdminController.class, ScopeProbe.class})
+    @Import({MallAccessAuthConfig.class, MallAccessService.class, MallAccessAdminController.class, ScopeProbe.class,
+            SkipGroupController.class, SkipGroupService.class})
     static class TestConfig {
+        @Bean
+        TradeRepository tradeRepository() {
+            return mock(TradeRepository.class);
+        }
+
         @Bean
         ObjectMapper objectMapper() {
             return new ObjectMapper();

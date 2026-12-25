@@ -28,6 +28,9 @@ public interface MallTradeNotificationRepository {
     /** 恢复该商城下的失败任务，仍使用原事件标识。 */
     boolean retry(String mallId, String eventId);
 
+    /** 无历史退款任务的商城整单退款确认，与贡献冲回在同一事务提交。 */
+    boolean confirmFullRefund(ActivityOwnerVO owner, String outTradeNo, MallRefundResultVO result);
+
     /** 尝试写入一次退款终态。 */
     boolean completeRefund(ActivityOwnerVO owner, String eventId, String outTradeNo, MallRefundResultVO result);
 

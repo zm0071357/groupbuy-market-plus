@@ -57,6 +57,12 @@ import static org.mockito.Mockito.when;
 
 /** 商城订单结算、退单与组队结果通知的事务行为。 */
 public class MallTradeRepositoryUnitTest {
+    @Test
+    public void settledOrdersCanStillBeRefunded() {
+        assertEquals("SETTLED", OrderStatusEnum.valueOf(4).name());
+        assertTrue(groupbuy.market.plus.domain.trade.model.valobj.RefundTypeEnum.TEAM_COMPLETE_PAID_REFUND.matches(
+                OrderStatusEnum.valueOf(4), groupbuy.market.plus.domain.trade.model.valobj.TeamStatusEnum.COMPLETE));
+    }
     private static final ActivityOwnerVO OWNER = ActivityOwnerVO.merchant("mall-a", "seller-a");
     private static final String TEAM = "TEAM00000001";
     private static final String ORDER = "ORDER000000000001";
@@ -85,7 +91,7 @@ public class MallTradeRepositoryUnitTest {
         ReflectionTestUtils.setField(repository, "mallTradeNotificationService", notifications);
         ReflectionTestUtils.setField(repository, "skipGroupLedger", skipGroupLedger);
         when(teams.getScopedTeamForUpdate(any())).thenReturn(GroupBuyTeam.builder()
-                .teamId(TEAM).activityId(1L).status(0).endTime(DEADLINE).notifyUrl(CALLBACK_URL).build());
+                .teamId(TEAM).activityId(1L).status(0).targetCount(1).endTime(DEADLINE).notifyUrl(CALLBACK_URL).build());
     }
 
     @Test
@@ -173,6 +179,7 @@ public class MallTradeRepositoryUnitTest {
         when(teams.incrementScopedCompleteCount(any())).thenReturn(1);
         when(teams.completeScopedTeam(any())).thenReturn(1);
         when(orders.getScopedCompleteTeamOrders(any())).thenReturn(List.of(paid));
+        when(orders.settlePaidTeamOrders(any())).thenReturn(1);
         SettleOrderAggregate first = confirmation();
 
         assertNotNull(repository.settleOrder(first));
@@ -192,7 +199,7 @@ public class MallTradeRepositoryUnitTest {
 
     @Test
     public void finalScopedPaymentUsesMqDestinationSavedOnTheTeam() {
-        GroupBuyTeam team = GroupBuyTeam.builder().teamId(TEAM).activityId(1L).status(0).endTime(DEADLINE)
+        GroupBuyTeam team = GroupBuyTeam.builder().teamId(TEAM).activityId(1L).status(0).targetCount(1).endTime(DEADLINE)
                 .notifyType("MQ").notifyExchange("mall.trade").notifyMQ("mall-a.result").build();
         GroupBuyTeamOrder paid = persisted(OrderStatusEnum.COMPLETE, PAID_AT);
         when(teams.getScopedTeamForUpdate(any())).thenReturn(team);
@@ -201,6 +208,7 @@ public class MallTradeRepositoryUnitTest {
         when(teams.incrementScopedCompleteCount(any())).thenReturn(1);
         when(teams.completeScopedTeam(any())).thenReturn(1);
         when(orders.getScopedCompleteTeamOrders(any())).thenReturn(List.of(paid));
+        when(orders.settlePaidTeamOrders(any())).thenReturn(1);
 
         assertNotNull(repository.settleOrder(confirmation()));
 
@@ -221,6 +229,7 @@ public class MallTradeRepositoryUnitTest {
         unpaid.setOutTradeNo("10003");
         when(teams.getScopedTeamForUpdate(any())).thenReturn(team, GroupBuyTeam.builder().status(1).build());
         when(orders.getScopedCompleteTeamOrders(any())).thenReturn(List.of(first, second));
+        when(orders.settlePaidTeamOrders(any())).thenReturn(2);
         when(orders.listScopedUnpaidTeamOrders(any())).thenReturn(List.of(unpaid));
         when(orders.getScopedOrderForUpdate(any())).thenReturn(unpaid);
         when(orders.updateOrderStatusRefund(any())).thenReturn(1);
@@ -410,5 +419,88 @@ public class MallTradeRepositoryUnitTest {
     private static NotifyConfigVO mqTarget() {
         return NotifyConfigVO.builder().notifyTypeEnum(NotifyTypeEnum.MQ)
                 .notifyExchange("mall.trade").notifyMQ("mall-a.result").build();
+    }
+
+    @Test
+    public void skipKeepsTheLargeTeamAndPriceAndReplaysWithoutAnotherDebit() {
+        GroupBuyTeam team = soloTeam();
+        GroupBuyTeamOrder paid = leader();
+        when(teams.getScopedTeamForUpdate(any())).thenReturn(team);
+        when(orders.getScopedOrderForUpdate(any())).thenReturn(paid);
+        when(teams.completeBySkipping(any())).thenReturn(1);
+        when(orders.getScopedCompleteTeamOrders(any())).thenReturn(List.of(paid));
+        when(orders.settlePaidTeamOrders(any())).thenReturn(1);
+
+        repository.skipGroup(originalOrder());
+        team.setStatus(1);
+        team.setSkipGroup(true);
+        paid.setStatus(4);
+        repository.skipGroup(originalOrder());
+
+        var sequence = inOrder(skipGroupLedger, orders, notifications);
+        sequence.verify(skipGroupLedger).spend("mall-a", "user-1");
+        sequence.verify(orders).settlePaidTeamOrders(argThat(key -> TEAM.equals(key.getTeamId())));
+        sequence.verify(skipGroupLedger).earn(List.of(paid));
+        sequence.verify(notifications).enqueueTeamCompleted(OWNER, 1L, TEAM, List.of(OUT_TRADE_NO), httpTarget());
+        verify(skipGroupLedger, times(1)).spend("mall-a", "user-1");
+        verify(teams, times(1)).completeBySkipping(any());
+        assertEquals(Integer.valueOf(20), team.getTargetCount());
+        assertEquals(LOCKED_AMOUNT, paid.getPayPrice());
+    }
+
+    @Test
+    public void anotherReservationTierOldBringsNewAndUnpaidOrNonLeaderCannotSkip() {
+        GroupBuyTeam team = soloTeam();
+        GroupBuyTeamOrder order = leader();
+        when(teams.getScopedTeamForUpdate(any())).thenReturn(team);
+        when(orders.getScopedOrderForUpdate(any())).thenReturn(order);
+        team.setLockCount(2);
+        rejectsSkip();
+        team.setLockCount(1);
+        team.setTiered(true);
+        rejectsSkip();
+        team.setTiered(false);
+        team.setEligibilityShopId("shop");
+        rejectsSkip();
+        team.setEligibilityShopId(null);
+        order.setStatus(0);
+        rejectsSkip();
+        order.setStatus(1);
+        order.setIsHeader(0);
+        rejectsSkip();
+        verify(teams, never()).completeBySkipping(any());
+        verify(skipGroupLedger, never()).spend(any(), any());
+    }
+
+    @Test
+    public void expiredGroupOrConcurrentChangeCannotSpend() {
+        when(teams.getScopedTeamForUpdate(any())).thenReturn(soloTeam());
+        when(orders.getScopedOrderForUpdate(any())).thenReturn(leader());
+        when(teams.completeBySkipping(any())).thenReturn(0);
+        rejectsSkip();
+        verify(skipGroupLedger, never()).spend(any(), any());
+    }
+
+    private void rejectsSkip() {
+        assertEquals("E0046", assertThrows(AppException.class, () -> repository.skipGroup(originalOrder())).getCode());
+    }
+
+    private GroupBuyTeam soloTeam() {
+        return GroupBuyTeam.builder().teamId(TEAM).activityId(1L).status(0)
+                .notifyUrl(CALLBACK_URL).tierId(1L).tiered(false).lockCount(1).completeCount(1).targetCount(20).build();
+    }
+
+    private GroupBuyTeamOrder leader() {
+        GroupBuyTeamOrder order = persisted(OrderStatusEnum.COMPLETE, PAID_AT);
+        order.setUserId("user-1");
+        order.setIsHeader(1);
+        return order;
+    }
+
+    private LockOrderEntity originalOrder() {
+        LockOrderEntity order = snapshot();
+        order.setUserId("user-1");
+        order.setOutTradeNo(OUT_TRADE_NO);
+        return order;
     }
 }

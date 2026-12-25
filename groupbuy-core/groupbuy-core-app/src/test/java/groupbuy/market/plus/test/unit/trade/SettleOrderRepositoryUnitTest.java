@@ -63,6 +63,7 @@ public class SettleOrderRepositoryUnitTest {
     @Test
     public void test_staleCompleteCount_dbCompleted_createNotifyTask() {
         when(groupBuyTeamDao.updateTeamStatusComplete(TEAM_ID)).thenReturn(1);
+        when(groupBuyTeamOrderDao.settlePaidTeamOrders(any())).thenReturn(1);
         GroupBuyTeamOrder order = new GroupBuyTeamOrder();
         order.setOutTradeNo("OUT0001");
         when(groupBuyTeamOrderDao.getCompleteTeamOutTradeNoList(TEAM_ID)).thenReturn(Collections.singletonList(order));

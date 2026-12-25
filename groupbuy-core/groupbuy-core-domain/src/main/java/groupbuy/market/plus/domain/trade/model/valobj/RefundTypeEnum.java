@@ -34,7 +34,7 @@ public enum RefundTypeEnum {
         @Override
         public boolean matches(OrderStatusEnum orderStatusEnum, TeamStatusEnum teamStatusEnum) {
             // 组队完成，或完成后已有其他成员退单（完成 - 存在退单），均按已成团退单处理
-            return orderStatusEnum.equals(OrderStatusEnum.COMPLETE) &&
+            return (orderStatusEnum == OrderStatusEnum.COMPLETE || orderStatusEnum == OrderStatusEnum.SETTLED) &&
                     (teamStatusEnum.equals(TeamStatusEnum.COMPLETE) || teamStatusEnum.equals(TeamStatusEnum.COMPLETE_REFUND));
         }
     },

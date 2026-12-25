@@ -18,6 +18,7 @@ public enum OrderStatusEnum {
     COMPLETE(1, "支付完成"),
     REFUND(2, "用户退单"),
     CLOSE(3, "超时关单"),
+    SETTLED(4, "成团结算完成"),
     ;
 
     private Integer code;
@@ -33,6 +34,8 @@ public enum OrderStatusEnum {
                 return REFUND;
             case 3:
                 return CLOSE;
+            case 4:
+                return SETTLED;
             default:
                 throw new AppException(ResponseCodeEnum.E0022.getCode(), ResponseCodeEnum.E0022.getInfo());
         }

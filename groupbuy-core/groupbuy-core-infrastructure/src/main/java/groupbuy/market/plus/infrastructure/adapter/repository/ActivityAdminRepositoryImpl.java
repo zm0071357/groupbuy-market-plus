@@ -11,7 +11,6 @@ import groupbuy.market.plus.domain.activity.model.valobj.ActivityAudienceRuleVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityDraftVO;
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyTierVO;
-import groupbuy.market.plus.domain.activity.model.valobj.GroupBuyPrice;
 import groupbuy.market.plus.domain.activity.model.valobj.CampaignProductOfferVO;
 import groupbuy.market.plus.domain.activity.model.valobj.VerifiedActivitySkuVO;
 import groupbuy.market.plus.domain.activity.service.admin.CampaignProductPricing;
@@ -398,14 +397,9 @@ public class ActivityAdminRepositoryImpl implements ActivityAdminRepository, Sho
         }
         BigDecimal originalPrice = snapshotOriginalPrice == null ? sku.getOriginalPrice() : snapshotOriginalPrice;
         List<GroupBuyTierVO> tiers = GroupBuyTierVO.validate(expectedDraft.tiers(), originalPrice);
-        if (Boolean.TRUE.equals(expectedDraft.skipGroupEnabled())
-                && !GroupBuyPrice.isValidOffer(expectedDraft.skipGroupPrice(), originalPrice)) {
-            throw failure(ResponseCodeEnum.E0044);
-        }
         CustomerRuleVO customerRule = expectedDraft.customerRule();
         SCSkuActivity mapping = SCSkuActivity.builder().activityId(id).goodsId(sku.getGoodsId())
                 .source(sku.getSource()).channel(sku.getChannel()).tiersJson(encode(tiers))
-                .skipGroupPrice(Boolean.TRUE.equals(expectedDraft.skipGroupEnabled()) ? expectedDraft.skipGroupPrice() : null)
                 .eligibilityShopId(expectedDraft.eligibilityShopId())
                 .customerNewDays(customerRule == null ? null : customerRule.newCustomerDays())
                 .customerMaxCompletedOrders(customerRule == null ? null : customerRule.maxCompletedOrders())

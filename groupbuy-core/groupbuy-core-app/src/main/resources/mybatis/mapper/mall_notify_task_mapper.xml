@@ -145,7 +145,7 @@
         set refund_result_status = #{status}, refund_result_no = #{outRefundNo,jdbcType=VARCHAR},
             refund_result_time = #{completedAt,jdbcType=TIMESTAMP}, update_time = now()
         where mall_id = #{mallId} and merchant_id = #{merchantId}
-          and mall_out_trade_no = #{outTradeNo} and mall_event_id = #{eventId} and refund_result_status = 'PENDING'
+          and mall_out_trade_no = #{outTradeNo} and mall_event_id = #{eventId} and task_type = 8 and refund_result_status = 'PENDING'
     </update>
 
     <select id="findRefund" resultMap="mallTask">

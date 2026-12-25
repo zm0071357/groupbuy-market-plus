@@ -40,6 +40,9 @@ public class CampaignProductPricing {
                 : offer.tiers().size() != 1)) {
             throw invalid("玩法与档位数量不匹配");
         }
+        if (offer.playType() == PlayType.SKIP_GROUP) {
+            throw invalid("免拼仅支持已支付的普通团");
+        }
         List<Tier> normalized = new ArrayList<>();
         for (int index = 0; index < offer.tiers().size(); index++) {
             Tier tier = offer.tiers().get(index);
@@ -49,8 +52,7 @@ public class CampaignProductPricing {
             }
             boolean threshold = THRESHOLD_STRATEGIES.contains(tier.strategy());
             boolean rate = RATE_STRATEGIES.contains(tier.strategy());
-            boolean peopleValid = offer.playType() == PlayType.SKIP_GROUP ? tier.targetCount() == 1
-                    : tier.targetCount() >= 2 && tier.targetCount() <= 10000;
+            boolean peopleValid = tier.targetCount() >= 2 && tier.targetCount() <= 10000;
             if (!peopleValid || !validDecimal(tier.value(), rate ? 6 : 2)
                     || rate && tier.value().compareTo(BigDecimal.ONE) >= 0
                     || threshold && !validDecimal(tier.threshold(), 2) || !threshold && tier.threshold() != null) {
@@ -98,10 +100,8 @@ public class CampaignProductPricing {
             previousPrice = price;
             previousTarget = tier.targetCount();
         }
-        boolean skip = offer.playType() == PlayType.SKIP_GROUP;
         return new ActivityDraftVO(draft.name(), draft.goodsId(), draft.source(), draft.channel(), draft.startTime(),
-                draft.endTime(), draft.validMinutes(), draft.userLimit(), skip ? List.of() : List.copyOf(priced), skip,
-                skip ? priced.get(0).memberPrice() : null,
+                draft.endTime(), draft.validMinutes(), draft.userLimit(), List.copyOf(priced), false, null,
                 offer.playType() == PlayType.OLD_BRINGS_NEW ? owner.getMerchantId() : null, offer.customerRule(),
                 offer.requiredAudienceTagId(), offer.requiredAudienceTagIds(), offer.audienceTagMatchMode());
     }

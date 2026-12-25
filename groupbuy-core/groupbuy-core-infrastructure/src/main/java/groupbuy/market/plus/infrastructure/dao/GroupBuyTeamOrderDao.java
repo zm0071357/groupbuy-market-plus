@@ -8,6 +8,12 @@ import java.util.List;
 
 @Mapper
 public interface GroupBuyTeamOrderDao {
+    /** 按商城、店铺、交易单号锁定已退单且已支付的原单。 */
+    GroupBuyTeamOrder lockRefundedMallOrder(GroupBuyTeamOrder key);
+
+    /** 仅在尚未收到整单退款成功回报时写入。 */
+    int confirmMallRefund(GroupBuyTeamOrder order);
+
 
     /** 按商城和商家查询商城订单。 */
     GroupBuyTeamOrder findMallOrder(GroupBuyTeamOrder order);
@@ -148,4 +154,10 @@ public interface GroupBuyTeamOrderDao {
      * @return
      */
     Integer checkUserInTeam(GroupBuyTeamOrder groupBuyTeamOrderReq);
+
+    /** 成团时只推进同归属的已付订单。 */
+    int settlePaidTeamOrders(GroupBuyTeamOrder key);
+
+    /** 旧退款消息只有用户和外部单号，锁定至多两笔候选以识别歧义。 */
+    List<GroupBuyTeamOrder> legacyRefundCandidates(GroupBuyTeamOrder key);
 }

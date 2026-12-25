@@ -59,6 +59,9 @@ public class TradeCaseService implements ITradeCaseService {
 
     @Override
     public LockOrderEntity lockOrder(LockOrderCommand command) throws Exception {
+        if (Boolean.TRUE.equals(command.skipGroup())) {
+            throw failure(ResponseCodeEnum.E0046);
+        }
         ActivityOwnerVO owner = command.owner();
         MallTradeQueryService.LockIntent intent = owner == null ? null : lockIntent(command);
         boolean openingMallTeam = intent != null && intent.teamId() == null && intent.inviteId() == null;
@@ -135,7 +138,7 @@ public class TradeCaseService implements ITradeCaseService {
                 && activity.getTiers().size() > 1 && command.tierId() == null) {
             throw failure(ResponseCodeEnum.E0035);
         }
-        if (owner != null && Boolean.TRUE.equals(command.skipGroup()) != activity.isCampaignSkipOnly()) {
+        if (owner != null && activity.isCampaignSkipOnly()) {
             throw failure(ResponseCodeEnum.E0044);
         }
 
@@ -147,7 +150,7 @@ public class TradeCaseService implements ITradeCaseService {
                 GroupBuyTeamEntity.builder()
                         .owner(owner)
                         .teamId(command.teamId())
-                        .tierId(intent == null ? command.tierId() : Boolean.TRUE.equals(command.skipGroup()) ? null : intent.tierId())
+                        .tierId(intent == null ? command.tierId() : intent.tierId())
                         .skipGroup(command.skipGroup())
                         .eligibilityShopId(activity.getEligibilityShopId())
                         .customerRule(activity.getCustomerRule())
@@ -209,7 +212,7 @@ public class TradeCaseService implements ITradeCaseService {
     }
 
     private void checkTeamProgress(LockOrderCommand command) {
-        if (Boolean.TRUE.equals(command.skipGroup()) || StringUtils.isBlank(command.teamId())) {
+        if (StringUtils.isBlank(command.teamId())) {
             return;
         }
         log.info("查询当前组队拼团进度，组队ID：{}", command.teamId());
@@ -231,9 +234,7 @@ public class TradeCaseService implements ITradeCaseService {
         String teamId = StringUtils.defaultIfBlank(command.teamId(), null);
         String inviteId = StringUtils.defaultIfBlank(command.inviteId(), null);
         Long tierId = command.tierId();
-        if (Boolean.TRUE.equals(command.skipGroup())) {
-            tierId = 0L;
-        } else if (tierId == null && teamId == null && inviteId == null) {
+        if (tierId == null && teamId == null && inviteId == null) {
             tierId = 1L;
         }
         return new MallTradeQueryService.LockIntent(command.userId(), command.goodsId(), command.activityId(),

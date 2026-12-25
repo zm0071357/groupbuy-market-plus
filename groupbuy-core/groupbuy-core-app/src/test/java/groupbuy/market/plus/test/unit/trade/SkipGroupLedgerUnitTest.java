@@ -2,6 +2,7 @@ package groupbuy.market.plus.test.unit.trade;
 
 import groupbuy.market.plus.domain.activity.model.valobj.ActivityOwnerVO;
 import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupBalanceVO;
+import groupbuy.market.plus.domain.trade.model.valobj.SkipGroupPolicyVO;
 import groupbuy.market.plus.infrastructure.adapter.repository.SkipGroupLedger;
 import groupbuy.market.plus.infrastructure.dao.SkipGroupDao;
 import groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder;
@@ -67,7 +68,7 @@ public class SkipGroupLedgerUnitTest {
     }
 
     @Test
-    public void scopesBalanceReservationAndEarningsToMallAndStore() {
+    public void sharesBalanceAcrossStoresAndRetainsOrderProvenance() {
         ActivityOwnerVO owner = ActivityOwnerVO.merchant("mall-a", "store-a");
         when(dao.reserve(any())).thenReturn(1);
         ledger.balance(owner, "u", "open", "default");
@@ -76,7 +77,7 @@ public class SkipGroupLedgerUnitTest {
                 .mallId("mall-b").merchantId("store-b").source("open").channel("default").build()));
 
         verify(dao).getAccount(argThat(account -> account.getMallId().equals("mall-a")
-                && account.getMerchantId().equals("store-a")));
+                && account.getMerchantId().isEmpty()));
         verify(dao).insertRecord(argThat(record -> record.getOrderId().equals("reserved")
                 && record.getMallId().equals("mall-a") && record.getMerchantId().equals("store-a")));
         verify(dao).insertRecord(argThat(record -> record.getOrderId().equals("earned")
@@ -116,5 +117,25 @@ public class SkipGroupLedgerUnitTest {
 
         verify(dao).updateCounts(argThat(delta -> delta.getEarnedCount() == -1 && delta.getUserId().equals("a")));
         verify(dao, times(1)).updateRecord(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    public void currentPolicyIsLockedAndTheOrderCannotFundItsOwnSkip() {
+        when(dao.policy("mall", true)).thenReturn(new SkipGroupPolicyVO(false, 3), new SkipGroupPolicyVO(true, 3));
+        assertEquals("E0044", assertThrows(AppException.class, () -> ledger.spend("mall", "u")).getCode());
+        verify(dao, never()).spend(anyString(), anyString(), anyInt());
+        assertEquals("E0045", assertThrows(AppException.class, () -> ledger.spend("mall", "u")).getCode());
+        verify(dao).spend("mall", "u", 3);
+        assertEquals(new SkipGroupBalanceVO(0, 4), SkipGroupBalanceVO.from(2, 0, 1, 3));
+    }
+
+    @Test
+    public void mallOrdersAreIsolatedWhileSharingAcrossChannels() {
+        ledger.earn(List.of(GroupBuyTeamOrder.builder().mallId("a").userId("u").source("s1").channel("c")
+                        .orderId("o1").build(),
+                GroupBuyTeamOrder.builder().mallId("b").userId("u").source("s2").channel("c")
+                        .orderId("o2").build()));
+        verify(dao).insertRecord(argThat(record -> "a".equals(record.getMallId()) && record.account().getSource().isEmpty()));
+        verify(dao).insertRecord(argThat(record -> "b".equals(record.getMallId()) && record.account().getChannel().isEmpty()));
     }
 }

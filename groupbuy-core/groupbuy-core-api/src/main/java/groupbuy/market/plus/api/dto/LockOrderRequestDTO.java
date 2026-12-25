@@ -30,7 +30,7 @@ public class LockOrderRequestDTO {
     /** 自选档位团开团时必填，参团时可省略。 */
     private Long tierId;
 
-    /** 是否为免拼交易，缺省走现有拼团规则。 */
+    /** 历史字段，传 true 时拒绝锁单，免拼须在支付后申请。 */
     private Boolean skipGroup;
 
     /**

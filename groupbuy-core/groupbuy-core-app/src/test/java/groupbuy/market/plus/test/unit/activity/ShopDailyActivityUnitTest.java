@@ -45,15 +45,13 @@ public class ShopDailyActivityUnitTest {
     }
 
     @Test
-    public void preservesOldBringsNewAndSkipGroupSemantics() {
+    public void preservesOldBringsNewAndRejectsStandaloneSkipGroup() {
         service.publish("daily-1", OWNER, offer("OLD_BRINGS_NEW", List.of(tier(3, "69", null)), null));
-        service.publish("daily-2", OWNER, offer("SKIP_GROUP", List.of(tier(1, "79", null)), null));
+        assertEquals("E0044", assertThrows(AppException.class, () ->
+                service.publish("daily-2", OWNER, offer("SKIP_GROUP", List.of(tier(1, "79", null)), null))).getCode());
         verify(repository).publish(eq("daily-1"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
                 org.mockito.ArgumentMatchers.argThat(draft -> "shop-1".equals(draft.eligibilityShopId())
                         && CustomerRuleVO.DEFAULT.equals(draft.customerRule())));
-        verify(repository).publish(eq("daily-2"), eq(OWNER), eq("礼盒"), eq(new BigDecimal("100.00")),
-                org.mockito.ArgumentMatchers.argThat(draft -> draft.tiers().isEmpty() && draft.skipGroupEnabled()
-                        && new BigDecimal("79.00").equals(draft.skipGroupPrice())));
     }
 
     @Test
@@ -71,7 +69,7 @@ public class ShopDailyActivityUnitTest {
     @Test
     public void tagRestrictionAppliesIndependentlyOfOldBringsNew() throws Exception {
         var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
-        var base = offer("SKIP_GROUP", List.of(tier(1, "79", null)), null);
+        var base = offer("ORDINARY", List.of(tier(3, "79", null)), null);
         com.fasterxml.jackson.databind.node.ObjectNode json = mapper.valueToTree(base);
         json.put("requiredAudienceTagId", "gold-member");
         var configured = mapper.treeToValue(json, ShopDailyOfferVO.class);

@@ -82,7 +82,7 @@ public class MallTradeNotificationService {
     /** 回传相同的退款结果幂等成功，归属和退款请求必须同时匹配。 */
     public void reportRefundResult(ActivityOwnerVO owner, String outTradeNo, String refundRequestId,
                                    String status, String outRefundNo, Instant completedAt) {
-        if (owner.isLegacy() || !validIdentifier(outTradeNo, 64) || !validIdentifier(refundRequestId, 64)
+        if (owner.isLegacy() || !validIdentifier(outTradeNo, 64) || (refundRequestId == null ? !"SUCCEEDED".equals(status) : !validIdentifier(refundRequestId, 64))
                 || (!"SUCCEEDED".equals(status) && !"FAILED".equals(status))
                 || ("SUCCEEDED".equals(status) && (!validIdentifier(outRefundNo, 64) || completedAt == null))
                 || ("FAILED".equals(status) && (outRefundNo != null || completedAt != null))
@@ -90,7 +90,13 @@ public class MallTradeNotificationService {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
         MallRefundResultVO result = new MallRefundResultVO(status, outRefundNo,
-                completedAt == null ? null : completedAt.truncatedTo(ChronoUnit.MILLIS));
+                completedAt == null ? null : completedAt.truncatedTo(refundRequestId == null ? ChronoUnit.SECONDS : ChronoUnit.MILLIS));
+        if (refundRequestId == null) {
+            if (!repository.confirmFullRefund(owner, outTradeNo, result)) {
+                throw failure(ResponseCodeEnum.E0013);
+            }
+            return;
+        }
         if (repository.completeRefund(owner, refundRequestId, outTradeNo, result)) {
             return;
         }

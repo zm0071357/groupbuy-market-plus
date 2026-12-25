@@ -1,6 +1,6 @@
 package groupbuy.market.plus.domain.trade.model.valobj;
 
-/** 免拼机会与累计进度，按用户、来源、渠道计算。 */
+/** 免拼机会与累计进度，商城按用户累计，历史账户保留来源和渠道。 */
 public record SkipGroupBalanceVO(long available, long ordersUntilNext) {
 
     /** 默认每两笔有效订单换一次机会。 */

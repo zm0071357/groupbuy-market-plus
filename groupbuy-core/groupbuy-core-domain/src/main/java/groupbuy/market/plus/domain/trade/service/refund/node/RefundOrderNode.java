@@ -45,7 +45,8 @@ public class RefundOrderNode extends AbstractRefundOrderSupport<PreRefundEntity,
         // 执行退单
         log.info("退单服务 - 退单执行节点，执行退单开始，用户ID：{}，外部交易单号：{}，退单类型：{}", preRefundEntity.getUserId(), preRefundEntity.getOutTradeNo(), refundTypeEnum.getInfo());
         refundService.refundOrder(RefundOrderEntity.builder()
-                .owner(preRefundEntity.getOwner())
+                        .owner(preRefundEntity.getOwner())
+                        .expectedStatus(preRefundOrderEntity.getOrderStatusEnum())
                         .userId(preRefundEntity.getUserId())
                         .teamId(groupBuyTeamEntity.getTeamId())
                         .activityId(groupBuyTeamEntity.getActivityId())

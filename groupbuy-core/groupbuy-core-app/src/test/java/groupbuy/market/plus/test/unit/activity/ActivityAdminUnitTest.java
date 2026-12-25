@@ -87,19 +87,16 @@ public class ActivityAdminUnitTest {
     }
 
     @Test
-    public void previewsIndependentSkipPriceAndRejectsInvalidConfiguration() throws Exception {
+    public void rejectsActivityLevelSkipPrice() throws Exception {
         MockMvc mvc = mvc(TOKEN);
         String enabled = DRAFT_JSON.replace("\"validMinutes\":30", "\"skipGroupEnabled\":true,\"skipGroupPrice\":75,\"validMinutes\":30");
         mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
                         .contentType("application/json").content(enabled))
-                .andExpect(jsonPath("$.data.skipGroupPrice").value(75));
-        mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
-                        .contentType("application/json").content(enabled.replace("75", "101")))
                 .andExpect(jsonPath("$.code").value("E0044"));
     }
 
     @Test
-    public void allowsOldBringsNewOnTiersButRejectsCombinationWithSkipGroup() throws Exception {
+    public void allowsOldBringsNewOnTiers() throws Exception {
         MockMvc mvc = mvc(TOKEN);
         String legacyOldBringsNew = DRAFT_JSON.replace("\"validMinutes\":30", "\"eligibilityShopId\":\"shop-a\",\"validMinutes\":30");
         mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
@@ -116,10 +113,7 @@ public class ActivityAdminUnitTest {
                         .contentType("application/json").content(explicitlyDisabled))
                 .andExpect(jsonPath("$.data.oldBringsNewEnabled").value(false))
                 .andExpect(jsonPath("$.data.eligibilityShopId").doesNotExist());
-        String withSkip = oldBringsNew.replace("\"validMinutes\":30", "\"skipGroupEnabled\":true,\"skipGroupPrice\":75,\"validMinutes\":30");
-        mvc.perform(post(BASE + "/preview").header("Authorization", "Bearer " + TOKEN)
-                        .contentType("application/json").content(withSkip))
-                .andExpect(jsonPath("$.code").value("E0050"));
+
     }
 
     @Test

@@ -117,13 +117,10 @@ public class IndexController implements IndexService {
                         .build())
                 .toList();
         StatisticsVO statistics = result.statistics();
-        IIndexCaseService.SkipGroup skipGroup = result.skipGroup();
         return IndexResponseDTO.builder()
                 .activityId(trial.getActivityVO().getActivityId())
                 .goods(goods)
                 .tiers(tiers)
-                .skipGroup(skipGroup == null ? null : new IndexResponseDTO.SkipGroup(skipGroup.payPrice(),
-                        skipGroup.balance().available(), skipGroup.balance().ordersUntilNext()))
                 .customerEligibility(toEligibility(result.customerEligibility()))
                 .teamList(teams)
                 .statistics(IndexResponseDTO.Statistics.builder()

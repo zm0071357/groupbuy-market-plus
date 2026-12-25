@@ -552,4 +552,18 @@ public class MallTradeUseCaseUnitTest {
         return OrderPaySuccessEntity.builder().owner(OWNER).userId("user").outTradeNo("same-out-no")
                 .outTradeNoPayTime(PAID_AT).build();
     }
+
+    @Test
+    public void settledPaymentReplaysWithoutTriggeringAnotherTeamEvent() throws Exception {
+        LockOrderEntity settled = locked("order-a", OWNER);
+        settled.setOrderStatusEnum(OrderStatusEnum.SETTLED);
+        settled.setOutTradeNoPayTime(PAID_AT);
+        when(repository.findMallOrder(OWNER, "same-out-no")).thenReturn(settled);
+        when(repository.getTeamById(OWNER, "team")).thenReturn(GroupBuyTeamEntity.builder()
+                .teamStatusEnum(TeamStatusEnum.COMPLETE).build());
+        var result = settleService.settleOrder(payment());
+        assertEquals(Integer.valueOf(4), result.getOrderStatus());
+        assertFalse(result.getIsComplete());
+        verify(repository, never()).settleOrder(any());
+    }
 }

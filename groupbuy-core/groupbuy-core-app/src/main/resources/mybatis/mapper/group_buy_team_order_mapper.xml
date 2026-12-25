@@ -45,7 +45,7 @@
         mall_id, merchant_id, external_goods_id, requested_team_id, requested_invite_id, requested_tier_id,
         user_id, team_id, order_id, activity_id, goods_id, source, channel, original_price, deduction_price, pay_price,
         status, is_header, out_trade_no, out_trade_no_pay_time, start_time, end_time, create_time,
-        reported_paid_amount, reported_paid_at
+        reported_paid_amount, reported_paid_at, out_refund_no, out_refund_no_complete_time
     </sql>
 
     <sql id="teamSalesEndTime">
@@ -105,10 +105,10 @@
               )
     </insert>
 
-    <!-- 参与次数仅统计已创建(0)、已支付(1)的订单，已退单的订单不计入 -->
+    <!-- 参与次数统计已创建(0)、已支付(1)、已结算(4)的订单，已退单的订单不计入 -->
     <select id="checkUserTakeActivityCount" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder" resultType="java.lang.Integer">
         select count(id) from group_buy_team_order
-        where user_id = #{userId} and activity_id = #{activityId} and status in (0, 1)
+        where user_id = #{userId} and activity_id = #{activityId} and status in (0, 1, 4)
         <if test="mallId != null">and <include refid="owner"/></if>
     </select>
 
@@ -116,7 +116,7 @@
         select count(id) from group_buy_team_order
         where user_id = #{userId} and
               team_id = #{teamId} and
-              status in (0, 1)
+              status in (0, 1, 4)
         <if test="mallId != null">and <include refid="owner"/></if>
     </select>
 
@@ -175,6 +175,11 @@
         order by id
         for update
     </select>
+
+    <update id="settlePaidTeamOrders">
+        update group_buy_team_order set status = 4, update_time = now()
+        where team_id = #{teamId} and <include refid="owner"/> and status = 1
+    </update>
 
     <select id="getUserTeamIdList" resultType="java.lang.String" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
         select team_id
@@ -277,11 +282,36 @@
         limit #{limit}
     </select>
 
+    <select id="lockRefundedMallOrder" resultMap="dataMap">
+        select order_id, out_trade_no, out_refund_no, out_refund_no_complete_time, out_trade_no_pay_time
+        from group_buy_team_order
+        where <include refid="owner"/> and out_trade_no = #{outTradeNo}
+          and status = 2 and out_trade_no_pay_time is not null
+        for update
+    </select>
+
+    <update id="confirmMallRefund">
+        update group_buy_team_order
+        set out_refund_no = #{outRefundNo}, out_refund_no_complete_time = #{outRefundNoCompleteTime}, update_time = now()
+        where <include refid="owner"/> and order_id = #{orderId} and out_trade_no = #{outTradeNo}
+          and status = 2 and out_trade_no_pay_time is not null and out_refund_no is null
+    </update>
+
+    <!-- 历史消息没有商城归属和请求号，只有唯一匹配到已发起整单退单的付款订单才可认领。 -->
+    <select id="legacyRefundCandidates" resultMap="dataMap">
+        select order_id, user_id, out_trade_no, out_refund_no
+        from group_buy_team_order
+        where user_id = #{userId} and out_trade_no = #{outTradeNo}
+          and mall_id = '' and merchant_id = '' and status = 2 and out_trade_no_pay_time is not null
+        order by id limit 2 for update
+    </select>
+
     <update id="updateRefundNoAndRefundTime" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
         update group_buy_team_order
         set out_refund_no = #{outRefundNo}, out_refund_no_complete_time = #{outRefundNoCompleteTime}, update_time = now()
         where user_id = #{userId} and out_trade_no = #{outTradeNo}
-          and mall_id = '' and merchant_id = ''
+          and mall_id = '' and merchant_id = '' and order_id = #{orderId}
+          and status = 2 and out_trade_no_pay_time is not null and out_refund_no is null
     </update>
 
     <select id="checkUserInTeam" resultType="java.lang.Integer" parameterType="groupbuy.market.plus.infrastructure.dao.po.GroupBuyTeamOrder">
@@ -289,7 +319,7 @@
         from group_buy_team_order
         where user_id = #{userId} and
               team_id = #{teamId} and
-              status in (0, 1)
+              status in (0, 1, 4)
         <if test="mallId != null">and <include refid="owner"/></if>
     </select>
 

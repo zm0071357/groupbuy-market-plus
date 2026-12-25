@@ -81,6 +81,9 @@ public class ActivityAdminController {
     }
 
     private ActivityDraftVO toDomain(ActivityAdminDTO.Draft draft) {
+        if (Boolean.TRUE.equals(draft.skipGroupEnabled()) || draft.skipGroupPrice() != null) {
+            throw new AppException(ResponseCodeEnum.E0044.getCode(), ResponseCodeEnum.E0044.getInfo());
+        }
         List<GroupBuyTierVO> tiers = draft.tiers() == null ? List.of() : draft.tiers().stream()
                 .map(tier -> tier == null ? null : new GroupBuyTierVO(tier.tierId(), tier.targetCount(), tier.memberPrice()))
                 .toList();

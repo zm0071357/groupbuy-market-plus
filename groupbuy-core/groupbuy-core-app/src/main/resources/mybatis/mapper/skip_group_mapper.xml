@@ -13,17 +13,19 @@
         from group_buy_skip_account
         where mall_id = #{mallId} and merchant_id = #{merchantId}
           and user_id = #{userId} and source = #{source} and channel = #{channel}
+          and mall_user_key = if(#{mallId} = '', '', #{userId})
     </select>
     <!-- 唯一键冲突时锁定已有记录，确保首笔累计和并发占用串行。 -->
     <insert id="ensureAccount">
-        insert into group_buy_skip_account (user_id, source, channel, mall_id, merchant_id)
-        values (#{userId}, #{source}, #{channel}, #{mallId}, #{merchantId})
+        insert into group_buy_skip_account (user_id, source, channel, mall_id, merchant_id, mall_user_key)
+        values (#{userId}, #{source}, #{channel}, #{mallId}, #{merchantId}, if(#{mallId} = '', '', #{userId}))
         on duplicate key update earned_count = earned_count
     </insert>
     <update id="reserve">
         update group_buy_skip_account set held_count = held_count + 1
         where mall_id = #{mallId} and merchant_id = #{merchantId}
           and user_id = #{userId} and source = #{source} and channel = #{channel}
+          and mall_user_key = if(#{mallId} = '', '', #{userId})
           and earned_count div <include refid="requiredOrders"/> > held_count + used_count
     </update>
     <!-- 计数更新随订单事务提交，退款可能使已消耗次数高于当前可赚取次数。 -->
@@ -33,6 +35,7 @@
             used_count = used_count + #{usedCount}
         where mall_id = #{mallId} and merchant_id = #{merchantId}
           and user_id = #{userId} and source = #{source} and channel = #{channel}
+          and mall_user_key = if(#{mallId} = '', '', #{userId})
           and earned_count + #{earnedCount} >= 0 and held_count + #{heldCount} >= 0
     </update>
     <resultMap id="record" type="groupbuy.market.plus.infrastructure.dao.po.SkipGroupRecord">
@@ -57,5 +60,14 @@
     <update id="updateRecord">
         update group_buy_skip_record set state = #{to}
         where order_id = #{orderId} and state = #{from}
+    </update>
+    <select id="policy" resultType="groupbuy.market.plus.domain.trade.model.valobj.SkipGroupPolicyVO">
+        select enabled, required_orders as threshold from ops_mall_skip_group_rule where mall_id = #{mallId}
+        <if test="lock">lock in share mode</if>
+    </select>
+    <update id="spend">
+        update group_buy_skip_account set used_count = used_count + 1
+        where mall_id = #{mallId} and user_id = #{userId} and merchant_id = '' and source = '' and channel = '' and mall_user_key = #{userId}
+          and earned_count div #{threshold} > held_count + used_count
     </update>
 </mapper>
