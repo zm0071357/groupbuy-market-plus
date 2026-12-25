@@ -197,7 +197,7 @@ CREATE TABLE notify_task (
 
 CREATE TABLE invite (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
-    invite_user_id VARCHAR(64) NOT NULL COMMENT '邀请人用户编号',
+    invite_user_id VARCHAR(64) COLLATE utf8mb4_0900_bin NOT NULL COMMENT '邀请人用户编号，按原始标识比较',
     team_id VARCHAR(64) NOT NULL COMMENT '拼团组队编号',
     invite_id VARCHAR(64) COLLATE utf8mb4_bin NOT NULL COMMENT '邀请码，区分大小写',
     invite_success_count INT NOT NULL DEFAULT 0 COMMENT '邀请码成功邀请人数',

@@ -127,6 +127,7 @@ sequenceDiagram
 16. [开放平台与内部平台商城归属和投递方式](db/migration/2026-12-24-mall-platform-notify.sql)
 17. [内部商城首任开发者](db/migration/2026-12-24-mall-platform-owner.sql)
 18. [付款后免拼与结算状态](db/migration/2026-12-25-post-payment-skip-group.sql)
+19. [邀请码邀请人编号](db/migration/2026-12-25-invite-user-id-collation.sql)，先完成[订单用户编号迁移](db/migration/2026-12-23-6-order-user-id-collation.sql)
 
 启动新版核心服务前，共享库还需应用[历史商城老带新门槛迁移](../groupbuy-ops/db/migration/2026-12-22-4-mall-customer-rule.sql)和[活动老带新门槛迁移](db/migration/2026-12-23-1-activity-customer-rule.sql)。
 
@@ -542,9 +543,11 @@ WHERE table_schema = DATABASE()
 
 全部核心实例升级后再启用运营写入。滚动发布期间，旧实例可在重启时读取已保存的新值，已有的 `key,value` 内部消息仍可由新版订阅器处理。
 
-### 订单用户编号比较
+### 订单与邀请人用户编号比较
 
 订单 `user_id` 按原始字符串精确比较。已有库先记录现有列排序规则，再执行 [订单用户编号迁移](db/migration/2026-12-23-6-order-user-id-collation.sql)。迁移保留原有编号、字段长度和索引列，需目标 MySQL 支持 `utf8mb4_0900_bin`。回滚时恢复迁移前记录的排序规则，并核对活动参与次数。
+
+订单用户编号迁移完成后，先记录 `invite.invite_user_id` 的现有排序规则，再执行[邀请码邀请人编号迁移](db/migration/2026-12-25-invite-user-id-collation.sql)，使查询同团已有邀请码时也按原始用户编号精确匹配。已有邀请码及其邀请人绑定继续有效。曾收到其他成员邀请码的用户，可以重新申请自己的邀请码。回滚应用版本时可保留该列排序规则。如果同团的有效邀请码会在旧规则下匹配到多条记录，应保留新排序规则，避免按用户查询时无法返回唯一码。
 
 ### 商城交易回调
 
