@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router'
 const steps = [
   { title: '提交申请', description: '注册开发者账号，填写商城资料。', icon: FileText },
   { title: '审核启用', description: '运营审核通过后，平台自动登记并启用商城。', icon: ListChecks },
-  { title: '获取密钥', description: '在「我的商城」签发接口密钥。', icon: KeyRound },
+  { title: '获取密钥', description: '签发接口密钥，部署并启用回调签名密钥。', icon: KeyRound },
   { title: '接口联调', description: '对接试算、锁单、支付结果上报和回调。', icon: CodeXml },
 ]
 </script>

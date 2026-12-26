@@ -17,16 +17,16 @@ import { RouterLink } from 'vue-router'
     <details>
       <summary>商城审核通过后要配置什么？ <ChevronDown aria-hidden="true" /></summary>
       <div class="faq-answer">
-        <p>先到「我的商城 → 管理接入」签发接口密钥，再按使用场景配置店铺授权核验、店铺资料、SKU 搜索、SKU 复核和用户资格查询。有效开启 Bearer 的接口需各自配置服务凭证。接口密钥只展示一次，请保存到商城服务端。</p>
+        <p>先到「我的商城 → 管理接入」签发接口密钥，生成独立回调签名密钥，部署验签并手动启用。再按使用场景配置店铺授权核验、店铺资料、SKU 搜索、SKU 复核和用户资格查询。有效开启 Bearer 的接口需各自配置服务凭证。接口密钥只展示一次，请保存到商城服务端。</p>
         <RouterLink :to="{ name: 'portal-docs', hash: '#quickstart' }">查看快速接入</RouterLink>
       </div>
     </details>
 
     <details>
-      <summary>接口密钥和服务凭证有什么区别？ <ChevronDown aria-hidden="true" /></summary>
+      <summary>接口密钥、服务凭证和回调密钥有什么区别？ <ChevronDown aria-hidden="true" /></summary>
       <div class="faq-answer">
-        <p><strong>接口密钥</strong>由团一团签发，商城用它调用团一团。<strong>服务凭证</strong>由商城提供，团一团在商城全局或接口开启 Bearer 时发送。开发者在「服务凭证」输入框填写令牌本身，团一团会添加 <code>Bearer</code> 前缀。</p>
-        <RouterLink :to="{ name: 'portal-docs', hash: '#services' }">查看授权与商品服务</RouterLink>
+        <p><strong>接口密钥</strong>由团一团签发，商城用它调用团一团。<strong>服务凭证</strong>由商城提供，团一团在商城全局或接口开启 Bearer 时发送。开发者在「服务凭证」输入框填写令牌本身，团一团会添加 <code>Bearer</code> 前缀。<strong>回调签名密钥</strong>用于商城验签。负责人可以单独授予「管理回调密钥」权限。生成后先保存和部署，再手动启用。</p>
+        <RouterLink :to="{ name: 'portal-docs', hash: '#credentials' }">查看凭证与轮换说明</RouterLink>
       </div>
     </details>
 
