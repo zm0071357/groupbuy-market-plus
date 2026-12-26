@@ -7,6 +7,14 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OrderLifecycleTest {
+    @Test void trialReferenceIsOptionalAndSurvivesLockSnapshot() throws Exception {
+        ContractCall call = new ContractCall("C04");
+        String ref = "e6cc4c10-d967-47a8-bef2-84251d109a80";
+        ((com.fasterxml.jackson.databind.node.ObjectNode)call.sample.get("request")).put("trialRequestId",ref);
+        assertEquals("TEAM123",call.api().open(call.input(OpenRequest.class)).getTeamId());
+        assertEquals(1,call.calls.get());
+    }
+
     @Test void originalIntentSurvivesDisconnection() throws Exception {
         ContractCall open = new ContractCall("C04");
         open.dropFirst = true;

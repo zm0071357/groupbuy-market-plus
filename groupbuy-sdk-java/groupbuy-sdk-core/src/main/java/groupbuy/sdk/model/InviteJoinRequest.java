@@ -16,6 +16,14 @@ public final class InviteJoinRequest {
     private final Long tierId;
     private final String inviteId;
 
+    /** 仅用于关联试算与本次下单的诊断记录，不参与计价或幂等。 */
+    private final String trialRequestId;
+
+    /** 保持既有构造调用兼容。 */
+    public InviteJoinRequest(String merchantId, String userId, String goodsId, Long activityId, String outTradeNo, Long tierId, String inviteId) {
+        this(merchantId, userId, goodsId, activityId, outTradeNo, tierId, inviteId, null);
+    }
+
     /** 保留原始标识及可空字段。 */
     @Builder
     @JsonCreator
@@ -26,7 +34,9 @@ public final class InviteJoinRequest {
             @JsonProperty("activityId") Long activityId,
             @JsonProperty("outTradeNo") String outTradeNo,
             @JsonProperty("tierId") Long tierId,
-            @JsonProperty("inviteId") String inviteId) {
+            @JsonProperty("inviteId") String inviteId,
+            @JsonProperty("trialRequestId") String trialRequestId) {
+        this.trialRequestId = trialRequestId;
         this.merchantId = merchantId;
         this.userId = userId;
         this.goodsId = goodsId;

@@ -48,7 +48,7 @@ final class DefaultGroupBuyClient implements GroupBuyClient {
         lockFields(q.getMerchantId(), q.getUserId(), q.getGoodsId(), q.getActivityId(), q.getOutTradeNo());
         String url = q.getTeamResultCallbackUrl() == null ? callback : q.getTeamResultCallbackUrl();
         OpenRequest snapshot = new OpenRequest(q.getMerchantId(), q.getUserId(), q.getGoodsId(), q.getActivityId(),
-                q.getOutTradeNo(), q.getTierId(), https(url, 2048, false));
+                q.getOutTradeNo(), q.getTierId(), https(url, 2048, false),q.getTrialRequestId());
         return send(Operation.LOCK, "/trade/lock_order", snapshot, LockedOrder.class);
     }
 

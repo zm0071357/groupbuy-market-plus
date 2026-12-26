@@ -18,6 +18,14 @@ public final class Trial {
     private final List<Team> teamList;
     private final Statistics statistics;
 
+    /** 仅用于关联试算与本次下单的诊断记录，不参与计价或幂等。 */
+    private final String trialRequestId;
+
+    /** 保持既有构造调用兼容。 */
+    public Trial(Long activityId, Goods goods, List<Tier> tiers, CustomerEligibility customerEligibility, List<Team> teamList, Statistics statistics) {
+        this(activityId, goods, tiers, customerEligibility, teamList, statistics, null);
+    }
+
     /** 保留原始标识及可空字段。 */
     @Builder
     @JsonCreator
@@ -27,7 +35,9 @@ public final class Trial {
             @JsonProperty("tiers") List<Tier> tiers,
             @JsonProperty("customerEligibility") CustomerEligibility customerEligibility,
             @JsonProperty("teamList") List<Team> teamList,
-            @JsonProperty("statistics") Statistics statistics) {
+            @JsonProperty("statistics") Statistics statistics,
+            @JsonProperty("trialRequestId") String trialRequestId) {
+        this.trialRequestId = trialRequestId;
         this.activityId = activityId;
         this.goods = goods;
         this.tiers = tiers == null ? null : Collections.unmodifiableList(new ArrayList<>(tiers));
