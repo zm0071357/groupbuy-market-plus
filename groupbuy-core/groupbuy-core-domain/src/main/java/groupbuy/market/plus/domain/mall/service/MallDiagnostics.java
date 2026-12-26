@@ -43,16 +43,19 @@ public class MallDiagnostics {
     }
 
     /** 只返回字段是否可用，绝不返回测试用户的资料和标签值。 */
-    public List<String> profile(String mallId, String userId) {
+    public record ProfileCheck(Integer httpStatus,String code,List<String> fields) {}
+
+    public ProfileCheck profile(String mallId, String userId) {
         if (userId == null || userId.isBlank() || userId.length() > 32 || !userId.equals(userId.strip())
                 || userId.chars().anyMatch(Character::isISOControl)) throw invalid("测试用户编号无效");
-        var profile = profiles.findByMallIdAndUserId(mallId,userId);
-        if (profile.isEmpty()) return List.of();
+        var query = profiles.inspect(mallId,userId);
+        var profile = query.profile();
+        if (profile.isEmpty()) return new ProfileCheck(query.httpStatus(),query.code(),List.of());
         List<String> fields = new ArrayList<>();
         if (profile.get().accountCreatedAt() != null) fields.add("accountCreatedAt");
         if (profile.get().completedOrderCount() != null) fields.add("completedOrderCount");
         if (profile.get().audienceTagIds() != null) fields.add("audienceTagIds");
-        return List.copyOf(fields);
+        return new ProfileCheck(query.httpStatus(),query.code(),List.copyOf(fields));
     }
 
     /** 重复通知重用同一事件和原文。测试不进入正式补偿队列。 */

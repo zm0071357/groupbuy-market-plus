@@ -6,6 +6,12 @@ import java.util.Set;
 
 /** 查询商城用户的账号和人群资格资料。 */
 public interface CustomerProfilePort {
+    /** 仅用于受保护的联调查询，原始资料不得出现在联调 HTTP 响应中。 */
+    ProfileInspection inspect(String mallId,String userId);
+    record ProfileInspection(Integer httpStatus,String code,Optional<CustomerProfile> profile) {
+        @Override public String toString() { return "ProfileInspection[protected]"; }
+    }
+
 
     /** 按认证商城及商城用户编号查询账号创建时间和该商城已完成订单总数。 */
     Optional<CustomerProfile> findByMallIdAndUserId(String mallId, String userId);

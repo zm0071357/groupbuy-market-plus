@@ -43,7 +43,7 @@ class DeveloperIntegrationCaseTest {
         when(sku.search("a","s","茶",null,10)).thenReturn(new ShopSkuPort.Page(List.of(),null));
         when(sku.verify("a","s",List.of("item"))).thenReturn(new ShopSkuPort.Verification("ACTIVE",
                 List.of(new ShopSkuPort.Sku("item","商品",null,null,null,"OFF_SHELF")),null,null,null,null));
-        when(core.profile("a","person")).thenReturn(List.of("completedOrderCount"));
+        when(core.profile("a","person")).thenReturn(new ProfileCheck(200,"OK",List.of("completedOrderCount")));
         for (String name : List.of("SHOP_AUTH","SHOP_PROFILE","SKU_SEARCH","SKU_VERIFY","CUSTOMER")) {
             var q = new Probe(name,"s","worker","session-secret","茶","item","person");
             var result = service.probe(3,"a",q);
@@ -51,6 +51,7 @@ class DeveloperIntegrationCaseTest {
             assertFalse(result.toString().contains("私有店铺"));
             assertFalse(result.toString().contains("person"));
             assertTrue(result.passed(),name);
+            if ("CUSTOMER".equals(name)) assertEquals(200,result.httpStatus());
         }
         verify(sku).verify("a","s",List.of("item"));
         verify(core).profile("a","person");

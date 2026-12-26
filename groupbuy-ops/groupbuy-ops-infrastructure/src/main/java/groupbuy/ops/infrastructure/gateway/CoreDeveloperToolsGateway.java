@@ -48,9 +48,10 @@ public class CoreDeveloperToolsGateway implements DeveloperCorePort {
 
     @Override public State status(String id) { return execute(id,"GET","",null,State.class); }
     @Override public State configure(String id,String url) { return execute(id,"PUT","/target",Map.of("testUrl",url),State.class); }
-    @Override public List<String> profile(String id,String userId) {
-        var values = execute(id,"POST","/profile",Map.of("userId",userId),String[].class);
-        return Arrays.stream(values).filter(Set.of("accountCreatedAt","completedOrderCount","audienceTagIds")::contains).toList();
+    @Override public ProfileCheck profile(String id,String userId) {
+        var result = execute(id,"POST","/profile",Map.of("userId",userId),ProfileCheck.class);
+        return new ProfileCheck(result.httpStatus(),result.code(),result.fields().stream()
+                .filter(Set.of("accountCreatedAt","completedOrderCount","audienceTagIds")::contains).toList());
     }
     @Override public List<Step> simulate(String id,String scenario) {
         return List.of(execute(id,"POST","/simulate",Map.of("scenario",scenario),Step[].class));

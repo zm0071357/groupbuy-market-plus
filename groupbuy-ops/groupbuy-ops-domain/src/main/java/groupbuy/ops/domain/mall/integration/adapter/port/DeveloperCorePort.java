@@ -7,7 +7,7 @@ import java.util.List;
 public interface DeveloperCorePort {
     State status(String mallId);
     State configure(String mallId,String testUrl);
-    List<String> profile(String mallId,String userId);
+    ProfileCheck profile(String mallId,String userId);
     List<Step> simulate(String mallId,String scenario);
     Snapshot trace(String mallId,String type,String key);
 }

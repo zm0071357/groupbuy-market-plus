@@ -23,6 +23,16 @@ public class MallDiagnosticsUnitTest {
     private final CustomerProfilePort profiles = mock(CustomerProfilePort.class);
     private final MallDiagnostics service = new MallDiagnostics(port,keys,profiles);
 
+    @Test public void profileInspectionReturnsOnlyFieldNamesAndSafeTransportResult() {
+        var result = new CustomerProfilePort.ProfileInspection(200,"OK",Optional.of(
+                new CustomerProfilePort.CustomerProfile(java.time.Instant.EPOCH,3L,Set.of("private-tag"))));
+        when(profiles.inspect("a","person")).thenReturn(result);
+        var safe = service.profile("a","person");
+        assertEquals(Integer.valueOf(200),safe.httpStatus());
+        assertTrue(safe.fields().contains("audienceTagIds"));
+        assertFalse(safe.toString().contains("private-tag"));
+    }
+
     @Test public void refusesUnapprovedAndLiveDestinations() {
         assertThrows(AppException.class, () -> service.configure("a",URL));
         assertThrows(AppException.class, () -> service.configure("a","https://test.example.com/groupbuy/trade/notify"));

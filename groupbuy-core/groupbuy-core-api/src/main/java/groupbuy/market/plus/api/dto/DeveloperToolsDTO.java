@@ -9,6 +9,7 @@ public final class DeveloperToolsDTO {
     public record Profile(String userId) {
         @Override public String toString() { return "Profile[protected]"; }
     }
+    public record ProfileCheck(Integer httpStatus,String code,List<String> fields) {}
     public record Scenario(String scenario) {}
     public record Readiness(boolean signingReady, boolean testConfigured, boolean testApproved, String testUrl) {}
     public record Step(String eventId,String action,List<String> orders,int httpStatus,String code,long elapsedMs) {}

@@ -13,6 +13,7 @@ public final class DeveloperTools {
     public record Result(String requestId,String operation,boolean passed,String code,
                          Integer httpStatus,long elapsedMs,String summary) {}
     public record State(boolean signingReady,boolean testConfigured,boolean testApproved,String testUrl) {}
+    public record ProfileCheck(Integer httpStatus,String code,List<String> fields) {}
     public record Step(String eventId,String action,List<String> orders,int httpStatus,String code,long elapsedMs) {}
     public record Check(String operation,boolean configured,boolean required,Boolean passed,String code,Instant checkedAt) {}
     public record Readiness(boolean signingReady,boolean testConfigured,boolean testApproved,List<Check> checks) {}

@@ -99,9 +99,14 @@ public class DeveloperIntegrationCase {
                 yield "店铺资格 " + result.shopEligibility() + " · 商品状态 " + result.items().get(0).status();
             }
             case "CUSTOMER" -> {
-                var fields = core.profile(id,q.userId());
-                if (fields.isEmpty()) throw invalid();
-                yield "已返回字段 " + String.join("、",fields);
+                var profile = core.profile(id,q.userId());
+                if (profile.httpStatus()!=null) CallObservation.http(profile.httpStatus());
+                if (profile.fields().isEmpty()) {
+                    if ("TIMEOUT".equals(profile.code()) || "NETWORK_ERROR".equals(profile.code()))
+                        CallObservation.networkError("TIMEOUT".equals(profile.code()));
+                    throw invalid();
+                }
+                yield "已返回字段 " + String.join("、",profile.fields());
             }
             default -> throw invalid();
         };

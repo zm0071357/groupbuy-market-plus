@@ -69,12 +69,18 @@ public class CustomerProfileGateway implements CustomerProfilePort {
         } finally {
             RequestAttributes context = RequestContextHolder.getRequestAttributes();
             String related = context == null ? null : (String)context.getAttribute("groupbuy.developer.requestId",0);
-            boolean probe = context != null && Boolean.TRUE.equals(context.getAttribute("groupbuy.developer.probe",0));
-            // 测试调用由 OPS 记一次，避免与生产资格查询混记。
-            if (calls != null && !probe) calls.publish(new DeveloperCall(mallId,"SERVICE","CUSTOMER",
+            if (calls != null) calls.publish(new DeveloperCall(mallId,"SERVICE","CUSTOMER",
                     DeveloperCall.newId(),related,false,"OK".equals(stats.code),stats.code,stats.status,
                     DeveloperCall.elapsed(start),null,null,null,null,at,null));
         }
+    }
+
+    /** 复用同一目标、认证和解析，显式测试由 OPS 记录，不混入真实调用。 */
+    @Override public ProfileInspection inspect(String mallId,String userId) {
+        var stats = new Result();
+        var profile = configuration.find(mallId)
+                .flatMap(destination -> find(destination.url(),destination.credential(),userId,stats));
+        return new ProfileInspection(stats.status,stats.code,profile);
     }
 
     /** 仅供历史无商城归属的活动查询账号信息。 */

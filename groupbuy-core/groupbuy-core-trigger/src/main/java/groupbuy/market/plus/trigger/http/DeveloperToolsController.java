@@ -62,12 +62,11 @@ public class DeveloperToolsController {
 
     /** 用实际用户资格网关进行只读检查。 */
     @PostMapping("/profile")
-    public ResponseEntity<Response<List<String>>> profile(@PathVariable String mallId, @RequestHeader(OpsMallScope.HEADER) String scope,
+    public ResponseEntity<Response<ProfileCheck>> profile(@PathVariable String mallId, @RequestHeader(OpsMallScope.HEADER) String scope,
             @RequestBody Profile input) {
         check(mallId,scope);
-        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
-        if (attributes != null) attributes.setAttribute("groupbuy.developer.probe",Boolean.TRUE,0);
-        return ok(diagnostics.profile(mallId,input.userId()));
+        var probe = diagnostics.profile(mallId,input.userId());
+        return ok(new ProfileCheck(probe.httpStatus(),probe.code(),probe.fields()));
     }
 
     /** 不接收用户传入的事件和回调地址。 */
