@@ -42,7 +42,8 @@ final class CoreManagementHttpClient {
             connection = (HttpURLConnection) baseUrl.resolve(path).toURL().openConnection(Proxy.NO_PROXY);
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
-            connection.setReadTimeout(IO_TIMEOUT_MILLIS);
+            // 双步骤模拟通知单步上限 3 秒，管理请求为两次发送保留时间。
+            connection.setReadTimeout(path.endsWith("/diagnostics/simulate") ? 9000 : IO_TIMEOUT_MILLIS);
             connection.setRequestMethod(method);
             connection.setRequestProperty("Authorization", "Bearer " + token);
             if (scope != null) {
