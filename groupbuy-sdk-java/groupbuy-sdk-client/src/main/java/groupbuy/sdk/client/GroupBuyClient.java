@@ -24,6 +24,19 @@ public interface GroupBuyClient extends Closeable {
     /** 查询原单状态。 */
     OrderSnapshot getOrder(OrderQuery request);
 
+    /** 拼团侧退单，资金由商城核对。 */
+    RefundResult refund(RefundRequest request);
+    /** 回报已完成的整单退款。 */
+    void reportRefund(RefundReport request);
+    /** 读取团状态，区分锁单与已付款人数。 */
+    TeamProgress getTeam(TeamQuery request);
+    /** 取团员的有效邀请码。 */
+    Invite createInvite(InviteRequest request);
+    /** 查询商城维度的免拼余额。 */
+    SkipBalance getSkipBalance(BalanceQuery request);
+    /** 对原已付款订单申请免拼。 */
+    SkipResult useSkip(SkipRequest request);
+
     /** 应用启动时配置，不接受消费者传入的凭证和目标地址。 */
     final class Builder {
         String mallId, apiKey, base, callback;

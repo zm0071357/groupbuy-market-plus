@@ -95,11 +95,58 @@ final class DefaultGroupBuyClient implements GroupBuyClient {
         catch (UnsupportedEncodingException impossible) { throw new IllegalStateException(impossible); }
     }
 
+    @Override public RefundResult refund(RefundRequest q) {
+        orderFields(q.getMerchantId(), q.getUserId(), q.getOutTradeNo());
+        return send(Operation.REFUND, "/trade/refund_order", q, RefundResult.class);
+    }
+
+    @Override public void reportRefund(RefundReport q) {
+        shop(q.getMerchantId());
+        order(q.getOutTradeNo());
+        if (q.getRefundRequestId() != null) id(q.getRefundRequestId(), 64, "refundRequestId");
+        if ("SUCCEEDED".equals(q.getStatus())) {
+            id(q.getOutRefundNo(), 64, "outRefundNo");
+            require(q.getCompletedAt() != null && !q.getCompletedAt().isBefore(java.time.Instant.EPOCH), "completedAt");
+        } else {
+            require("FAILED".equals(q.getStatus()) && q.getRefundRequestId() != null
+                    && q.getOutRefundNo() == null && q.getCompletedAt() == null, "历史退款请求");
+        }
+        send(Operation.REPORT, "/trade/refund_result", q, Void.class);
+    }
+
+    @Override public TeamProgress getTeam(TeamQuery q) {
+        shop(q.getMerchantId());
+        shortId(q.getTeamId(), "teamId");
+        require(!".".equals(q.getTeamId()) && !"..".equals(q.getTeamId()) && !q.getTeamId().contains("/")
+                && !q.getTeamId().contains("\\"), "teamId");
+        return send(Operation.TEAM, "/trade/team_progress/" + encode(q.getTeamId())
+                + "?merchantId=" + encode(q.getMerchantId()), null, TeamProgress.class);
+    }
+
+    @Override public Invite createInvite(InviteRequest q) {
+        shop(q.getMerchantId());
+        shortId(q.getUserId(), "userId");
+        shortId(q.getTeamId(), "teamId");
+        return send(Operation.INVITE, "/trade/invite", q, Invite.class);
+    }
+
+    @Override public SkipBalance getSkipBalance(BalanceQuery q) {
+        shortId(q.getUserId(), "userId");
+        return send(Operation.BALANCE, "/trade/skip_group/balance?userId=" + encode(q.getUserId()), null, SkipBalance.class);
+    }
+
+    @Override public SkipResult useSkip(SkipRequest q) {
+        orderFields(q.getMerchantId(), q.getUserId(), q.getOutTradeNo());
+        return send(Operation.SKIP, "/trade/skip_group", q, SkipResult.class);
+    }
+
     private void shop(String value) { id(value, 128, "merchantId"); }
     private void shortId(String value, String field) { require(id(value, 32, field).length() <= 32, field); }
 
     private enum Operation {
         LOCK("POST", false, true), PAYMENT("POST", false, true), ORDER("GET", true, false),
+        REFUND("POST", false, false), REPORT("POST", false, true), TEAM("POST", true, false),
+        INVITE("POST", false, false), BALANCE("GET", true, false), SKIP("POST", false, false),
         TRIAL("POST", true, false);
         final String method;
         final boolean read, replay;
@@ -167,7 +214,7 @@ final class DefaultGroupBuyClient implements GroupBuyClient {
             }
             throw new GroupBuyException(unreadable ? PROTOCOL : TRANSPORT, op.name(), status, code, requestId,
                     attempts, attempts == 0 ? NOT_SENT : op.read ? READ_FAILED : UNKNOWN,
-                    op.read ? RETRY_LATER : QUERY_ORDER);
+                    op.read ? RETRY_LATER : op == Operation.INVITE ? RECONCILE : QUERY_ORDER);
         } finally {
             try { observer.completed(op.name(), requestId, attempts, code, elapsed(start)); }
             catch (RuntimeException ignored) { /* 监控异常不能改变已提交的交易结果。 */ }
@@ -185,6 +232,12 @@ final class DefaultGroupBuyClient implements GroupBuyClient {
             return result.getOrderStatus() != null && result.getTeamStatus() != null && result.getRefundRequired() != null;
         }
         if (value instanceof OrderSnapshot) return ((OrderSnapshot) value).getOrderStatus() != null;
+        if (value instanceof RefundResult) return ((RefundResult) value).getRefundCode() != null;
+        if (value instanceof Invite) return ((Invite) value).getInviteId() != null;
+        if (value instanceof TeamProgress) return ((TeamProgress) value).getStatus() != null;
+        if (value instanceof SkipBalance) return ((SkipBalance) value).getAvailable() != null;
+        if (value instanceof SkipResult) return ((SkipResult) value).getTeamId() != null
+                && Integer.valueOf(4).equals(((SkipResult) value).getOrderStatus());
         if (value instanceof Trial) return ((Trial) value).getActivityId() != null;
         return true;
     }

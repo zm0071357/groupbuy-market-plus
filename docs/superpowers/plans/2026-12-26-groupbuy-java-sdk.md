@@ -124,11 +124,11 @@ V1 与 V5 均以 SDK 聚合工程运行。候选兼容工程通过本地 Maven �
 
 **SDK 工程**　扩展 GroupBuyClient 及实现，新增 `C/trade/{AfterSaleOperations,TeamOperations}.java`，`K/model/` 新增 C07–C12 表中相应请求与结果类。
 
-- [ ] 写 `C-test/AfterSaleAndTeamTest.java`，断言 C07 repeat 不等于退款到账、C08 成功空 data 正常、C09 路径参数正确、C10 原始用户编号不变、C11 零余额有效、C12 重放不再扣机会。
-- [ ] V1 `groupbuy-sdk-client`，测试 `AfterSaleAndTeamTest`，确认缺少相应操作。
-- [ ] 实现 C07–C12。明确区分新退款成功和历史请求回报，隔离 FAILED 限制。仅 C08 在明确开启写重试后可重发相同结果。免拼和退单不自动重放。
-- [ ] 模拟退款结果写入后断连，补查返回已成功。未知状态透传。对 64/65 位单号、跨店冲突、退款单号缺失、重复邀请与不可免拼场景复测。
-- [ ] 通过后提交 `feat: 补齐退单退款和组队经营能力`。
+- [x] 写 `C-test/AfterSaleAndTeamTest.java`，断言 C07 repeat 不等于退款到账、C08 成功空 data 正常、C09 路径参数正确、C10 原始用户编号不变、C11 零余额有效、C12 重放不再扣机会。
+- [x] V1 `groupbuy-sdk-client`，测试 `AfterSaleAndTeamTest`，确认缺少相应操作。
+- [x] 实现 C07–C12。明确区分新退款成功和历史请求回报，隔离 FAILED 限制。仅 C08 在明确开启写重试后可重发相同结果。免拼和退单不自动重放。
+- [x] 模拟退款结果写入后断连，补查返回已成功。未知状态透传。对 64/65 位单号、跨店冲突、退款单号缺失、重复邀请与不可免拼场景复测。
+- [x] 通过后提交 `feat: 补齐退单退款和组队经营能力`。
 
 ### P05　商城和店铺工作台跳转、标签查询
 
