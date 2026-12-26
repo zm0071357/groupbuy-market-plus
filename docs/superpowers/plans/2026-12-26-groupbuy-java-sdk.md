@@ -144,11 +144,11 @@ V1 与 V5 均以 SDK 聚合工程运行。候选兼容工程通过本地 Maven �
 
 **SDK 工程**　新增 server POM、`S/GroupBuyReceiver.java`、`S/protocol/{InboundRequest,OutboundResponse,RouteRegistry}.java`、`S/security/BearerVerifier.java`、`S/provider/{AuthorizationProvider,ShopDirectoryProvider,SkuProvider,CustomerEligibilityProvider}.java`。在 `K/model/` 建设计第 5.2 节同名查询与结果类型。
 
-- [ ] 写 `S-test/ProviderContractTest.java` 和 `S-test/MallIsolationTest.java`。覆盖授权决策、店铺目录、SKU 搜索和复核、用户标签的缺失和空值。断言 S01–S04 成功有 data，S05 成功正文无 data。
-- [ ] V1 `groupbuy-sdk-server`，测试 `ProviderContractTest,MallIsolationTest`。确认 S05 套信封和商城运营误带单店权限两种错误均能被发现。
-- [ ] 实现 `handle(InboundRequest)` 和四类查询服务。先鉴权，再校验本地绑定与字段，最后调用业务实现。区分协议错误、明确授权拒绝、业务依赖不可用。按各网关的字节上限约束响应。
-- [ ] 复测不同商城同一 userId、错误路径凭证、跨商城正文、空店铺集合、重复 SKU、第 101 个 SKU、无效价格与标签。把 SDK 的响应交回平台侧独立解析器，确认正常与失败语义一致。
-- [ ] 通过后提交 `feat: 提供商城授权商品和资格查询接收服务`。
+- [x] 写 `S-test/ProviderContractTest.java` 和 `S-test/MallIsolationTest.java`。覆盖授权决策、店铺目录、SKU 搜索和复核、用户标签的缺失和空值。断言 S01–S04 成功有 data，S05 成功正文无 data。
+- [x] V1 `groupbuy-sdk-server`，测试 `ProviderContractTest,MallIsolationTest`。确认 S05 套信封和商城运营误带单店权限两种错误均能被发现。
+- [x] 实现 `handle(InboundRequest)` 和四类查询服务。先鉴权，再校验本地绑定与字段，最后调用业务实现。区分协议错误、明确授权拒绝、业务依赖不可用。按各网关的字节上限约束响应。
+- [x] 复测不同商城同一 userId、错误路径凭证、跨商城正文、空店铺集合、重复 SKU、第 101 个 SKU、无效价格与标签。把 SDK 的响应交回平台侧独立解析器，确认正常与失败语义一致。
+- [x] 通过后提交 `feat: 提供商城授权商品和资格查询接收服务`。
 
 ### P07　为标准配置建立并发保护
 
