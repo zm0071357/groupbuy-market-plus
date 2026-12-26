@@ -159,7 +159,7 @@ public class MallTradeNotificationUnitTest {
         when(delivery.dao.findPending(EVENT_ID)).thenReturn(httpTask(1), httpTask(2));
         when(delivery.dao.startDelivery(EVENT_ID, 1, 120)).thenReturn(1);
         when(delivery.dao.startDelivery(EVENT_ID, 2, 300)).thenReturn(1);
-        when(delivery.gateway.send("mall-b", EVENT_ID, CALLBACK_URL, "{}")).thenReturn(false, true);
+        when(delivery.gateway.send(eq("mall-b"), eq(EVENT_ID), eq(CALLBACK_URL), eq("{}"), anyInt())).thenReturn(false, true);
         when(delivery.dao.updateDelivery(EVENT_ID, 2, 2, 120)).thenReturn(1);
         when(delivery.dao.updateDelivery(EVENT_ID, 3, 1, null)).thenReturn(1);
 
@@ -171,7 +171,7 @@ public class MallTradeNotificationUnitTest {
         sequence.verify(firstSlot).tryLock();
         sequence.verify(secondSlot).tryLock();
         sequence.verify(delivery.dao).startDelivery(EVENT_ID, 1, 120);
-        sequence.verify(delivery.gateway).send("mall-b", EVENT_ID, CALLBACK_URL, "{}");
+        sequence.verify(delivery.gateway).send("mall-b", EVENT_ID, CALLBACK_URL, "{}", 2);
         sequence.verify(delivery.dao).updateDelivery(EVENT_ID, 2, 2, 120);
         sequence.verify(secondSlot).unlock();
         sequence.verify(delivery.eventLock).unlock();
@@ -180,7 +180,7 @@ public class MallTradeNotificationUnitTest {
         sequence.verify(firstSlot).tryLock();
         sequence.verify(secondSlot).tryLock();
         sequence.verify(delivery.dao).startDelivery(EVENT_ID, 2, 300);
-        sequence.verify(delivery.gateway).send("mall-b", EVENT_ID, CALLBACK_URL, "{}");
+        sequence.verify(delivery.gateway).send("mall-b", EVENT_ID, CALLBACK_URL, "{}", 3);
         sequence.verify(delivery.dao).updateDelivery(EVENT_ID, 3, 1, null);
         sequence.verify(secondSlot).unlock();
         sequence.verify(delivery.eventLock).unlock();
@@ -263,7 +263,7 @@ public class MallTradeNotificationUnitTest {
         updates.verify(delivery.dao).updateDelivery(EVENT_ID, 4, 2, 900);
         updates.verify(delivery.dao).startDelivery(EVENT_ID, 4, 30);
         updates.verify(delivery.dao).updateDelivery(EVENT_ID, 5, 3, null);
-        verify(delivery.gateway, times(5)).send("mall-b", EVENT_ID, CALLBACK_URL, "{}");
+        verify(delivery.gateway, times(5)).send(eq("mall-b"), eq(EVENT_ID), eq(CALLBACK_URL), eq("{}"), anyInt());
     }
 
     @Test
@@ -272,7 +272,7 @@ public class MallTradeNotificationUnitTest {
         RLock slot = delivery.httpSlot(0, true);
         when(delivery.dao.findPending(EVENT_ID)).thenReturn(httpTask(4), httpTask(5));
         when(delivery.dao.startDelivery(EVENT_ID, 4, 30)).thenReturn(1);
-        when(delivery.gateway.send("mall-b", EVENT_ID, CALLBACK_URL, "{}")).thenReturn(true);
+        when(delivery.gateway.send("mall-b", EVENT_ID, CALLBACK_URL, "{}", 5)).thenReturn(true);
         when(delivery.dao.updateDelivery(EVENT_ID, 5, 1, null)).thenThrow(new IllegalStateException("write failed"));
         when(delivery.dao.updateDelivery(EVENT_ID, 5, 3, null)).thenReturn(1);
 
@@ -281,7 +281,7 @@ public class MallTradeNotificationUnitTest {
 
         var sequence = inOrder(delivery.dao, delivery.gateway, slot, delivery.eventLock);
         sequence.verify(delivery.dao).startDelivery(EVENT_ID, 4, 30);
-        sequence.verify(delivery.gateway).send("mall-b", EVENT_ID, CALLBACK_URL, "{}");
+        sequence.verify(delivery.gateway).send("mall-b", EVENT_ID, CALLBACK_URL, "{}", 5);
         sequence.verify(delivery.dao).updateDelivery(EVENT_ID, 5, 1, null);
         sequence.verify(slot).unlock();
         sequence.verify(delivery.eventLock).unlock();

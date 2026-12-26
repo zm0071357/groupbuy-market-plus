@@ -1,6 +1,7 @@
 package groupbuy.market.plus.infrastructure.gateway;
 
 import com.alibaba.fastjson2.JSON;
+import groupbuy.market.plus.domain.mall.model.valobj.DeveloperCall;
 import groupbuy.market.plus.domain.mall.adapter.port.MallDiagnosticPort.Delivery;
 import com.alibaba.fastjson2.TypeReference;
 import com.google.common.net.InetAddresses;
@@ -44,6 +45,8 @@ public class MallWebhookGateway {
 
     private final OkHttpClient client;
     private final WebhookKeyRepository keys;
+    @javax.annotation.Resource
+    private groupbuy.market.plus.domain.mall.adapter.port.DeveloperCallPort calls;
 
     public MallWebhookGateway(OkHttpClient baseClient,
                               WebhookKeyRepository keys,
@@ -74,12 +77,34 @@ public class MallWebhookGateway {
 
     /** 按任务指定的地址发送，只有 HTTP 2xx 且应答内容为 success 才确认送达。 */
     public boolean send(String mallId, String eventId, String callbackUrl, String payload) {
-        return "OK".equals(deliver(mallId,eventId,callbackUrl,payload,false).code());
+        return send(mallId,eventId,callbackUrl,payload,null);
+    }
+
+    /** 记录任务在发送前已登记的次数，避免异步落日志时读到后续重试次数。 */
+    public boolean send(String mallId,String eventId,String callbackUrl,String payload,Integer attempt) {
+        return "OK".equals(recorded(mallId,eventId,callbackUrl,payload,false,attempt).code());
     }
 
     /** 测试请求使用单独的签名域、专用路径、短超时及专用确认文本。 */
     public Delivery sendTest(String mallId, String eventId, String callbackUrl, String payload) {
-        return deliver(mallId,eventId,callbackUrl,payload,true);
+        return recorded(mallId,eventId,callbackUrl,payload,true,null);
+    }
+
+    private Delivery recorded(String mallId,String eventId,String url,String body,boolean test,Integer attempt) {
+        long start = System.nanoTime();
+        Instant time = Instant.now();
+        Delivery result = new Delivery(0,"SEND_FAILED");
+        try {
+            result = deliver(mallId,eventId,url,body,test);
+            return result;
+        } finally {
+            if (calls != null) {
+                String operation = test ? "TEST_NOTIFY" : eventId.startsWith("MALL_CLOSE:") ? "ORDER_CLOSE" : "TEAM_NOTIFY";
+                calls.publish(new DeveloperCall(mallId,"NOTIFY",operation,DeveloperCall.newId(),null,test,
+                        "OK".equals(result.code()),result.code(),result.httpStatus() == 0 ? null : result.httpStatus(),
+                        DeveloperCall.elapsed(start),null,null,null,eventId,time,attempt));
+            }
+        }
     }
 
     private Delivery deliver(String mallId, String eventId, String callbackUrl, String payload, boolean test) {

@@ -137,7 +137,7 @@ public class MallTradeNotificationPortImpl implements MallTradeNotificationPort 
     private boolean send(String eventId, MallNotifyTask task) {
         try {
             if (NotifyTypeEnum.HTTP.getType().equals(task.getNotifyType())) {
-                return gateway.send(task.getMallId(), eventId, task.getNotifyUrl(), task.getParameterJson());
+                return gateway.send(task.getMallId(), eventId, task.getNotifyUrl(), task.getParameterJson(), task.getNotifyCount() + 1);
             }
             if (!NotifyTypeEnum.MQ.getType().equals(task.getNotifyType()) || task.getNotifyExchange() == null
                     || task.getNotifyExchange().isBlank() || task.getNotifyMQ() == null || task.getNotifyMQ().isBlank()) {
