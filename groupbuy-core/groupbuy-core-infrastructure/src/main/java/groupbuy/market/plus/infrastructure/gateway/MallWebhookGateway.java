@@ -1,6 +1,7 @@
 package groupbuy.market.plus.infrastructure.gateway;
 
 import com.alibaba.fastjson2.JSON;
+import groupbuy.market.plus.domain.mall.adapter.port.MallDiagnosticPort.Delivery;
 import com.alibaba.fastjson2.TypeReference;
 import com.google.common.net.InetAddresses;
 import groupbuy.market.plus.domain.mall.adapter.repository.WebhookKeyRepository;
@@ -73,39 +74,47 @@ public class MallWebhookGateway {
 
     /** 按任务指定的地址发送，只有 HTTP 2xx 且应答内容为 success 才确认送达。 */
     public boolean send(String mallId, String eventId, String callbackUrl, String payload) {
+        return "OK".equals(deliver(mallId,eventId,callbackUrl,payload,false).code());
+    }
+
+    /** 测试请求使用单独的签名域、专用路径、短超时及专用确认文本。 */
+    public Delivery sendTest(String mallId, String eventId, String callbackUrl, String payload) {
+        return deliver(mallId,eventId,callbackUrl,payload,true);
+    }
+
+    private Delivery deliver(String mallId, String eventId, String callbackUrl, String payload, boolean test) {
+        HttpUrl url = callbackUrl == null ? null : HttpUrl.parse(callbackUrl);
+        if (url == null || !url.isHttps() || !url.username().isEmpty() || !url.password().isEmpty()
+                || url.query() != null || url.fragment() != null
+                || test != url.encodedPath().endsWith("/trade/test-notify")
+                || test != eventId.startsWith("TEST_")) return new Delivery(0,"INVALID_TARGET");
         byte[] key;
         try {
             key = keys.signingKey(mallId);
         } catch (RuntimeException failure) {
-            log.error("商城回调签名密钥读取失败 mallId={} eventId={} errorType={}", mallId, eventId,
-                    failure.getClass().getSimpleName());
-            return false;
+            log.error("商城回调签名密钥读取失败 mallId={} eventId={} errorType={}",mallId,eventId,failure.getClass().getSimpleName());
+            return new Delivery(0,"KEY_UNAVAILABLE");
         }
-        HttpUrl url = callbackUrl == null ? null : HttpUrl.parse(callbackUrl);
-        if (key == null || url == null || !url.isHttps() || !url.username().isEmpty() || !url.password().isEmpty()
-                || url.query() != null || url.fragment() != null) {
-            log.warn("商城回调配置不可用，商城ID：{}，任务ID：{}", mallId, eventId);
-            return false;
-        }
-
+        if (key == null) return new Delivery(0,"KEY_UNAVAILABLE");
         String timestamp = Long.toString(Instant.now().getEpochSecond());
-        Request request = new Request.Builder().url(url)
-                .header("X-GroupBuy-Event-Id", eventId)
-                .header("X-GroupBuy-Timestamp", timestamp)
-                .header("X-GroupBuy-Signature", signature(key, timestamp, payload))
-                .post(singleAttemptBody(payload))
-                .build();
-        try (Response response = client.newCall(request).execute()) {
+        String prefix = test ? "GROUPBUY_TEST_V1\n" : "";
+        var builder = new Request.Builder().url(url)
+                .header("X-GroupBuy-Event-Id",eventId)
+                .header("X-GroupBuy-Timestamp",timestamp)
+                .header("X-GroupBuy-Signature",signature(key,prefix + timestamp,payload));
+        if (test) builder.header("X-GroupBuy-Test","v1");
+        var call = client.newCall(builder.post(singleAttemptBody(payload)).build());
+        if (test) call.timeout().timeout(3, TimeUnit.SECONDS);
+        try (Response response = call.execute()) {
             byte[] ack = response.isSuccessful() ? response.peekBody(MAX_ACK_BYTES).bytes() : null;
+            String expected = test ? "test-success" : "success";
             boolean accepted = ack != null && ack.length < MAX_ACK_BYTES
-                    && "success".equalsIgnoreCase(new String(ack, StandardCharsets.UTF_8).trim());
-            if (!accepted) {
-                log.warn("商城回调未被确认，商城ID：{}，任务ID：{}，状态码：{}", mallId, eventId, response.code());
-            }
-            return accepted;
+                    && expected.equalsIgnoreCase(new String(ack, StandardCharsets.UTF_8).trim());
+            if (!accepted) log.warn("商城回调未被确认 mallId={} eventId={} status={}",mallId,eventId,response.code());
+            return new Delivery(response.code(),accepted ? "OK" : response.isSuccessful() ? "BAD_ACK" : "HTTP_"+response.code());
         } catch (IOException exception) {
-            log.warn("商城回调请求失败，商城ID：{}，任务ID：{}，原因：{}", mallId, eventId, exception.getClass().getSimpleName());
-            return false;
+            log.warn("商城回调请求失败 mallId={} eventId={} reason={}",mallId,eventId,exception.getClass().getSimpleName());
+            return new Delivery(0,exception instanceof java.io.InterruptedIOException ? "TIMEOUT" : "NETWORK_ERROR");
         }
     }
 

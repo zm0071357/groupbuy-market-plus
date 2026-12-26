@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.market.plus.infrastructure.dao.MallDiagnosticDao">
+    <select id="target" resultType="string" useCache="false">
+        SELECT diagnostic_url FROM group_buy_mall WHERE mall_id=#{mallId} AND mall_scope='EXTERNAL'
+    </select>
+    <update id="configure">
+        UPDATE group_buy_mall SET diagnostic_url=#{url,jdbcType=VARCHAR}
+        WHERE mall_id=#{mallId} AND mall_scope='EXTERNAL'
+    </update>
+</mapper>

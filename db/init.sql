@@ -289,6 +289,7 @@ CREATE TABLE group_buy_mall (
     mq_exchange VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '新增 MQ 组队的交换机',
     mq_routing_key VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '新增 MQ 组队的精确路由键',
     credential_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '商城接入凭证的 SHA-256 十六进制摘要',
+    diagnostic_url VARCHAR(1024) NULL COMMENT '经批准的专用联调通知地址',
     webhook_revision INT NOT NULL DEFAULT 0 COMMENT '生成与启用均递增的操作版本',
     webhook_active_version INT NULL COMMENT '当前签名密钥生成时的版本',
     webhook_active VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT '生效密文',
