@@ -44,10 +44,62 @@ final class DefaultGroupBuyClient implements GroupBuyClient {
         return send(Operation.TRIAL, "/index/calc", request, Trial.class);
     }
 
+    @Override public LockedOrder open(OpenRequest q) {
+        lockFields(q.getMerchantId(), q.getUserId(), q.getGoodsId(), q.getActivityId(), q.getOutTradeNo());
+        String url = q.getTeamResultCallbackUrl() == null ? callback : q.getTeamResultCallbackUrl();
+        OpenRequest snapshot = new OpenRequest(q.getMerchantId(), q.getUserId(), q.getGoodsId(), q.getActivityId(),
+                q.getOutTradeNo(), q.getTierId(), https(url, 2048, false));
+        return send(Operation.LOCK, "/trade/lock_order", snapshot, LockedOrder.class);
+    }
+
+    @Override public LockedOrder join(JoinRequest q) {
+        lockFields(q.getMerchantId(), q.getUserId(), q.getGoodsId(), q.getActivityId(), q.getOutTradeNo());
+        shortId(q.getTeamId(), "teamId");
+        return send(Operation.LOCK, "/trade/lock_order", q, LockedOrder.class);
+    }
+
+    @Override public LockedOrder joinByInvite(InviteJoinRequest q) {
+        lockFields(q.getMerchantId(), q.getUserId(), q.getGoodsId(), q.getActivityId(), q.getOutTradeNo());
+        shortId(q.getInviteId(), "inviteId");
+        return send(Operation.LOCK, "/trade/lock_order", q, LockedOrder.class);
+    }
+
+    private void lockFields(String merchant, String user, String goods, Long activity, String number) {
+        orderFields(merchant, user, number);
+        shortId(goods, "goodsId");
+        require(activity != null, "activityId");
+    }
+
+    private void orderFields(String merchant, String user, String number) {
+        shop(merchant);
+        shortId(user, "userId");
+        order(number);
+    }
+
+    @Override public PaymentResult confirmPayment(PaymentRequest q) {
+        orderFields(q.getMerchantId(), q.getUserId(), q.getOutTradeNo());
+        require(q.getOutTradeNoPayTime() != null, "outTradeNoPayTime");
+        PaymentRequest exact = new PaymentRequest(q.getMerchantId(), q.getUserId(), q.getOutTradeNo(),
+                q.getOutTradeNoPayTime().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
+        return send(Operation.PAYMENT, "/trade/settle_order", exact, PaymentResult.class);
+    }
+
+    @Override public OrderSnapshot getOrder(OrderQuery q) {
+        shop(q.getMerchantId());
+        return send(Operation.ORDER, "/trade/orders/" + order(q.getOutTradeNo())
+                + "?merchantId=" + encode(q.getMerchantId()), null, OrderSnapshot.class);
+    }
+
+    private String encode(String value) {
+        try { return java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20"); }
+        catch (UnsupportedEncodingException impossible) { throw new IllegalStateException(impossible); }
+    }
+
     private void shop(String value) { id(value, 128, "merchantId"); }
     private void shortId(String value, String field) { require(id(value, 32, field).length() <= 32, field); }
 
     private enum Operation {
+        LOCK("POST", false, true), PAYMENT("POST", false, true), ORDER("GET", true, false),
         TRIAL("POST", true, false);
         final String method;
         final boolean read, replay;
@@ -123,6 +175,16 @@ final class DefaultGroupBuyClient implements GroupBuyClient {
     }
 
     private boolean validResult(Object value) {
+        if (value instanceof LockedOrder) {
+            LockedOrder lock = (LockedOrder) value;
+            return lock.getOrderId() != null && lock.getTeamId() != null && lock.getTradeOrderStatus() != null
+                    && lock.getPayPrice() != null && lock.getPayDeadline() != null;
+        }
+        if (value instanceof PaymentResult) {
+            PaymentResult result = (PaymentResult) value;
+            return result.getOrderStatus() != null && result.getTeamStatus() != null && result.getRefundRequired() != null;
+        }
+        if (value instanceof OrderSnapshot) return ((OrderSnapshot) value).getOrderStatus() != null;
         if (value instanceof Trial) return ((Trial) value).getActivityId() != null;
         return true;
     }

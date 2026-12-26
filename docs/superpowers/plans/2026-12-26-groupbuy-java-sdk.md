@@ -114,11 +114,11 @@ V1 与 V5 均以 SDK 聚合工程运行。候选兼容工程通过本地 Maven �
 
 **SDK 工程**　修改 `C/{GroupBuyClient,DefaultGroupBuyClient}.java`，新增 `C/trade/OrderOperations.java` 和 `K/model/{OpenRequest,JoinRequest,InviteJoinRequest,LockedOrder,PaymentRequest,PaymentResult,OrderQuery,OrderSnapshot}.java`。
 
-- [ ] 写 `C-test/OrderLifecycleTest.java`。断言 open 携带通知目标，join 只传 teamId，joinByInvite 只传 inviteId。支付确认字段集合恰为 merchantId、userId、outTradeNo、outTradeNoPayTime。
-- [ ] V1 `groupbuy-sdk-client`，测试 `OrderLifecycleTest`。先让模拟端接收锁单后断开，确认缺少恢复路径。
-- [ ] 实现 C04–C06。构建一次不可变的锁单意图和序列化正文。补查精确保留大小写。保留付款时间、退回标志、订单与组队两个状态。不允许从未知状态推断可以发起支付。
-- [ ] 复测 E0031、E0051、已关单后付款、两次付款确认及同单不同意图。手动开写重试时两次正文逐字节一致，关闭时失败只发一次。
-- [ ] 通过后提交 `feat: 支持拼团锁单付款及原单补查`。
+- [x] 写 `C-test/OrderLifecycleTest.java`。断言 open 携带通知目标，join 只传 teamId，joinByInvite 只传 inviteId。支付确认字段集合恰为 merchantId、userId、outTradeNo、outTradeNoPayTime。
+- [x] V1 `groupbuy-sdk-client`，测试 `OrderLifecycleTest`。先让模拟端接收锁单后断开，确认缺少恢复路径。
+- [x] 实现 C04–C06。构建一次不可变的锁单意图和序列化正文。补查精确保留大小写。保留付款时间、退回标志、订单与组队两个状态。不允许从未知状态推断可以发起支付。
+- [x] 复测 E0031、E0051、已关单后付款、两次付款确认及同单不同意图。手动开写重试时两次正文逐字节一致，关闭时失败只发一次。
+- [x] 通过后提交 `feat: 支持拼团锁单付款及原单补查`。
 
 ### P04　售后、进度、邀请和免拼
 

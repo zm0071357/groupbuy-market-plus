@@ -13,6 +13,17 @@ public interface GroupBuyClient extends Closeable {
     /** 查询活动试算结果，不作为实际收款依据。 */
     Trial trial(TrialRequest request);
 
+    /** 开团时绑定整团结果目标。 */
+    LockedOrder open(OpenRequest request);
+    /** 按指定组队参团。 */
+    LockedOrder join(JoinRequest request);
+    /** 仅凭邀请码参团。 */
+    LockedOrder joinByInvite(InviteJoinRequest request);
+    /** 核实收款后按渠道原始时间确认，禁止替商城收款。 */
+    PaymentResult confirmPayment(PaymentRequest request);
+    /** 查询原单状态。 */
+    OrderSnapshot getOrder(OrderQuery request);
+
     /** 应用启动时配置，不接受消费者传入的凭证和目标地址。 */
     final class Builder {
         String mallId, apiKey, base, callback;
