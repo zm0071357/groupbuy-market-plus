@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.market.plus.infrastructure.dao.DeveloperTraceDao">
+    <resultMap id="team" type="groupbuy.market.plus.domain.trade.adapter.repository.TradeTraceRepository$Team" autoMapping="false">
+        <constructor>
+            <arg column="team_id" javaType="java.lang.String"/>
+            <arg column="status" javaType="_int"/>
+            <arg column="target_count" javaType="_int"/>
+            <arg column="complete_count" javaType="_int"/>
+            <arg column="lock_count" javaType="_int"/>
+            <arg column="virtual_completed" javaType="_boolean"/>
+            <arg column="create_time" javaType="java.time.Instant"/>
+            <arg column="update_time" javaType="java.time.Instant"/>
+            <arg column="end_time" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="order" type="groupbuy.market.plus.domain.trade.adapter.repository.TradeTraceRepository$Order" autoMapping="false">
+        <constructor>
+            <arg column="out_trade_no" javaType="java.lang.String"/>
+            <arg column="order_id" javaType="java.lang.String"/>
+            <arg column="status" javaType="_int"/>
+            <arg column="create_time" javaType="java.time.Instant"/>
+            <arg column="out_trade_no_pay_time" javaType="java.time.Instant"/>
+            <arg column="out_refund_no_complete_time" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="task" type="groupbuy.market.plus.domain.trade.adapter.repository.TradeTraceRepository$Task" autoMapping="false">
+        <constructor>
+            <arg column="mall_event_id" javaType="java.lang.String"/>
+            <arg column="task_type" javaType="_int"/>
+            <arg column="notify_status" javaType="_int"/>
+            <arg column="notify_count" javaType="_int"/>
+            <arg column="create_time" javaType="java.time.Instant"/>
+            <arg column="update_time" javaType="java.time.Instant"/>
+            <arg column="next_notify_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <!-- 每个入口先限定商城，再按固定列定位，从不拼接传入的列名。 -->
+    <select id="resolve" resultType="string">
+        <choose>
+            <when test="type == 'OUT_TRADE_NO'">
+                SELECT team_id FROM group_buy_team_order WHERE mall_id=#{mall} AND out_trade_no=#{key}
+            </when>
+            <when test="type == 'ORDER_ID'">
+                SELECT team_id FROM group_buy_team_order WHERE mall_id=#{mall} AND order_id=#{key}
+            </when>
+            <when test="type == 'EVENT_ID'">
+                SELECT team_id FROM notify_task WHERE mall_id=#{mall} AND mall_event_id=#{key}
+            </when>
+            <otherwise>
+                SELECT team_id FROM group_buy_team WHERE mall_id=#{mall} AND team_id=#{key}
+            </otherwise>
+        </choose>
+    </select>
+    <select id="team" resultMap="team">
+        SELECT team_id,status,target_count,complete_count,lock_count,virtual_completed,create_time,update_time,end_time
+        FROM group_buy_team WHERE mall_id=#{mall} AND team_id=#{team}
+    </select>
+    <select id="orders" resultMap="order">
+        SELECT out_trade_no,order_id,status,create_time,out_trade_no_pay_time,out_refund_no_complete_time
+        FROM group_buy_team_order WHERE mall_id=#{mall} AND team_id=#{team}
+        ORDER BY CASE WHEN order_id=#{key} OR out_trade_no=#{key} THEN 0 ELSE 1 END,id LIMIT 101
+    </select>
+    <select id="tasks" resultMap="task">
+        SELECT mall_event_id,task_type,notify_status,notify_count,create_time,update_time,next_notify_at
+        FROM notify_task WHERE mall_id=#{mall} AND team_id=#{team} AND mall_event_id IS NOT NULL
+        ORDER BY CASE WHEN mall_event_id=#{key} THEN 0 ELSE 1 END,id LIMIT 101
+    </select>
+</mapper>

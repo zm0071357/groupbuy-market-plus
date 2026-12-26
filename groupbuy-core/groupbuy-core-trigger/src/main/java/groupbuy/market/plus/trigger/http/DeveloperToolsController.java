@@ -1,6 +1,7 @@
 package groupbuy.market.plus.trigger.http;
 
 import groupbuy.market.plus.api.dto.DeveloperToolsDTO.*;
+import groupbuy.market.plus.api.dto.DeveloperTraceDTO;
 import groupbuy.market.plus.api.response.Response;
 import groupbuy.market.plus.domain.mall.model.valobj.MallScope;
 import groupbuy.market.plus.domain.mall.service.MallAccessService;
@@ -18,6 +19,25 @@ import java.util.List;
 public class DeveloperToolsController {
     private final MallAccessService malls;
     private final MallDiagnostics diagnostics;
+    @javax.annotation.Resource
+    private groupbuy.market.plus.domain.trade.service.DeveloperTraceService traces;
+
+    /** 按当前商城范围返回真实快照，不做投递、补偿或退款。 */
+    @GetMapping("/trace")
+    public ResponseEntity<Response<DeveloperTraceDTO>> trace(@PathVariable String mallId,
+            @RequestHeader(OpsMallScope.HEADER) String scope,@RequestParam String type,@RequestParam String key) {
+        check(mallId,scope);
+        var result = traces.trace(mallId,type,key);
+        var t = result.team();
+        var team = t == null ? null : new DeveloperTraceDTO.Team(t.teamId(),t.status(),t.targetCount(),
+                t.completeCount(),t.lockCount(),t.virtualCompleted(),t.createdAt(),t.changedAt(),t.deadline());
+        var orders = result.orders().stream().map(o -> new DeveloperTraceDTO.Order(o.outTradeNo(),o.orderId(),
+                o.status(),o.createdAt(),o.paidAt(),o.refundAt())).toList();
+        var tasks = result.tasks().stream().map(n -> new DeveloperTraceDTO.Task(n.eventId(),n.taskType(),n.status(),
+                n.attempts(),n.createdAt(),n.changedAt(),n.nextAt())).toList();
+        return ok(new DeveloperTraceDTO(team,orders,tasks,result.truncated()));
+    }
+
     public DeveloperToolsController(MallAccessService malls, MallDiagnostics diagnostics) {
         this.malls = malls;
         this.diagnostics = diagnostics;

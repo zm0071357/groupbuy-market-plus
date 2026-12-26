@@ -2,6 +2,9 @@
 -- 仅外部商城使用的模拟回调地址，绝不能作为开团结果目标的默认值。
 ALTER TABLE group_buy_mall ADD COLUMN diagnostic_url VARCHAR(1024) NULL COMMENT '经批准的专用联调通知地址';
 
+-- 用商城与组队编号定位整团投递状态，不扫描其他商城的通知任务。
+ALTER TABLE notify_task ADD INDEX idx_notify_mall_team (mall_id,team_id,id);
+
 -- 禁止持久化请求正文、响应正文、用户、会话、凭证、签名、地址和错误原文。
 CREATE TABLE developer_call_log (
     id BIGINT NOT NULL AUTO_INCREMENT,
