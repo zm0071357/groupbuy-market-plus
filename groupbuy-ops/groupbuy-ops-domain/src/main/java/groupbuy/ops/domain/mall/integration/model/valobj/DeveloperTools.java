@@ -21,4 +21,11 @@ public final class DeveloperTools {
                        String outTradeNo,String orderId,String teamId,String eventId,Instant createdAt) {}
     public record Filter(String kind,String operation,Boolean passed,Boolean testMode,String keyType,String key,long before,
                          int limit,Instant since) {}
+    public record Page(List<Call> items,String nextBefore) {}
+    public record Team(String teamId,int status,int targetCount,int completeCount,int lockCount,
+                       boolean virtualCompleted,Instant createdAt,Instant changedAt,Instant deadline) {}
+    public record Order(String outTradeNo,String orderId,int status,Instant createdAt,Instant paidAt,Instant refundAt) {}
+    public record Task(String eventId,int taskType,int status,int attempts,Instant createdAt,Instant changedAt,Instant nextAt) {}
+    public record Snapshot(Team team,List<Order> orders,List<Task> tasks,boolean truncated) {}
+    public record Trace(Snapshot snapshot,Page calls) {}
 }

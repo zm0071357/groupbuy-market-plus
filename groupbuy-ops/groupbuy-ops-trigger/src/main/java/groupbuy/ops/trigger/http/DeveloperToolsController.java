@@ -3,6 +3,7 @@ package groupbuy.ops.trigger.http;
 import groupbuy.ops.api.mall.integration.DeveloperToolsApi;
 import groupbuy.ops.api.response.Response;
 import groupbuy.ops.cases.mall.integration.DeveloperIntegrationCase;
+import groupbuy.ops.cases.mall.integration.DeveloperLogCase;
 import groupbuy.ops.domain.mall.integration.model.valobj.DeveloperTools;
 import groupbuy.ops.trigger.http.exception.MerchantApiEndpoint;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
@@ -20,6 +21,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class DeveloperToolsController implements DeveloperToolsApi {
     private final DeveloperIntegrationCase integration;
+    private final DeveloperLogCase logs;
 
     private long actor() { return MerchantSessionInterceptor.requireIdentity().requireMallApplicantId(); }
 
@@ -46,8 +48,31 @@ public class DeveloperToolsController implements DeveloperToolsApi {
                 new Step(step.eventId(),step.action(),step.orders(),step.httpStatus(),step.code(),step.elapsedMs())).toList());
     }
 
+    @Override public ResponseEntity<Response<Page>> logs(String id,String kind,String operation,Boolean passed,Boolean test,
+                                                         String type,String key,long before,int limit,int days) {
+        return result(page(logs.calls(actor(),id,kind,operation,passed,test,type,key,before,limit,days)));
+    }
+
+    @Override public ResponseEntity<Response<Trace>> trace(String id,String type,String key,long before,int limit) {
+        var trace = logs.trace(actor(),id,type,key,before,limit);
+        var t = trace.snapshot().team();
+        var team = t == null ? null : new Team(t.teamId(),t.status(),t.targetCount(),t.completeCount(),
+                t.lockCount(),t.virtualCompleted(),t.createdAt(),t.changedAt(),t.deadline());
+        var orders = trace.snapshot().orders().stream().map(o -> new Order(o.outTradeNo(),o.orderId(),o.status(),
+                o.createdAt(),o.paidAt(),o.refundAt())).toList();
+        var tasks = trace.snapshot().tasks().stream().map(s -> new Task(s.eventId(),s.taskType(),s.status(),
+                s.attempts(),s.createdAt(),s.changedAt(),s.nextAt())).toList();
+        return result(new Trace(team,orders,tasks,trace.snapshot().truncated(),page(trace.calls())));
+    }
+
     private Target targetView(DeveloperTools.State state) {
         return new Target(state.testConfigured(),state.testApproved(),state.testUrl());
+    }
+
+    private Page page(DeveloperTools.Page p) {
+        return new Page(p.items().stream().map(e -> new Entry(Long.toString(e.id()),e.kind(),e.operation(),e.requestId(),e.relatedId(),
+                e.testMode(),e.succeeded(),e.code(),e.httpStatus(),e.elapsedMs(),e.attempt(),e.outTradeNo(),
+                e.orderId(),e.teamId(),e.eventId(),e.createdAt())).toList(),p.nextBefore());
     }
 
     private <T> ResponseEntity<Response<T>> result(T data) {

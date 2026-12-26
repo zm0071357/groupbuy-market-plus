@@ -10,6 +10,8 @@ import groupbuy.ops.types.exception.MerchantException;
 import groupbuy.ops.types.exception.OpsException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** 内网管理调用只发送白名单动作，固定为外部商城，禁止跟随重定向和自动重试。 */
@@ -52,6 +54,10 @@ public class CoreDeveloperToolsGateway implements DeveloperCorePort {
     }
     @Override public List<Step> simulate(String id,String scenario) {
         return List.of(execute(id,"POST","/simulate",Map.of("scenario",scenario),Step[].class));
+    }
+    @Override public Snapshot trace(String id,String type,String key) {
+        return execute(id,"GET","/trace?type="+URLEncoder.encode(type,StandardCharsets.UTF_8)
+                +"&key="+URLEncoder.encode(key,StandardCharsets.UTF_8),null,Snapshot.class);
     }
     private MerchantException unavailable() {
         return new MerchantException(MerchantErrorCodeEnum.OPS_UNAVAILABLE,"暂时无法访问拼团核心诊断服务");
