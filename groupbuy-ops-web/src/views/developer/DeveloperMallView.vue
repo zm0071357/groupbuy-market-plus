@@ -5,6 +5,7 @@ import { ChevronLeft, RefreshCw } from 'lucide-vue-next'
 import { MerchantApiError } from '../../api/merchant'
 import { developerMallsApi, type DeveloperMall } from '../../api/developer-malls'
 import { developerMallServicesApi } from '../../api/mall-services'
+import MallStandardSetup from '../../components/developer-malls/MallStandardSetup.vue'
 import MallServicesPanels from '../../components/developer-malls/MallServicesPanels.vue'
 import Button from '../../components/ui/Button.vue'
 import MallWebhookKeyPanel from '../../components/developer-malls/MallWebhookKeyPanel.vue'
@@ -15,6 +16,7 @@ import { developerMallError } from '../../components/developer-malls/useCursorPa
 import '../../components/developer-malls/developer-malls.css'
 
 const route = useRoute()
+const serviceVersion = ref(0)
 const mallId = computed(() => String(route.params.mallId))
 const mall = ref<DeveloperMall | null>(null)
 const loading = ref(false)
@@ -83,7 +85,9 @@ onUnmounted(() => request?.abort())
       <MallCredentialPanel v-if="mall.owner || mall.permissions.includes('CREDENTIAL')" :mall-id="mall.mallId" />
       <MallWebhookKeyPanel v-if="mall.owner || mall.permissions.includes('WEBHOOK_KEY')"
         :key="`webhook-${mall.mallId}`" :mall-id="mall.mallId" />
-      <MallServicesPanels v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="mall.mallId"
+      <MallStandardSetup v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="'setup-' + mall.mallId"
+        :mall-id="mall.mallId" @saved="serviceVersion++" />
+      <MallServicesPanels v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="mall.mallId + ':' + serviceVersion"
         :mall-id="mall.mallId" :api="developerMallServicesApi" title-tag="h2" />
       <MallTeamPanel v-if="mall.owner" :mall-id="mall.mallId" />
       <RouterLink v-else :to="{ name: 'developer-collaboration' }" class="developer-back">

@@ -291,3 +291,11 @@ HTTP 回归使用 H2 的 MySQL 兼容模式和独立内存会话适配，覆盖�
 - `GET /merchant/api/v1/developer-malls/{mallId}/bearer-policy` 读取 `data.globalEnabled`。同一路径的 PUT 接收 `{"globalEnabled":true}`。缺少任何已配置接口的凭证时返回 HTTP 400，并指出对应接口。各接口读取只返回凭证是否已配置。
 - 存量数据库先备份商城配置并暂停接入配置写入，执行[商城 Bearer 配置迁移](db/migration/2026-12-23-4-mall-bearer-policy.sql)，再升级核心和 OPS，最后上线前端并恢复配置写入。旧接口默认开启，原 SKU 共用凭证在迁移后可由搜索和复核分别沿用。新配置默认关闭。
 - DDL 分步提交。迁移失败时先核对已新增的表和列，再补齐余下语句。启用新功能前可保留新增结构并回退应用版本。启用后如需回退，先暂停受影响接口，结合备份恢复旧版可读的地址和凭证，或者在商城协调配置旧版支持的单一 SKU 凭证后再切换。回退前核对不会恢复已作废的凭证。
+
+### SDK 标准配置
+
+已有库先执行 [服务配置版本迁移](db/migration/2026-12-26-1-sdk-service-config-revision.sql)，再升级全部 OPS 实例，最后发布开发者中心。新库使用根目录的初始化脚本。旧应用回滚时保留版本列，先隐藏向导，避免旧实例写入后新页面无法检测变更。
+
+仅外部商城负责人和拥有 `CONFIGURATION` 的成员能调用 `/merchant/api/v1/developer-malls/{mallId}/sdk-configuration`。GET 返回脱敏快照和十进制字符串 revision。POST 子路径 `/preview` 仅核对当前 OPS 实例的目标允许列表和凭证规则，禁止提交凭证。PUT 基础路径按预览的 revision 与草案重新检查，另传 credentials 对象，键集合必须与 REPLACE 一致。scope、会话和权限由服务端确定。字段及样例见[技术设计第 7 节](../docs/superpowers/specs/2026-12-26-groupbuy-java-sdk-design.md)。
+
+旧页面返回 E2005 时先刷新。保存超时先重读，勿自动重交。批量写入、全局认证和版本递增处于同一事务，五种原有单项编辑也会推进版本。未选择用户资格时保留既有配置。回调 URL 仅用于 SDK 开团时绑定。允许列表、加密配置和目标服务的实际可用性需要在隔离环境分别核对。

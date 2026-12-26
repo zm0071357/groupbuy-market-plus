@@ -8,6 +8,7 @@ import verificationUrl from './verify-notification.mjs?url'
 const route = useRoute()
 const sections = [
   { id: 'quickstart', title: '快速接入' },
+  { id: 'java-sdk', title: 'Java SDK 接入' },
   { id: 'credentials', title: '接入凭证与轮换' },
   { id: 'services', title: '授权与商品' },
   { id: 'customer-eligibility', title: '用户资格与人群标签' },
@@ -100,6 +101,22 @@ const callbackExamples = [
           </li>
         </ol>
         <RouterLink class="docs-register" to="/register">快速注册 <ArrowUpRight :size="16" aria-hidden="true" /></RouterLink>
+      </section>
+
+      <section id="java-sdk" aria-labelledby="docs-java-sdk">
+        <h2 id="docs-java-sdk">Java SDK 接入</h2>
+        <p>候选版 1.0.0-RC1 与拼团项目同仓维护。先在 <code>groupbuy-sdk-java</code> 目录执行 <code>mvn clean install</code> 安装本地构件。尚未对外发布。</p>
+        <pre><code>&lt;dependency&gt;
+  &lt;groupId&gt;top.xiaoming-programming&lt;/groupId&gt;
+  &lt;artifactId&gt;groupbuy-spring-boot-starter&lt;/artifactId&gt;
+  &lt;version&gt;1.0.0-RC1&lt;/version&gt;
+&lt;/dependency&gt;</code></pre>
+        <ol class="docs-steps">
+          <li><strong>配置地址</strong><span>在「我的商城 → 管理接入 → SDK 标准配置」填写商城基础地址，预览并保存。模板中填写环境变量名，真实密钥只保存在商城服务端。</span></li>
+          <li><strong>提供业务服务</strong><span>接入 AuthorizationProvider、ShopDirectoryProvider、SkuProvider 和 TradeNotificationHandler。老带新或人群限制再启用 CustomerEligibilityProvider。</span></li>
+          <li><strong>验证首团</strong><span>使用 GroupBuyClient 试算、开团并确认付款。商城可靠保存通知后返回 ACCEPTED，已保存的相同事件返回 DUPLICATE。禁止提前确认或重复发货。</span></li>
+        </ol>
+        <p>商城服务地址预览只检查本地配置规则。确认订单、退款和通知接收前，请在隔离环境完成实际联调。现有 HTTP 接口与自定义配置可继续使用。</p>
       </section>
 
       <section id="credentials" aria-labelledby="docs-credentials">

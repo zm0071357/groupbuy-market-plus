@@ -23,6 +23,14 @@ import { RouterLink } from 'vue-router'
     </details>
 
     <details>
+      <summary>使用 SDK 后还需要自己处理订单吗？ <ChevronDown aria-hidden="true" /></summary>
+      <div class="faq-answer">
+        <p>需要。SDK 负责协议、验签和分发，商城负责核实付款、可靠保存通知、按订单幂等履约或退款。标准配置只影响选中的服务，已有团的交易通知仍发送到开团时绑定的地址。</p>
+        <RouterLink :to="{ name: 'portal-docs', hash: '#java-sdk' }">查看 SDK 接入说明</RouterLink>
+      </div>
+    </details>
+
+    <details>
       <summary>接口密钥、服务凭证和回调密钥有什么区别？ <ChevronDown aria-hidden="true" /></summary>
       <div class="faq-answer">
         <p><strong>接口密钥</strong>由团一团签发，商城用它调用团一团。<strong>服务凭证</strong>由商城提供，团一团在商城全局或接口开启 Bearer 时发送。开发者在「服务凭证」输入框填写令牌本身，团一团会添加 <code>Bearer</code> 前缀。<strong>回调签名密钥</strong>用于商城验签。负责人可以单独授予「管理回调密钥」权限。生成后先保存和部署，再手动启用。</p>

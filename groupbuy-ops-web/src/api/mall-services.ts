@@ -1,3 +1,4 @@
+import type { StandardSnapshot } from '../components/developer-malls/standard-endpoints'
 import { MerchantApiError, requestMerchant } from './merchant'
 import { OpsApiError, requestOps } from './ops'
 
@@ -98,6 +99,23 @@ export type MallServicesApi = ReturnType<typeof createMallServicesApi>
 
 export const developerMallServicesApi = createMallServicesApi(requestMerchant, '/developer-malls', setting =>
   new MerchantApiError(`开放平台返回的${setting}异常，请稍后重试。`, 200, 'INVALID_RESPONSE'))
+
+const sdkPath = (mallId: string) => `/developer-malls/${encodeURIComponent(mallId)}/sdk-configuration`
+
+async function standardRequest(path: string, signal: AbortSignal, method?: 'POST' | 'PUT', body?: object) {
+  const data = await requestMerchant<StandardSnapshot>(path, { signal, method, body })
+  if (!data || typeof data.revision !== 'string' || !Array.isArray(data.items)
+      || data.items.length !== 5 || typeof data.canApply !== 'boolean' || typeof data.globalEnabled !== 'boolean') {
+    throw new MerchantApiError('商城服务配置响应不完整，请刷新后核对。', 200, 'INVALID_RESPONSE')
+  }
+  return data
+}
+
+export const standardSetupApi = {
+  snapshot: (id: string, signal: AbortSignal) => standardRequest(sdkPath(id), signal),
+  preview: (id: string, draft: object, signal: AbortSignal) => standardRequest(sdkPath(id) + '/preview', signal, 'POST', draft),
+  apply: (id: string, input: object, signal: AbortSignal) => standardRequest(sdkPath(id), signal, 'PUT', input),
+}
 
 export const internalMallServicesApi = createMallServicesApi(requestOps, '/config/malls', setting =>
   new OpsApiError(`内部平台返回的${setting}异常，请稍后重试。`, 200, 'INVALID_RESPONSE'))

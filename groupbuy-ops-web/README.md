@@ -57,3 +57,7 @@ npm run build
 旧商户站点的浏览器访问可保留路径及查询参数并跳转到新域名。旧首页对应新站点的 `/onboarding`，`/login`、`/register`、`/account`、`/onboarding`、`/onboarding/new` 和 `/onboarding/{id}` 继续使用原路径。申请深链会在登录后回到对应页面。跨域后需重新登录。
 
 `npm run check` 可单独检查 TypeScript 和 Vue 模板类型。
+
+### 标准接入向导
+
+外部开发者从「我的商城 → 管理接入 → SDK 标准配置」进入，预览批量生成的地址，确认变更后按需填写独立凭证。保存成功后复制只含占位符的模板。模板中的回调地址用于新开团，切换时需保留原地址以接收在途通知。微服务单独部署时仍可逐项配置。参见 [SDK 工程](../groupbuy-sdk-java/README.md) 和 [OPS 迁移说明](../groupbuy-ops/README.md#sdk-标准配置)。

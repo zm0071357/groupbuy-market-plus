@@ -195,11 +195,11 @@ V1 与 V5 均以 SDK 聚合工程运行。候选兼容工程通过本地 Maven �
 
 **平台仓库**　修改 `W/api/mall-services.ts`、`W/views/developer/DeveloperMallView.vue`、`W/components/developer-malls/MallServicesPanels.vue`。新增同目录 `MallStandardSetup.vue`、`standard-endpoints.ts`。更新 `W/views/portal/PortalDocs.vue`、`PortalFaq.vue`、`groupbuy-ops-web/README.md` 与 `groupbuy-ops/README.md`。保留单项面板。
 
-- [ ] 新增 `groupbuy-ops-web/test/standard-endpoints.test.mjs`，复用 P01 的 paths.json。断言带 /groupbuy/ 前缀不丢路径、不重复斜杠，禁危险路径、越长地址和不匹配端点。模板只有变量名，不能含令牌。
-- [ ] 运行 V4 确认缺少生成与状态处理逻辑时失败。为既有请求封装补充 POST 能力，保持原 PUT 调用类型与行为。
-- [ ] 实现“填写 → 预览差异 → 确认保存 → 重读状态”。预览不发凭证。使用服务端结果决定能否保存。修改草案后失效旧预览，切换商城中止旧读请求。提交超时先重读，HTTP 409/E2005 保留非敏感草案并清空凭证。
-- [ ] V4 通过后实跑 360 和 1360 像素视口、长 URL、全部权限与无权限、键盘焦点、后退刷新和慢响应。核对单独 WEBHOOK_KEY 权限看不到配置向导，内部商城界面无外部向导。分别记录模拟接口和真实 OPS 结果。
-- [ ] 通过后提交 `feat: 引导外部商城使用标准路径接入 SDK`。门户按验证过的版本展示依赖与示例，未获发布授权前不挂不可用下载地址。
+- [x] 新增 `groupbuy-ops-web/test/standard-endpoints.test.mjs`，复用 P01 的 paths.json。断言带 /groupbuy/ 前缀不丢路径、不重复斜杠，禁危险路径、越长地址和不匹配端点。模板只有变量名，不能含令牌。
+- [x] 运行 V4 确认缺少生成与状态处理逻辑时失败。为既有请求封装补充 POST 能力，保持原 PUT 调用类型与行为。
+- [x] 实现“填写 → 预览差异 → 确认保存 → 重读状态”。预览不发凭证。使用服务端结果决定能否保存。修改草案后失效旧预览，切换商城中止旧读请求。提交超时先重读，HTTP 409/E2005 保留非敏感草案并清空凭证。
+- [x] V4 通过后实跑 360 和 1360 像素视口、长 URL、全部权限与无权限、键盘焦点、后退刷新和慢响应。核对单独 WEBHOOK_KEY 权限看不到配置向导，内部商城界面无外部向导。分别记录模拟接口和真实 OPS 结果。
+- [x] 通过后提交 `feat: 引导外部商城使用标准路径接入 SDK`。门户按验证过的版本展示依赖与示例，未获发布授权前不挂不可用下载地址。
 
 ### P12　最小商城闭环和异常演练
 
