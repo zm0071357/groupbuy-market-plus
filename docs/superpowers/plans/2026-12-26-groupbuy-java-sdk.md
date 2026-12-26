@@ -174,11 +174,11 @@ V1 与 V5 均以 SDK 聚合工程运行。候选兼容工程通过本地 Maven �
 
 **SDK 工程**　新增 Starter POM、`B/{GroupBuyAutoConfiguration,GroupBuyProperties,ReceiverMvcConfiguration,ReceiverController,StartupChecks}.java`、`groupbuy-spring-boot-starter/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`。新增 `compatibility/{java-client,boot27,boot34}/pom.xml` 与各自 `src/test/java/groupbuy/compat/ConsumerTest.java`。这些消费工程独立于 SDK 编译单元。
 
-- [ ] 写 `B-test/StarterContextTest.java` 和 `B-test/ReceiverMvcTest.java`。断言默认不暴露路由、纯客户端无需 MVC、商品服务只注册两个路由、开启服务缺少 Bean 或凭证时启动失败并指明配置项。
-- [ ] V1 `groupbuy-spring-boot-starter`，测试 `StarterContextTest,ReceiverMvcTest`，先确认没有自动发现或路由注册时的失败。
-- [ ] 实现本地前缀和公网地址分离、可替换时钟与密钥提供器、按能力条件装配、冲突检查和日志脱敏。禁用功能不实例化其依赖。不能依赖宿主扫描 SDK 包。读取原始请求时校验已知长度和实际读取上限。保留商城安全链，不覆盖宿主响应处理。
-- [ ] `mvn clean install` 后用指定 JVM 分别运行 `mvn -f compatibility/java-client/pom.xml test`、`mvn -f compatibility/boot27/pom.xml test -Dboot.version=2.7.18`、同命令切换 2.7.12 和 `mvn -f compatibility/boot34/pom.xml test`。按设计第 2.3 节记录 JVM、Boot、实际依赖树、启动、调用、验签结果。JDK 8 必须运行实际字节码，不能只验 target。
-- [ ] 通过后提交 `feat: 支持商城按需装配客户端和接收入口`。若单 Starter 的同一制品不能同时运行，先提交兼容性评估，限制对外承诺范围，再决定是否拆适配层。
+- [x] 写 `B-test/StarterContextTest.java` 和 `B-test/ReceiverMvcTest.java`。断言默认不暴露路由、纯客户端无需 MVC、商品服务只注册两个路由、开启服务缺少 Bean 或凭证时启动失败并指明配置项。
+- [x] V1 `groupbuy-spring-boot-starter`，测试 `StarterContextTest,ReceiverMvcTest`，先确认没有自动发现或路由注册时的失败。
+- [x] 实现本地前缀和公网地址分离、可替换时钟与密钥提供器、按能力条件装配、冲突检查和日志脱敏。禁用功能不实例化其依赖。不能依赖宿主扫描 SDK 包。读取原始请求时校验已知长度和实际读取上限。保留商城安全链，不覆盖宿主响应处理。
+- [x] `mvn clean install` 后用指定 JVM 分别运行 `mvn -f compatibility/java-client/pom.xml test`、`mvn -f compatibility/boot27/pom.xml test -Dboot.version=2.7.18`、同命令切换 2.7.12 和 `mvn -f compatibility/boot34/pom.xml test`。按设计第 2.3 节记录 JVM、Boot、实际依赖树、启动、调用、验签结果。JDK 8 必须运行实际字节码，不能只验 target。
+- [x] 通过后提交 `feat: 支持商城按需装配客户端和接收入口`。若单 Starter 的同一制品不能同时运行，先提交兼容性评估，限制对外承诺范围，再决定是否拆适配层。
 
 ### P10　开发者中心预览和整批保存
 
