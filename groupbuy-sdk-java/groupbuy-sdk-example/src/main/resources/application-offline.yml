@@ -1,0 +1,8 @@
+# 仅使用内置模拟平台，签名密钥由本次进程随机生成。
+groupbuy:
+  mall-id: "1000000001"
+  client:
+    api-key: offline-example
+    platform-base-url: https://platform.example.invalid
+  receiver:
+    public-base-url: https://mall.example.invalid/groupbuy

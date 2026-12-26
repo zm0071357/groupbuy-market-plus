@@ -1,0 +1,18 @@
+# 仅限已授权的隔离环境，由本机 HTTPS 反向代理转发。
+server:
+  port: ${EXAMPLE_PORT:18095}
+groupbuy:
+  mall-id: "${GROUPBUY_MALL_ID}"
+  client:
+    api-key: "${GROUPBUY_API_KEY}"
+    platform-base-url: "${GROUPBUY_PLATFORM_URL}"
+  receiver:
+    public-base-url: "${GROUPBUY_PUBLIC_BASE_URL}"
+    global-bearer: true
+    credentials:
+      shop-auth: "${MALL_SHOP_AUTH_TOKEN}"
+      shop-profile: "${MALL_SHOP_PROFILE_TOKEN}"
+      sku-search: "${MALL_SKU_SEARCH_TOKEN}"
+      sku-verify: "${MALL_SKU_VERIFY_TOKEN}"
+    webhook:
+      verification-keys: ["${GROUPBUY_WEBHOOK_KEY}"]

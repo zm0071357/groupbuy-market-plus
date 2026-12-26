@@ -1,0 +1,21 @@
+spring:
+  profiles:
+    default: offline
+  datasource:
+    url: jdbc:h2:mem:groupbuy-example;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: embedded
+server:
+  address: 127.0.0.1
+  port: 0
+groupbuy:
+  enabled: true
+  receiver:
+    enabled: true
+    enabled-endpoints: [shop-auth, shop-profile, sku-search, sku-verify, trade-notify]
+logging:
+  level:
+    root: WARN

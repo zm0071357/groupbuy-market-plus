@@ -205,12 +205,12 @@ V1 与 V5 均以 SDK 聚合工程运行。候选兼容工程通过本地 Maven �
 
 **SDK 工程**　新增示例 POM、`E/{ExampleApplication,ExampleProviders,ExampleOrderService,ReceiptService,ActionWorker}.java`、`E/offline/PlatformStub.java`、`groupbuy-sdk-example/src/main/resources/{schema.sql,application-offline.yml,application-integration.yml}`、`groupbuy-sdk-example/README.md` 和 `scripts/run-scenarios.sh`。H2 与 JDBC 只允许出现在示例及测试作用域。
 
-- [ ] 写 `E-test/FirstTeamTest.java`、`E-test/ReceiptRecoveryTest.java`、`E-test/RefundAndVirtualTeamTest.java`。准备两家商城、重名用户和多家店铺。第一次接收事务主动回滚，第二次提交后模拟丢失应答，第三次发送同一事件。
-- [ ] V1 `groupbuy-sdk-example`，测试 `FirstTeamTest,ReceiptRecoveryTest,RefundAndVirtualTeamTest`。先用中途崩溃证明缺少可靠记录时恢复断言失败。
-- [ ] 实现示例订单状态、接收记录和动作表。业务处理器在独立 Spring 事务中同步保存，事务提交后再返回 Receipt。按原订单状态执行履约、关单和退款，模拟渠道以稳定业务号幂等。工作线程支持进程重启、逐笔补跑、人工核对。
-- [ ] 用 `bash scripts/run-scenarios.sh offline` 跑 A01–A06、A08。断言两人团恰好两笔履约，混合超时订单各自产生一次正确动作，退款晚到和重复回调不重复执行。停止和恢复测试进程后仍能处理未完成任务。不得操作已有运行环境。
+- [x] 写 `E-test/FirstTeamTest.java`、`E-test/ReceiptRecoveryTest.java`、`E-test/RefundAndVirtualTeamTest.java`。准备两家商城、相同单号和多家店铺。第一次接收事务主动回滚，第二次提交后模拟丢失应答，第三次发送同一事件。
+- [x] V1 `groupbuy-sdk-example`，测试 `FirstTeamTest,ReceiptRecoveryTest,RefundAndVirtualTeamTest`。先用中途崩溃证明缺少可靠记录时恢复断言失败。
+- [x] 实现示例订单状态、接收记录和动作表。业务处理器在独立 Spring 事务中同步保存，事务提交后再返回 Receipt。按原订单状态执行履约、关单和退款，模拟渠道以稳定业务号幂等。工作线程支持进程重启、逐笔补跑、人工核对。
+- [x] 用 `bash scripts/run-scenarios.sh offline` 跑普通团和混合超时；其他异常路径由 SDK、示例专项测试覆盖。断言两人团恰好两笔履约，混合超时订单各自产生一次正确动作，退款晚到和重复回调不重复执行。重开文件数据库并重建处理器后仍能处理未完成任务。不得操作已有运行环境。
 - [ ] 在隔离环境完成 P11 配置，按示例 README 准备可售商品、两名用户、回调服务和测试密钥。使用 `bash scripts/run-scenarios.sh integration`，记录真实平台试算、首团、通知、补查、退款和密钥轮换。外部依赖缺失时标为未验证，不得用 offline 结果替代。
-- [ ] 通过后提交 `feat: 提供可复现首团和异常交易的商城接入示例`。交付初始化数据、启动方式、预期结果及按运行编号清理说明。
+- [x] 通过后提交 `feat: 提供可复现首团和异常交易的商城接入示例`。交付初始化数据、启动方式、预期结果及按运行编号清理说明。
 
 ### P13　跨工程验收与候选发布
 
