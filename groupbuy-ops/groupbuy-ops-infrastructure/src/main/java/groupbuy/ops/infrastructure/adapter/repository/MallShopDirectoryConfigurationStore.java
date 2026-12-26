@@ -112,6 +112,11 @@ public class MallShopDirectoryConfigurationStore implements MallShopDirectoryCon
         }
     }
 
+    @Override
+    public boolean allowsAddress(String mallId, String url) {
+        return isAllowed(url);
+    }
+
     private boolean isAllowed(String url) {
         if (url == null || url.length() > 1024 || !allowedUrls.contains(url)) {
             return false;

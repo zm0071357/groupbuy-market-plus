@@ -38,6 +38,10 @@ public class MallSkuConfigurationCase {
         return get(mallId);
     }
 
+    boolean allowsAddress(String mallId, String url) {
+        return configurations.allowsAddress(mallId, url);
+    }
+
     View get(String mallId) {
         return configurations.findView(mallId).orElse(EMPTY);
     }

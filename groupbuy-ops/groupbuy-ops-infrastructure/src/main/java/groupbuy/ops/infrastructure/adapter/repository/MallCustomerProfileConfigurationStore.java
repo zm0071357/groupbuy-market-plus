@@ -84,6 +84,11 @@ public class MallCustomerProfileConfigurationStore implements MallCustomerProfil
         }
     }
 
+    @Override
+    public boolean allowsAddress(String mallId, String url) {
+        return isAllowed(mallId, url);
+    }
+
     private boolean isAllowed(String mallId, String url) {
         if (url == null || url.length() > 1024 || !allowedEntries.contains(mallId + "=" + url)) {
             return false;

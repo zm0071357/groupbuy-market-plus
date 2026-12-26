@@ -127,6 +127,11 @@ public class MallSkuConfigurationStore implements MallSkuConfigurationRepository
         return (verify ? "mall-sku-service-verify" : "mall-sku-service-search") + "\n" + mallId + "\n" + url;
     }
 
+    @Override
+    public boolean allowsAddress(String mallId, String url) {
+        return isAllowed(url);
+    }
+
     private boolean isAllowed(String url) {
         if (url == null || url.length() > 1024 || !allowedUrls.contains(url)) {
             return false;

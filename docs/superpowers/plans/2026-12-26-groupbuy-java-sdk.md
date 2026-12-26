@@ -184,12 +184,12 @@ V1 与 V5 均以 SDK 聚合工程运行。候选兼容工程通过本地 Maven �
 
 **平台仓库**　新增 `OA/api/mall/integration/MallSdkConfigurationApi.java`、`OT/trigger/http/MallSdkConfigurationController.java`、`OC/cases/mall/integration/MallSdkConfigurationCase.java`、`OD/domain/mall/integration/model/valobj/StandardEndpointPlan.java`。在 `OI/infrastructure/adapter/repository/` 复用并抽出 ShopAuthorizationConfigurationStore、MallShopDirectoryConfigurationStore、MallSkuConfigurationStore、MallCustomerProfileConfigurationStore 的纯地址校验能力，通过对应领域仓储暴露只读检查。原单项保存仍使用同一判断。
 
-- [ ] 新增 `OC-test/cases/mall/integration/MallSdkConfigurationCaseTest.java`、`OT-test/trigger/http/MallSdkConfigurationControllerTest.java`、`OX/infrastructure/adapter/repository/MallSdkConfigurationPersistenceTest.java`。断言 GET 不返回凭证，预览无写入，S04 不准入时零写入，第五项写失败后前四项和版本一起回滚。
-- [ ] V3 `MallSdkConfigurationCaseTest,MallSdkConfigurationControllerTest,MallSdkConfigurationPersistenceTest`。确认旧版本、换址无凭证、全局认证下的未选项缺凭证，均能复现失败。
-- [ ] 按第 7.2 节实现 `snapshot(actor,mallId)`、`preview(actor,mallId,draft)`、`apply(actor,mallId,request)`。actor 取自会话。输入与输出显式映射，不将请求 DTO 传入领域，不序列化凭证明文到异常或日志。
-- [ ] 聚合保存只调用一次 withLockedMall，锁内复核 CONFIGURATION、revision 与实际准入。复用已有包内 save 方法和 SKU 成对写逻辑，最后开全局认证，再递增一次版本。不得逐个调用外部 HTTP 保存接口。
-- [ ] 复测版本 7 → 8 的竞争、提交前撤权、切换商城、旧 SKU 共享凭证、S05 省略、S06 不落表、预览后允许列表改变等场景。DTO 被序列化到日志时凭证不得出现。
-- [ ] 通过后提交 `feat: 支持商城标准接入地址预览和原子保存`。
+- [x] 新增 `OC-test/cases/mall/integration/MallSdkConfigurationCaseTest.java`、`OT-test/trigger/http/MallSdkConfigurationControllerTest.java`、`OX/infrastructure/adapter/repository/MallSdkConfigurationPersistenceTest.java`。断言 GET 不返回凭证，预览无写入，S04 不准入时零写入，第五项写失败后前四项和版本一起回滚。
+- [x] V3 `MallSdkConfigurationCaseTest,MallSdkConfigurationControllerTest,MallSdkConfigurationPersistenceTest`。确认旧版本、换址无凭证、全局认证下的未选项缺凭证，均能复现失败。
+- [x] 按第 7.2 节实现 `snapshot(actor,mallId)`、`preview(actor,mallId,draft)`、`apply(actor,mallId,request)`。actor 取自会话。输入与输出显式映射，不将请求 DTO 传入领域，不序列化凭证明文到异常或日志。
+- [x] 聚合保存只调用一次 withLockedMall，锁内复核 CONFIGURATION、revision 与实际准入。复用已有包内 save 方法和 SKU 成对写逻辑，最后开全局认证，再递增一次版本。不得逐个调用外部 HTTP 保存接口。
+- [x] 复测版本 7 → 8 的竞争、提交前撤权、切换商城、旧 SKU 共享凭证、S05 省略、S06 不落表、预览后允许列表改变等场景。DTO 被序列化到日志时凭证不得出现。
+- [x] 通过后提交 `feat: 支持商城标准接入地址预览和原子保存`。
 
 ### P11　标准配置向导与公开接入说明
 
