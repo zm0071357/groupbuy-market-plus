@@ -638,3 +638,7 @@ mvn -f groupbuy-core/pom.xml -DskipTests=false -Dtest='**/unit/**/*Test' -Dsuref
 - 主干分支：`master`
 - 功能分支：`开始日期-功能英文名`，例如 `2025-10-16-refund-order`、`2026-10-27-fix-p0-bugs`，开发完成后合并回 `master`
 - 提交信息：`类型: 中文描述`，例如 `feat: 邀请返利`、`fix: 修正拼团超时退单定时任务的执行频率`
+
+## Java SDK 协议基线
+
+公开 HTTP 契约继续由 Core 和 OPS 定义。[协议样本](../contracts/groupbuy/v1/manifest.json)仅作为测试资源。变更接口时同步维护成功和失败样本、原始回调字节、SHA-256 摘要和 SDK 双向测试。SDK 不负责资金退款、商品库存和订单履约。参见[接入指南](../groupbuy-sdk-java/README.md)。本次商城服务配置版本列位于 OPS 侧，交易回调地址仍以开团时绑定的目标为准。

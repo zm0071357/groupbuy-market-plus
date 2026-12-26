@@ -119,3 +119,15 @@ npm --prefix groupbuy-ops-web run dev
 打开 Vite 输出的地址登录。前端开发代理默认转发到 `http://127.0.0.1:8092`，可用 `GROUPBUY_OPS_API_TARGET` 覆盖。生产环境通过同源代理将 `/platform/api/**`、`/ops/api/**`、`/merchant/api/**` 和 `/workspace/api/**` 转发到 OPS。前端部署见[运营前端说明](groupbuy-ops-web/README.md#构建与部署)。
 
 上线前需用实际商城验证授权、SKU 复核、用户资格查询、支付结果和整团回调，并在目标环境核对排期任务配置。
+
+## Java SDK 候选版
+
+[SDK 工程](groupbuy-sdk-java/README.md)先在本仓库独立构建。平台根 POM 只负责 Core 和 OPS，SDK 的 Maven 聚合工程单独运行。公共构件不引入平台业务模块。用 JDK 17 在仓库根目录运行：
+
+```bash
+mvn -f groupbuy-sdk-java/pom.xml clean install
+bash groupbuy-sdk-java/scripts/verify-contracts.sh
+bash groupbuy-sdk-java/scripts/run-scenarios.sh offline
+```
+
+新库使用 [db/init.sql](db/init.sql)。既有库需先执行 [配置版本迁移](groupbuy-ops/db/migration/2026-12-26-1-sdk-service-config-revision.sql)，升级所有 OPS 写入实例后再发布前端。参见[实施计划](docs/superpowers/plans/2026-12-26-groupbuy-java-sdk.md)和[验证记录](groupbuy-sdk-java/docs/integration-checklist.md)。
