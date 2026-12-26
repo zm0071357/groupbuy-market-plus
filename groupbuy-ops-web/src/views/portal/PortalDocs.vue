@@ -105,11 +105,11 @@ const callbackExamples = [
 
       <section id="java-sdk" aria-labelledby="docs-java-sdk">
         <h2 id="docs-java-sdk">Java SDK 接入</h2>
-        <p>候选版 1.0.0-RC1 与拼团项目同仓维护。先在 <code>groupbuy-sdk-java</code> 目录执行 <code>mvn clean install</code> 安装本地构件。尚未对外发布。</p>
+        <p>候选版 1.0.0-RC2 与拼团项目同仓维护。先在 <code>groupbuy-sdk-java</code> 目录执行 <code>mvn clean install</code> 安装本地构件。尚未对外发布。</p>
         <pre><code>&lt;dependency&gt;
   &lt;groupId&gt;top.xiaoming-programming&lt;/groupId&gt;
   &lt;artifactId&gt;groupbuy-spring-boot-starter&lt;/artifactId&gt;
-  &lt;version&gt;1.0.0-RC1&lt;/version&gt;
+  &lt;version&gt;1.0.0-RC2&lt;/version&gt;
 &lt;/dependency&gt;</code></pre>
         <ol class="docs-steps">
           <li><strong>配置地址</strong><span>在「我的商城 → 管理接入 → SDK 标准配置」填写商城基础地址，预览并保存。模板中填写环境变量名，真实密钥只保存在商城服务端。</span></li>

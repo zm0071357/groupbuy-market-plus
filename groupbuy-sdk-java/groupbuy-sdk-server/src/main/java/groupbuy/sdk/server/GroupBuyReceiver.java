@@ -18,6 +18,7 @@ import static groupbuy.sdk.server.protocol.OutboundResponse.*;
 /** 单商城接收器，按明确注册的本地路径路由，业务查询均在调用线程实时执行。 */
 public final class GroupBuyReceiver {
     private final NotificationDispatcher notifications;
+    private final SimulationDispatcher simulations;
     private final String mallId;
     private final Map<String,Endpoint> routes;
     private final Map<Endpoint,String> credentials;
@@ -29,6 +30,7 @@ public final class GroupBuyReceiver {
     private GroupBuyReceiver(Builder builder) {
         mallId = builder.mallId;
         notifications = builder.notifications;
+        simulations = builder.simulations;
         authorization = builder.authorization;
         shops = builder.shops;
         sku = builder.sku;
@@ -38,6 +40,7 @@ public final class GroupBuyReceiver {
         for (Endpoint e : builder.enabled) {
             String path = builder.paths.getOrDefault(e, e.getPath());
             require(path.matches("(?:/[A-Za-z0-9_-]+)+") && registered.put(path,e) == null, "端点路径 " + e.getKey());
+            require((e == Endpoint.SIMULATION) == Endpoint.SIMULATION.getPath().equals(path), "测试路由不可复用");
             require(available(e), "缺少业务实现 " + e.getKey());
         }
         routes = Collections.unmodifiableMap(registered);
@@ -45,6 +48,7 @@ public final class GroupBuyReceiver {
 
     private boolean available(Endpoint e) {
         switch (e) {
+            case SIMULATION: return simulations != null;
             case NOTIFY: return notifications != null;
             case AUTH: return authorization != null;
             case PROFILE: return shops != null;
@@ -63,6 +67,7 @@ public final class GroupBuyReceiver {
         if (endpoint == null) return text(404,"NOT_FOUND");
         if (!endpoint.method().equals(request.getMethod())) return text(405,"METHOD_NOT_ALLOWED");
         if (request.size() > endpoint.requestLimit()) return text(413,"BODY_TOO_LARGE");
+        if (endpoint == Endpoint.SIMULATION) return simulations.dispatch(request);
         if (endpoint == Endpoint.NOTIFY) return notifications.dispatch(request);
         String token = credentials.get(endpoint);
         if (token != null && !matches(token, request.single("Authorization"))) return text(401,"UNAUTHORIZED");
@@ -146,6 +151,14 @@ public final class GroupBuyReceiver {
         private final Map<Endpoint,String> paths = new EnumMap<>(Endpoint.class);
         private final Map<Endpoint,String> credentials = new EnumMap<>(Endpoint.class);
         private final Set<Endpoint> enabled = EnumSet.noneOf(Endpoint.class);
+        private SimulationDispatcher simulations;
+
+        /** 仅显式启用的测试入口接收模拟事件。 */
+        public Builder simulations(SimulationHandler handler, WebhookVerifier verifier) {
+            simulations = new SimulationDispatcher(mallId,handler,verifier);
+            enabled.add(Endpoint.SIMULATION);
+            return this;
+        }
         private NotificationDispatcher notifications;
         public Builder notifications(TradeNotificationHandler handler, WebhookVerifier verifier) {
             notifications = new NotificationDispatcher(mallId,handler,verifier);
@@ -164,7 +177,7 @@ public final class GroupBuyReceiver {
         public Builder only(Set<Endpoint> chosen) { enabled.clear(); enabled.addAll(chosen); return this; }
         public Builder path(Endpoint e, String path) { paths.put(e, path); return this; }
         public Builder bearer(Endpoint e, String token) {
-            require(e != Endpoint.NOTIFY && token != null && token.length() >= 32 && token.length() <= 512
+            require(e != Endpoint.NOTIFY && e != Endpoint.SIMULATION && token != null && token.length() >= 32 && token.length() <= 512
                     && token.matches("[A-Za-z0-9._~+/-]+=*"), "Bearer " + e.getKey());
             credentials.put(e,token);
             return this;

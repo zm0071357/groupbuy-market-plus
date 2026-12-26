@@ -6,6 +6,7 @@ import groupbuy.sdk.observe.SdkObserver;
 import groupbuy.sdk.protocol.Checks;
 import groupbuy.sdk.server.GroupBuyReceiver;
 import groupbuy.sdk.server.notify.TradeNotificationHandler;
+import groupbuy.sdk.server.notify.SimulationHandler;
 import groupbuy.sdk.server.protocol.Endpoint;
 import groupbuy.sdk.server.provider.*;
 import groupbuy.sdk.server.security.WebhookKeyProvider;
@@ -49,6 +50,7 @@ public class GroupBuyAutoConfiguration {
     GroupBuyReceiver groupBuyReceiver(GroupBuyProperties properties, ObjectProvider<AuthorizationProvider> auth,
             ObjectProvider<ShopDirectoryProvider> directory, ObjectProvider<SkuProvider> sku,
             ObjectProvider<CustomerEligibilityProvider> customer, ObjectProvider<TradeNotificationHandler> notifications,
+            ObjectProvider<SimulationHandler> simulations,
             ObjectProvider<WebhookKeyProvider> keys, ObjectProvider<Clock> clocks) {
         GroupBuyProperties.Receiver r = properties.getReceiver();
         GroupBuyReceiver.Builder receiver = GroupBuyReceiver.builder(properties.getMallId());
@@ -60,7 +62,7 @@ public class GroupBuyAutoConfiguration {
             Endpoint endpoint = Endpoint.named(key);
             Checks.require(active.add(endpoint), "enabled-endpoints 重复项 " + key);
             receiver.path(endpoint, r.getPaths().getOrDefault(key, endpoint.getPath()));
-            if (endpoint != Endpoint.NOTIFY && (r.isGlobalBearer() || Boolean.TRUE.equals(r.getBearerEnabled().get(key)))) {
+            if (endpoint != Endpoint.NOTIFY && endpoint != Endpoint.SIMULATION && (r.isGlobalBearer() || Boolean.TRUE.equals(r.getBearerEnabled().get(key)))) {
                 receiver.bearer(endpoint, r.getCredentials().get(key));
             }
             switch (endpoint) {
@@ -68,6 +70,14 @@ public class GroupBuyAutoConfiguration {
                 case PROFILE: receiver.shops(directory.getIfAvailable()); break;
                 case SEARCH: case VERIFY: receiver.sku(sku.getIfAvailable()); break;
                 case CUSTOMER: receiver.customer(customer.getIfAvailable()); break;
+                case SIMULATION:
+                    SimulationHandler simulation = simulations.getIfAvailable();
+                    Checks.require(simulation != null, "trade-test 必须提供隔离的测试处理器");
+                    GroupBuyProperties.Webhook testConfig = r.getWebhook();
+                    receiver.simulations(simulation, new WebhookVerifier(
+                            keys.getIfAvailable(() -> testConfig::getVerificationKeys),
+                            clocks.getIfAvailable(Clock::systemUTC), testConfig.getMaxClockSkewSeconds()));
+                    break;
                 case NOTIFY:
                     GroupBuyProperties.Webhook webhook = r.getWebhook();
                     WebhookKeyProvider source = keys.getIfAvailable(() -> webhook::getVerificationKeys);

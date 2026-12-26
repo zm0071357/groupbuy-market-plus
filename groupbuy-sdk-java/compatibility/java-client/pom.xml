@@ -6,7 +6,7 @@
     <version>1.0.0</version>
     <properties>
         <boot.version>2.7.18</boot.version>
-        <sdk.version>1.0.0-RC1</sdk.version>
+        <sdk.version>1.0.0-RC2</sdk.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
     <dependencyManagement>

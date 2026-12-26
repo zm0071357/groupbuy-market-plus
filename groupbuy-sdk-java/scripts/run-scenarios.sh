@@ -16,6 +16,6 @@ case "$mode" in
     ;;
   *) echo "用法：bash scripts/run-scenarios.sh offline 或 integration" >&2; exit 2 ;;
 esac
-jar=groupbuy-sdk-example/target/groupbuy-sdk-example-1.0.0-RC1.jar
+jar=groupbuy-sdk-example/target/groupbuy-sdk-example-1.0.0-RC2.jar
 if [[ ! -f "$jar" ]]; then echo "请在 groupbuy-sdk-java 执行 mvn clean package" >&2; exit 2; fi
 exec java -jar "$jar" --spring.profiles.active="$mode"

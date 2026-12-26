@@ -40,6 +40,15 @@ public final class WebhookVerifier {
 
     /** 时间戳文本、单个换行、原始正文，不做 JSON 重新序列化。 */
     public boolean verify(InboundRequest request) {
+        return !request.getHeaders().containsKey("X-GroupBuy-Test") && verify(request, false);
+    }
+
+    /** 测试回调使用独立的带前缀签名，不能作为正式通知重放。 */
+    public boolean verifySimulation(InboundRequest request) {
+        return "v1".equals(request.single("X-GroupBuy-Test")) && verify(request, true);
+    }
+
+    private boolean verify(InboundRequest request, boolean test) {
         String time = request.single("X-GroupBuy-Timestamp");
         String hex = request.single("X-GroupBuy-Signature");
         String event = request.single("X-GroupBuy-Event-Id");
@@ -54,6 +63,7 @@ public final class WebhookVerifier {
             for (byte[] key : snapshot()) {
                 Mac mac = Mac.getInstance("HmacSHA256");
                 mac.init(new SecretKeySpec(key, "HmacSHA256"));
+                if (test) mac.update("GROUPBUY_TEST_V1\n".getBytes(StandardCharsets.UTF_8));
                 mac.update(time.getBytes(StandardCharsets.UTF_8));
                 mac.update((byte)10);
                 valid |= MessageDigest.isEqual(signature, mac.doFinal(body));

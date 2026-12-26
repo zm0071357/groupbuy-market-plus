@@ -1,6 +1,6 @@
 # 团一团 Java SDK
 
-版本 `1.0.0-RC1`，面向开放平台 HTTPS 商城。代码暂与拼团平台同仓，SDK 使用自己的 Maven 聚合工程，不引入平台内部模块。平台根 POM 的构建范围保持不变。
+版本 `1.0.0-RC2`，面向开放平台 HTTPS 商城。代码暂与拼团平台同仓，SDK 使用自己的 Maven 聚合工程，不引入平台内部模块。平台根 POM 的构建范围保持不变。
 
 ## 一次运行最小商城
 
@@ -30,7 +30,7 @@ bash scripts/run-scenarios.sh offline
 <dependency>
     <groupId>top.xiaoming-programming</groupId>
     <artifactId>groupbuy-spring-boot-starter</artifactId>
-    <version>1.0.0-RC1</version>
+    <version>1.0.0-RC2</version>
 </dependency>
 ```
 
@@ -121,3 +121,9 @@ groupbuy:
 ## 本地候选包
 
 完成消费矩阵和协议校验后，在本目录执行 `bash scripts/package-rc.sh`。制品位于 `target/release/`，包含独立的最小商城 JAR、四个公共构件及源码 JAR、父 POM、测试源码、原始契约和 SHA256SUMS。该脚本只做本地封装，不发布到远程仓库。
+
+## 专用联调通知入口（RC2）
+
+仅在测试接收环境将 `trade-test` 加入 `groupbuy.receiver.enabled-endpoints`，提供独立的 `SimulationHandler` Bean，并使用本商城的回调验签密钥。默认未开启。推荐使用独立测试主机，标准接收路径为 `/groupbuy/trade/test-notify`。处理器只写隔离测试记录，不得调用正式业务处理器。返回 true 后 SDK 应答纯文本 `test-success`。该应答只说明模拟消息已被测试处理器接收。
+
+模拟请求带 `X-GroupBuy-Test: v1`，签名输入按 UTF-8 编码的 `GROUPBUY_TEST_V1`、换行、Unix 秒、换行、原始正文依次拼接。签名头与正式回调同名，签名域不同。模拟体 type 固定 TEST_ONLY，事件号和所有合成订单号以 TEST_ 开头，不携带真实订单。正式路由拒绝测试头和测试签名，测试路由绝不转发至 TradeNotificationHandler。仅启用正式回调的商城保持原有行为。

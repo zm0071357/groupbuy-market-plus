@@ -11,6 +11,7 @@ public enum Endpoint {
     SEARCH("sku-search", "/sku/search", 512),
     VERIFY("sku-verify", "/sku/verify", 512),
     CUSTOMER("customer-eligibility", "/customer/eligibility", 512),
+    SIMULATION("trade-test", "/trade/test-notify", 0),
     NOTIFY("trade-notify", "/trade/notify", 0);
 
     private final String key, path;
