@@ -46,6 +46,8 @@ class DeveloperLogsTest {
         assertTrue(checks.get(2).passed());
         assertFalse(checks.get(4).required());
         assertNull(dao.checks("a",8,Instant.EPOCH).get(2).passed());
+        assertNotNull(dao.lastAuthenticatedCall("a",Instant.EPOCH));
+        assertNull(dao.lastAuthenticatedCall("c",Instant.EPOCH));
         var scope = new Filter(null,null,null,null,"OUT_TRADE_NO","same",0,20,Instant.EPOCH);
         assertEquals(List.of("r3","r2","r1"),dao.list("a",scope,"T1",List.of("same")).stream().map(Call::requestId).toList());
         assertEquals(1,dao.list("a",new Filter("API",null,true,false,null,null,2,10,Instant.EPOCH),null,List.of()).size());

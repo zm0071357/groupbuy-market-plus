@@ -31,6 +31,11 @@
             <arg column="created_at" javaType="java.time.Instant"/>
         </constructor>
     </resultMap>
+    <!-- 接口日志仅在商城身份已通过校验后生成，不把“生成接口密钥”等同于“已联通”。 -->
+    <select id="lastAuthenticatedCall" resultType="java.time.Instant" timeout="2">
+        SELECT created_at FROM developer_call_log WHERE mall_id=#{mall} AND kind='API'
+          AND created_at &gt;= #{since} ORDER BY id DESC LIMIT 1
+    </select>
     <insert id="insert" timeout="2">
         INSERT INTO developer_call_log (mall_id,kind,operation,request_id,test_mode,config_revision,succeeded,code,http_status,elapsed_ms)
         SELECT mall_id,'SERVICE',#{result.operation},#{result.requestId},

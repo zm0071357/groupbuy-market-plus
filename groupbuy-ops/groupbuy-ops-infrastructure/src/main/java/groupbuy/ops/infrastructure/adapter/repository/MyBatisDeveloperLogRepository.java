@@ -47,6 +47,9 @@ public class MyBatisDeveloperLogRepository implements DeveloperLogRepository, Di
         long count = dropped.incrementAndGet();
         if (count % 100 == 1) log.warn("开发者服务日志写入失败 count={} reason={}",count,ex.getClass().getSimpleName());
     }
+    @Override public Instant lastAuthenticatedCall(String id) {
+        return dao.lastAuthenticatedCall(id,Instant.now().minus(days,ChronoUnit.DAYS));
+    }
     @Override public List<Check> checks(String id,long revision) {
         return dao.checks(id,revision,Instant.now().minus(days,ChronoUnit.DAYS));
     }

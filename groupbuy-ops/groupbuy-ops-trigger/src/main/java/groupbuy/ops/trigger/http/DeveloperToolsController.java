@@ -27,7 +27,7 @@ public class DeveloperToolsController implements DeveloperToolsApi {
 
     @Override public ResponseEntity<Response<Readiness>> readiness(String id) {
         var status = integration.readiness(actor(),id);
-        return result(new Readiness(status.signingReady(),status.testConfigured(),status.testApproved(),
+        return result(new Readiness(status.signingReady(),status.testConfigured(),status.testApproved(),status.lastAuthenticatedAt(),
                 status.checks().stream().map(c -> new Check(c.operation(),c.configured(),c.required(),c.passed(),c.code(),c.checkedAt())).toList()));
     }
 

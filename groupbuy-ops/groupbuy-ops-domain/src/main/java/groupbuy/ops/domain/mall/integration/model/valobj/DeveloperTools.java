@@ -16,7 +16,7 @@ public final class DeveloperTools {
     public record ProfileCheck(Integer httpStatus,String code,List<String> fields) {}
     public record Step(String eventId,String action,List<String> orders,int httpStatus,String code,long elapsedMs) {}
     public record Check(String operation,boolean configured,boolean required,Boolean passed,String code,Instant checkedAt) {}
-    public record Readiness(boolean signingReady,boolean testConfigured,boolean testApproved,List<Check> checks) {}
+    public record Readiness(boolean signingReady,boolean testConfigured,boolean testApproved,Instant lastAuthenticatedAt,List<Check> checks) {}
     public record Call(long id,String kind,String operation,String requestId,String relatedId,
                        boolean testMode,boolean succeeded,String code,Integer httpStatus,int elapsedMs,Integer attempt,
                        String outTradeNo,String orderId,String teamId,String eventId,Instant createdAt) {}

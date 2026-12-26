@@ -57,6 +57,15 @@ class DeveloperIntegrationCaseTest {
         verify(core).profile("a","person");
     }
 
+    @Test void readinessUsesOnlyRecentUsageOfCurrentMallAndDoesNotDiscloseTestAddress() {
+        when(core.status("a")).thenReturn(new State(true,true,true,"https://private.test/trade/test-notify"));
+        when(logs.lastAuthenticatedCall("a")).thenReturn(java.time.Instant.EPOCH);
+        var status = service.readiness(3,"a");
+        assertEquals(java.time.Instant.EPOCH,status.lastAuthenticatedAt());
+        assertFalse(status.toString().contains("private.test"));
+        verify(access).requirePermission("a",3,INTEGRATION);
+    }
+
     @Test void invalidRequestsDoNotReachMall() {
         for (String type : List.of("OTHER","SKU_VERIFY","SHOP_AUTH","CUSTOMER")) {
             assertThrows(MerchantException.class, () -> service.probe(12,"mall",

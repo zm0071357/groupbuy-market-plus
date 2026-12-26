@@ -33,7 +33,7 @@ public class DeveloperIntegrationCase {
     public Readiness readiness(long actor,String id) {
         access.requirePermission(id,actor,INTEGRATION);
         var status = core.status(id);
-        return new Readiness(status.signingReady(),status.testConfigured(),status.testApproved(),
+        return new Readiness(status.signingReady(),status.testConfigured(),status.testApproved(),logs.lastAuthenticatedCall(id),
                 logs.checks(id,malls.serviceConfigRevision(id)));
     }
 
