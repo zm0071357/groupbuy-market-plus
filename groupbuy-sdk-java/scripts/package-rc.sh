@@ -58,6 +58,7 @@ with ZipFile(out,'w',ZIP_DEFLATED) as archive:
         add('sources/'+str(path.relative_to('..')),path)
     for path in sorted(Path('../docs/superpowers').glob('*/2026-12-26-groupbuy-java-sdk*.md')):
         add('sources/'+str(path.relative_to('..')),path)
+    add('sources/docs/developer-tools.md','../docs/developer-tools.md')
     add('sources/groupbuy-ops-web/src/views/portal/verify-notification.mjs','../groupbuy-ops-web/src/views/portal/verify-notification.mjs')
     archive.writestr('SHA256SUMS','\n'.join(manifest)+'\n')
 with ZipFile(out) as archive:

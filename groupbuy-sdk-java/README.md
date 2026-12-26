@@ -127,3 +127,9 @@ groupbuy:
 仅在测试接收环境将 `trade-test` 加入 `groupbuy.receiver.enabled-endpoints`，提供独立的 `SimulationHandler` Bean，并使用本商城的回调验签密钥。默认未开启。推荐使用独立测试主机，标准接收路径为 `/groupbuy/trade/test-notify`。处理器只写隔离测试记录，不得调用正式业务处理器。返回 true 后 SDK 应答纯文本 `test-success`。该应答只说明模拟消息已被测试处理器接收。
 
 模拟请求带 `X-GroupBuy-Test: v1`，签名输入按 UTF-8 编码的 `GROUPBUY_TEST_V1`、换行、Unix 秒、换行、原始正文依次拼接。签名头与正式回调同名，签名域不同。模拟体 type 固定 TEST_ONLY，事件号和所有合成订单号以 TEST_ 开头，不携带真实订单。正式路由拒绝测试头和测试签名，测试路由绝不转发至 TradeNotificationHandler。仅启用正式回调的商城保持原有行为。
+
+## RC2 试算关联
+
+从 `Trial.getTrialRequestId()` 读取平台返回的可选编号，商城保存后传给 `OpenRequest.builder().trialRequestId(...)`、`JoinRequest.builder().trialRequestId(...)` 或 `InviteJoinRequest.builder().trialRequestId(...)`。不要用用户 ID、订单号或客户端生成的随机编号代替平台试算编号。未传时不影响原交易，追踪页面无法把未关联的试算自动归入后续订单。正式开团禁止使用专用测试通知路径。
+
+独立接收进程的启动方式见 [test-notify 模式](groupbuy-sdk-example/README.md#rc2-专用测试回调进程)，完整配置见[平台开发者工具说明](../docs/developer-tools.md)。

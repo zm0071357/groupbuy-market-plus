@@ -17,3 +17,13 @@
 2. 在安全配置中注入 `GROUPBUY_MALL_ID`、`GROUPBUY_PLATFORM_URL`、`GROUPBUY_API_KEY`、`GROUPBUY_PUBLIC_BASE_URL`（包含 /groupbuy）、`GROUPBUY_WEBHOOK_KEY`。配置四个独立的令牌 `MALL_SHOP_AUTH_TOKEN`、`MALL_SHOP_PROFILE_TOKEN`、`MALL_SKU_SEARCH_TOKEN`、`MALL_SKU_VERIFY_TOKEN`。如需测试示例员工，设置 `EXAMPLE_EMPLOYEE_SESSION` 并使用 `staff-01`，未配置时授权核验拒绝。
 3. 确认接收端和平台启用的签名密钥一致，核实隔离环境后再设置 `GROUPBUY_CONFIRM_ISOLATED=YES`。执行脚本，等待真实成团通知并补查，两笔均履约才成功。等待上限 90 秒。此路径只自动演练正常首团，超时、轮换、完整售后和旧团地址切换按联调清单单独验证。
 4. 记录运行编号，平台测试订单以该编号为前缀。失败后先查原订单和平台投递状态，未处理完的事件必须由持续可用的测试接收服务处理。不要把临时示例部署成长期通知端点。只清理本次测试数据。
+
+## RC2 专用测试回调进程
+
+在第三方商城的隔离测试环境中，先通过安全方式注入 `GROUPBUY_MALL_ID` 和当前商城的 `GROUPBUY_WEBHOOK_KEY`，然后在 SDK 根目录执行：
+
+```bash
+bash scripts/run-scenarios.sh test-notify
+```
+
+该模式常驻本机 `127.0.0.1:18096`，端口可用 EXAMPLE_PORT 覆盖。用商城测试网关将获准的 HTTPS 目标转发至 `/groupbuy/trade/test-notify`，不得改写原始正文或丢失测试头。此模式不装配交易客户端、正式交易处理器、订单服务或数据源。日志只展示合成事件编号、动作和接收状态。演示用内存窗口最多保留最近 1000 个编号，重启后清空，不能替代真实交易持久化。重复模拟事件会显示“首次接收”和“重复接收”。其余演练模式与此模式独立运行。

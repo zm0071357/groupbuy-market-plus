@@ -131,3 +131,9 @@ bash groupbuy-sdk-java/scripts/run-scenarios.sh offline
 ```
 
 新库使用 [db/init.sql](db/init.sql)。既有库需先执行 [配置版本迁移](groupbuy-ops/db/migration/2026-12-26-1-sdk-service-config-revision.sql)，升级所有 OPS 写入实例后再发布前端。参见[实施计划](docs/superpowers/plans/2026-12-26-groupbuy-java-sdk.md)和[验证记录](groupbuy-sdk-java/docs/integration-checklist.md)。
+
+## 第四、五批开发者工具
+
+外部开发者从「我的商城 → 管理接入」进入联调中心、交易追踪和调用日志。五类查询复用已配置的商城服务，九类模拟场景只发往获准的独立测试入口。实际交易的通知重试仍由平台运营处理。
+
+已有数据库先应用[开发者工具迁移](groupbuy-core/db/migration/2026-12-26-2-developer-tools.sql)，再依次部署 Core、OPS 和前端。新库使用 [db/init.sql](db/init.sql)。查询、回调隔离和日志保留详见[联调中心与交易追踪说明](docs/developer-tools.md)。Java SDK 1.0.0-RC2 提供专用接收进程和可选的试算日志关联编号，原生 HTTPS 仍可用。

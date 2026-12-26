@@ -299,3 +299,9 @@ HTTP 回归使用 H2 的 MySQL 兼容模式和独立内存会话适配，覆盖�
 仅外部商城负责人和拥有 `CONFIGURATION` 的成员能调用 `/merchant/api/v1/developer-malls/{mallId}/sdk-configuration`。GET 返回脱敏快照和十进制字符串 revision。POST 子路径 `/preview` 仅核对当前 OPS 实例的目标允许列表和凭证规则，禁止提交凭证。PUT 基础路径按预览的 revision 与草案重新检查，另传 credentials 对象，键集合必须与 REPLACE 一致。scope、会话和权限由服务端确定。字段及样例见[技术设计第 7 节](../docs/superpowers/specs/2026-12-26-groupbuy-java-sdk-design.md)。
 
 旧页面返回 E2005 时先刷新。保存超时先重读，勿自动重交。批量写入、全局认证和版本递增处于同一事务，五种原有单项编辑也会推进版本。未选择用户资格时保留既有配置。回调 URL 仅用于 SDK 开团时绑定。允许列表、加密配置和目标服务的实际可用性需要在隔离环境分别核对。
+
+## 外部商城联调和日志
+
+联调、日志和测试地址登记分别需要 INTEGRATION、LOGS、CONFIGURATION。负责人拥有本商城全部权限。以当前会话的商城成员关系为准。只在 OPS 侧显示测试输入的字段说明和返回摘要，不记录凭证、用户资料或原始请求。五项查询采用已登记的接口。模拟交易请求只接受列举的场景，不接受回调地址、正文或订单号。
+
+升级前先执行 [Core 共享库增量](../groupbuy-core/db/migration/2026-12-26-2-developer-tools.sql)，升级 Core 后再发布 OPS。配置 `GROUPBUY_DEVELOPER_LOG_DAYS` 与 Core 保持一致。接口清单、地址允许列表、版本失效与回滚方式见[联调与追踪说明](../docs/developer-tools.md)。

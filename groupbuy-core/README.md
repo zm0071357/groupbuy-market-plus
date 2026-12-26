@@ -642,3 +642,11 @@ mvn -f groupbuy-core/pom.xml -DskipTests=false -Dtest='**/unit/**/*Test' -Dsuref
 ## Java SDK 协议基线
 
 公开 HTTP 契约继续由 Core 和 OPS 定义。[协议样本](../contracts/groupbuy/v1/manifest.json)仅作为测试资源。变更接口时同步维护成功和失败样本、原始回调字节、SHA-256 摘要和 SDK 双向测试。SDK 不负责资金退款、商品库存和订单履约。参见[接入指南](../groupbuy-sdk-java/README.md)。本次商城服务配置版本列位于 OPS 侧，交易回调地址仍以开团时绑定的目标为准。
+
+## 开发者诊断
+
+已有 MySQL 8 执行 [2026-12-26-2-developer-tools.sql](db/migration/2026-12-26-2-developer-tools.sql)，新增独立测试目标、通知查询索引及调用日志表。与 OPS 共用数据库。所有实例配置相同的 `GROUPBUY_DEVELOPER_LOG_DAYS`（1–365 天，默认 30），由 Core 定时清理。部署后按商城在 Core 配置 `GROUPBUY_MALL_TEST_WEBHOOK_ALLOWED_URLS`，只有已批准并由配置成员登记的完整地址才能接收模拟事件，未配置则禁用模拟发送。两个参数均于启动时读取。
+
+商城试算响应新增可选 `trialRequestId`，锁单可透传，不改变业务和幂等判定。正式开团拒绝路径以 `/trade/test-notify` 结尾的测试地址，不能将旧团的地址修改为联调目标。上线前先核对存量正式目标没有占用保留路径。实际调用只记录经过认证的固定操作，日志异步入库，不能用作财务或投递的最终凭证。管理 API 位于受保护的 `/admin/group-buy/malls/{mallId}/diagnostics`，只允许通过 OPS 的 EXTERNAL 范围调用，不能直接开放给商城。
+
+[开发者接口、签名协议、排障与回退](../docs/developer-tools.md)
