@@ -134,11 +134,11 @@ V1 与 V5 均以 SDK 聚合工程运行。候选兼容工程通过本地 Maven �
 
 **SDK 工程**　扩展 GroupBuyClient 及实现，新增 `C/workspace/WorkspaceOperations.java`、`K/model/{LaunchRequest,Launch,TagQuery,TagPage}.java`。
 
-- [ ] 写 `C-test/WorkspaceClientTest.java`。断言两类跳转互斥，成功响应 HTTP 201、60 秒，标签 limit=100 可用、101 拒绝，游标保留原值，末页为 null。
-- [ ] V1 `groupbuy-sdk-client`，测试 `WorkspaceClientTest`，确认特殊响应状态未被正确处理。
-- [ ] 实现 C01、C02，区分授权失效、员工无权和平台不可用。客户端不保存单点登录凭证、不自动打开浏览器。禁止在 toString、异常和访问日志输出完整跳转地址。
-- [ ] 复测一次性链接超时不重发、运营请求误带店铺号被拒绝。对照 P01 清单核实全部 12 项能力。
-- [ ] 通过后提交 `feat: 支持商城工作台授权跳转和人群标签查询`。
+- [x] 写 `C-test/WorkspaceClientTest.java`。断言两类跳转互斥，成功响应 HTTP 201、60 秒，标签 limit=100 可用、101 拒绝，游标保留原值，末页为 null。
+- [x] V1 `groupbuy-sdk-client`，测试 `WorkspaceClientTest`，确认特殊响应状态未被正确处理。
+- [x] 实现 C01、C02，区分授权失效、员工无权和平台不可用。客户端不保存单点登录凭证、不自动打开浏览器。禁止在 toString、异常和访问日志输出完整跳转地址。
+- [x] 复测一次性链接超时不重发、运营请求误带店铺号被拒绝。对照 P01 清单核实全部 12 项能力。
+- [x] 通过后提交 `feat: 支持商城工作台授权跳转和人群标签查询`。
 
 ### P06　接收商城查询并提供五条标准路由
 

@@ -140,6 +140,35 @@ final class DefaultGroupBuyClient implements GroupBuyClient {
         return send(Operation.SKIP, "/trade/skip_group", q, SkipResult.class);
     }
 
+    @Override public Launch launch(LaunchRequest q) {
+        id(q.getOperatorId(), 128, "operatorId");
+        id(q.getMallSessionId(), 128, "mallSessionId");
+        if ("MALL_OPERATIONS".equals(q.getScope())) require(q.getExternalShopId() == null, "externalShopId");
+        else {
+            require(q.getScope() == null || "SHOP".equals(q.getScope()), "scope");
+            shop(q.getExternalShopId());
+        }
+        return send(Operation.LAUNCH, "/open/v1/group-buy/shop-sso/launches", q, Launch.class);
+    }
+
+    @Override public TagPage listTags(TagQuery q) {
+        int limit = q.getLimit() == null ? 20 : q.getLimit();
+        require(limit > 0 && limit <= 100, "limit");
+        StringBuilder path = new StringBuilder("/open/v1/group-buy/audience-tags?limit=").append(limit);
+        String keyword = q.getKeyword();
+        if (keyword != null) {
+            require(keyword.codePointCount(0, keyword.length()) <= 128
+                    && keyword.codePoints().noneMatch(Character::isISOControl), "keyword");
+            path.append("&keyword=").append(encode(keyword));
+        }
+        if (q.getCursor() != null) {
+            require(q.getCursor().matches("[0-9]{1,19}")
+                    && new java.math.BigInteger(q.getCursor()).bitLength() < 64, "cursor");
+            path.append("&cursor=").append(q.getCursor());
+        }
+        return send(Operation.TAGS, path.toString(), null, TagPage.class);
+    }
+
     private void shop(String value) { id(value, 128, "merchantId"); }
     private void shortId(String value, String field) { require(id(value, 32, field).length() <= 32, field); }
 
@@ -147,6 +176,7 @@ final class DefaultGroupBuyClient implements GroupBuyClient {
         LOCK("POST", false, true), PAYMENT("POST", false, true), ORDER("GET", true, false),
         REFUND("POST", false, false), REPORT("POST", false, true), TEAM("POST", true, false),
         INVITE("POST", false, false), BALANCE("GET", true, false), SKIP("POST", false, false),
+        LAUNCH("POST", false, false), TAGS("GET", true, false),
         TRIAL("POST", true, false);
         final String method;
         final boolean read, replay;
@@ -201,7 +231,7 @@ final class DefaultGroupBuyClient implements GroupBuyClient {
                     throw new GroupBuyException(BUSINESS, op.name(), status, code, requestId,
                             attempts, REJECTED, "E0059".equals(code) ? RETRY_LATER : NONE);
                 }
-                if (status == 200 && "0000".equals(code)) {
+                if (status == (op == Operation.LAUNCH ? 201 : 200) && "0000".equals(code)) {
                     try {
                         if (type == Void.class) return null;
                         T data = JsonCodec.data(raw, type);
@@ -214,7 +244,7 @@ final class DefaultGroupBuyClient implements GroupBuyClient {
             }
             throw new GroupBuyException(unreadable ? PROTOCOL : TRANSPORT, op.name(), status, code, requestId,
                     attempts, attempts == 0 ? NOT_SENT : op.read ? READ_FAILED : UNKNOWN,
-                    op.read ? RETRY_LATER : op == Operation.INVITE ? RECONCILE : QUERY_ORDER);
+                    op.read ? RETRY_LATER : (op == Operation.INVITE || op == Operation.LAUNCH) ? RECONCILE : QUERY_ORDER);
         } finally {
             try { observer.completed(op.name(), requestId, attempts, code, elapsed(start)); }
             catch (RuntimeException ignored) { /* 监控异常不能改变已提交的交易结果。 */ }
@@ -238,6 +268,9 @@ final class DefaultGroupBuyClient implements GroupBuyClient {
         if (value instanceof SkipBalance) return ((SkipBalance) value).getAvailable() != null;
         if (value instanceof SkipResult) return ((SkipResult) value).getTeamId() != null
                 && Integer.valueOf(4).equals(((SkipResult) value).getOrderStatus());
+        if (value instanceof TagPage) return ((TagPage) value).getItems() != null;
+        if (value instanceof Launch) return ((Launch) value).getLaunchUrl() != null
+                && Integer.valueOf(60).equals(((Launch) value).getExpiresInSeconds());
         if (value instanceof Trial) return ((Trial) value).getActivityId() != null;
         return true;
     }

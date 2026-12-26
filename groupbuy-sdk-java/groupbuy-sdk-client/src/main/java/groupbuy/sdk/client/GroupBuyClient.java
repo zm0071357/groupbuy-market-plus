@@ -37,6 +37,11 @@ public interface GroupBuyClient extends Closeable {
     /** 对原已付款订单申请免拼。 */
     SkipResult useSkip(SkipRequest request);
 
+    /** 申请一次性的商城运营或店铺工作区跳转。 */
+    Launch launch(LaunchRequest request);
+    /** 分页查询人群标签。 */
+    TagPage listTags(TagQuery query);
+
     /** 应用启动时配置，不接受消费者传入的凭证和目标地址。 */
     final class Builder {
         String mallId, apiKey, base, callback;
