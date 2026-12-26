@@ -15,6 +15,7 @@ const sections = [
   { id: 'first-team', title: '完成第一笔拼团' },
   { id: 'trade', title: '拼团交易' },
   { id: 'webhooks', title: '结果回调与验签' },
+  { id: 'developer-tools', title: '联调与排查' },
   { id: 'errors', title: '订单状态与异常处理' },
 ]
 
@@ -260,6 +261,15 @@ Content-Type: application/json</code></pre>
           <pre><code>{{ verificationCode }}</code></pre>
         </details>
         <p>通知最多自动投递 5 次。前四次失败后分别等待至少 30 秒、2 分钟、5 分钟、15 分钟。重试沿用事件编号。不同事件可能乱序到达，退款中、已退款或已关闭的订单必须跳过履约。耗尽后按原单补查，联系平台运营核对投递记录。</p>
+      </section>
+
+      <section id="developer-tools" aria-labelledby="docs-tools">
+        <h2 id="docs-tools">联调与排查</h2>
+        <p>在「我的商城 → 管理接入」使用联调中心。负责人可以分别授予接入配置、接口联调、查看接入日志权限。接入检查不增加审批。</p>
+        <ol class="docs-steps">
+          <li><strong>查询测试</strong><span>按需测试店铺授权、资料、SKU 搜索、复核和用户资格。仅使用已配置的接口，修改服务配置后请重新测试。响应符合协议不代表用户一定具备参与资格。</span></li>
+          <li><strong>测试通知</strong><span>在隔离环境启用 RC2 的 trade-test 接口及 SimulationHandler。单独登记平台已批准的 HTTPS 地址，路径以 /trade/test-notify 结尾。模拟消息使用专用签名和 TEST_ 编号，返回 test-success 只表示测试接收端已确认。切勿将模拟事件转入真实发货或退款流程。</span></li>
+        </ol>
       </section>
 
       <section id="errors" aria-labelledby="docs-errors">

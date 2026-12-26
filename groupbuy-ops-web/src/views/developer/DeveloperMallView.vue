@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ChevronLeft, RefreshCw } from 'lucide-vue-next'
 import { MerchantApiError } from '../../api/merchant'
@@ -14,11 +14,22 @@ import MallTeamPanel from '../../components/developer-malls/MallTeamPanel.vue'
 import { permissionText } from '../../components/developer-malls/display'
 import { developerMallError } from '../../components/developer-malls/useCursorPage'
 import '../../components/developer-malls/developer-malls.css'
+import '../../components/developer-malls/developer-tools.css'
+
+const TestTargetPanel = defineAsyncComponent(() => import('../../components/developer-malls/TestTargetPanel.vue'))
+const IntegrationCenter = defineAsyncComponent(() => import('../../components/developer-malls/IntegrationCenter.vue'))
 
 const route = useRoute()
 const serviceVersion = ref(0)
 const mallId = computed(() => String(route.params.mallId))
 const mall = ref<DeveloperMall | null>(null)
+const configure = computed(() => !!(mall.value?.owner || mall.value?.permissions.includes('CONFIGURATION')))
+const integration = computed(() => !!(mall.value?.owner || mall.value?.permissions.includes('INTEGRATION')))
+const sections = computed(() => [
+  { name:'setup', title:'接入配置' },
+  ...(integration.value ? [{ name:'integration', title:'联调中心' }] : []),
+])
+const view = computed(() => typeof route.query.view === 'string' ? route.query.view : 'setup')
 const loading = ref(false)
 const error = ref('')
 const unavailable = ref(false)
@@ -82,17 +93,30 @@ onUnmounted(() => request?.abort())
       </template>
     </div>
     <template v-else-if="mall">
-      <MallCredentialPanel v-if="mall.owner || mall.permissions.includes('CREDENTIAL')" :mall-id="mall.mallId" />
-      <MallWebhookKeyPanel v-if="mall.owner || mall.permissions.includes('WEBHOOK_KEY')"
-        :key="`webhook-${mall.mallId}`" :mall-id="mall.mallId" />
-      <MallStandardSetup v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="'setup-' + mall.mallId"
-        :mall-id="mall.mallId" @saved="serviceVersion++" />
-      <MallServicesPanels v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="mall.mallId + ':' + serviceVersion"
-        :mall-id="mall.mallId" :api="developerMallServicesApi" title-tag="h2" />
-      <MallTeamPanel v-if="mall.owner" :mall-id="mall.mallId" />
-      <RouterLink v-else :to="{ name: 'developer-collaboration' }" class="developer-back">
-        查看邀请与交接
-      </RouterLink>
+      <nav v-if="sections.length>1" class="tools-tabs" aria-label="商城开发工具">
+        <RouterLink v-for="section in sections" :key="section.name"
+          :to="{name:'developer-mall', params:{mallId:mall.mallId}, query:section.name==='setup'?{}:{view:section.name}}"
+          :aria-current-value="view===section.name?'page':false">
+          {{ section.title }}
+        </RouterLink>
+      </nav>
+      <IntegrationCenter v-if="view==='integration' && integration" :key="mall.mallId" :mall-id="mall.mallId"
+        :can-configure="configure" @forbidden="load" />
+      <p v-else-if="view!=='setup'" class="form-error" role="alert">当前账号无权使用此工具，请联系商城负责人授权。</p>
+      <template v-else>
+        <MallCredentialPanel v-if="mall.owner || mall.permissions.includes('CREDENTIAL')" :mall-id="mall.mallId" />
+        <MallWebhookKeyPanel v-if="mall.owner || mall.permissions.includes('WEBHOOK_KEY')"
+          :key="`webhook-${mall.mallId}`" :mall-id="mall.mallId" />
+        <TestTargetPanel v-if="configure" :key="'target-'+mall.mallId" :mall-id="mall.mallId" @forbidden="load" />
+        <MallStandardSetup v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="'setup-' + mall.mallId"
+          :mall-id="mall.mallId" @saved="serviceVersion++" />
+        <MallServicesPanels v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="mall.mallId + ':' + serviceVersion"
+          :mall-id="mall.mallId" :api="developerMallServicesApi" title-tag="h2" />
+        <MallTeamPanel v-if="mall.owner" :mall-id="mall.mallId" />
+        <RouterLink v-else :to="{ name: 'developer-collaboration' }" class="developer-back">
+          查看邀请与交接
+        </RouterLink>
+      </template>
     </template>
   </section>
 </template>
