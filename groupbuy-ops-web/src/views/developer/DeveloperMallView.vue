@@ -18,6 +18,7 @@ import '../../components/developer-malls/developer-tools.css'
 
 const TestTargetPanel = defineAsyncComponent(() => import('../../components/developer-malls/TestTargetPanel.vue'))
 const IntegrationCenter = defineAsyncComponent(() => import('../../components/developer-malls/IntegrationCenter.vue'))
+const DeveloperCalls = defineAsyncComponent(() => import('../../components/developer-malls/DeveloperCalls.vue'))
 
 const route = useRoute()
 const serviceVersion = ref(0)
@@ -25,9 +26,11 @@ const mallId = computed(() => String(route.params.mallId))
 const mall = ref<DeveloperMall | null>(null)
 const configure = computed(() => !!(mall.value?.owner || mall.value?.permissions.includes('CONFIGURATION')))
 const integration = computed(() => !!(mall.value?.owner || mall.value?.permissions.includes('INTEGRATION')))
+const logs = computed(() => !!(mall.value?.owner || mall.value?.permissions.includes('LOGS')))
 const sections = computed(() => [
   { name:'setup', title:'接入配置' },
   ...(integration.value ? [{ name:'integration', title:'联调中心' }] : []),
+  ...(logs.value ? [{ name:'trace', title:'交易追踪' },{ name:'logs', title:'调用日志' }] : []),
 ])
 const view = computed(() => typeof route.query.view === 'string' ? route.query.view : 'setup')
 const loading = ref(false)
@@ -101,7 +104,9 @@ onUnmounted(() => request?.abort())
         </RouterLink>
       </nav>
       <IntegrationCenter v-if="view==='integration' && integration" :key="mall.mallId" :mall-id="mall.mallId"
-        :can-configure="configure" @forbidden="load" />
+        :can-configure="configure" :can-read-logs="logs" @forbidden="load" />
+      <DeveloperCalls v-else-if="(view==='trace' || view==='logs') && logs" :key="route.fullPath"
+        :mall-id="mall.mallId" :tracing="view==='trace'" @forbidden="load" />
       <p v-else-if="view!=='setup'" class="form-error" role="alert">当前账号无权使用此工具，请联系商城负责人授权。</p>
       <template v-else>
         <MallCredentialPanel v-if="mall.owner || mall.permissions.includes('CREDENTIAL')" :mall-id="mall.mallId" />

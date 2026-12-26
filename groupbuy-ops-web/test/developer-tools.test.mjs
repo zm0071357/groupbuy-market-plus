@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readinessCount, validTarget, probeFields, scenarios, callHint } from '../src/components/developer-malls/tools-model.ts'
+import { readinessCount, traceKey, validTarget, probeFields, scenarios, callHint } from '../src/components/developer-malls/tools-model.ts'
 
 test('可选资格不计入必接完成数，配置变化后未检查不能计入', () => {
   assert.deepEqual(readinessCount([{configured:true,required:true,passed:true},{configured:true,required:true,passed:null},
@@ -18,4 +18,9 @@ test('查询只发送所选接口用到的字段，联调覆盖九个场景', ()
   assert.deepEqual(data,{operation:'SKU_VERIFY',shopId:'s',skuId:'item'})
   assert.equal(scenarios.length,9)
   assert.match(callHint('BAD_ACK'),/应答/)
+})
+test('交易追踪保留标识原值，拒绝超长与非法字符', () => {
+  assert.ok(traceKey('MALL_TEAM:T-1'))
+  assert.equal(traceKey(' user '),false)
+  assert.equal(traceKey('a'.repeat(129)),false)
 })

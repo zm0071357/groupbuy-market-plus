@@ -1,10 +1,14 @@
 import type { ServiceCheck } from '../../api/developer-tools'
 
 export const operations: Record<string,string> = {
+  TRIAL:'活动试算', LOCK:'开团 / 参团锁单', PAYMENT:'支付确认', REFUND:'拼团退单', REFUND_RESULT:'退款回报',
+  ORDER:'订单补查', TEAM:'组队进度', INVITE:'生成邀请码', BALANCE:'免拼余额', SKIP:'使用免拼', SSO:'授权跳转', TAGS:'人群标签',
   SHOP_AUTH:'店铺授权核验', SHOP_PROFILE:'店铺资料', SKU_SEARCH:'SKU 搜索', SKU_VERIFY:'SKU 复核', CUSTOMER:'用户资格',
+  TEST_NOTIFY:'测试通知', ORDER_CLOSE:'余单关单通知', TEAM_NOTIFY:'整团通知',
   TEAM_COMPLETED:'成团成功', TEAM_TIMEOUT:'组队超时', VIRTUAL_COMPLETED:'虚拟成团', ORDER_CLOSE_REQUIRED:'余单关单',
   ORDER_REFUNDED:'订单已退', LATE_PAYMENT_REFUND:'迟到付款退款', LEADER_REFUND:'团长退单', LEADER_TRANSFER:'团长转移',
 }
+export const traceTypes: Record<string,string> = { OUT_TRADE_NO:'商城订单号', ORDER_ID:'拼团订单号', TEAM_ID:'组队编号', EVENT_ID:'事件编号' }
 export const scenarios = [
   ['TEAM_SUCCESS','两人正常成团','核对两笔模拟订单进入履约清单。'],
   ['TEAM_TIMEOUT','拼团超时','模拟一笔已付、一笔未付，分别核对退款与关单分支。'],
@@ -36,6 +40,7 @@ export function probeFields(op: string, state: Record<string,string>) {
     default: throw new Error('未知的联调操作')
   }
 }
+export function traceKey(key: string) { return /^[A-Za-z0-9][A-Za-z0-9.:_-]{0,127}$/.test(key) }
 export function callHint(code: string) {
   const reasons: Record<string,string> = {
     BAD_ACK:'响应已返回，但应答内容不正确。请检查是否被统一响应包装。',

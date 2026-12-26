@@ -7,7 +7,7 @@ import { toolsApi, type Readiness, type ProbeResult, type SimulationStep } from 
 import { callHint, operations, probeFields, readinessCount, scenarios, when } from './tools-model'
 import { developerMallError } from './useCursorPage'
 
-const props = defineProps<{ mallId: string; canConfigure:boolean }>()
+const props = defineProps<{ mallId: string; canConfigure:boolean; canReadLogs:boolean }>()
 const emit = defineEmits<{ forbidden:[] }>()
 const state = ref<Readiness>()
 const loading = ref(false)
@@ -146,6 +146,7 @@ onUnmounted(() => { active.abort(); fields.value = {}; result.value = undefined;
             <details><summary>查看合成订单</summary><code v-for="order in step.orders" :key="order">{{ order }}</code></details>
           </div>
         </div>
+        <RouterLink v-if="canReadLogs" class="tools-link" :to="{name:'developer-mall',params:{mallId},query:{view:'logs',kind:'NOTIFY',test:'true'}}">查看测试通知记录 <ArrowRight :size="14" /></RouterLink>
       </section>
     </template>
   </div>

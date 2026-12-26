@@ -269,6 +269,8 @@ Content-Type: application/json</code></pre>
         <ol class="docs-steps">
           <li><strong>查询测试</strong><span>按需测试店铺授权、资料、SKU 搜索、复核和用户资格。仅使用已配置的接口，修改服务配置后请重新测试。响应符合协议不代表用户一定具备参与资格。</span></li>
           <li><strong>测试通知</strong><span>在隔离环境启用 RC2 的 trade-test 接口及 SimulationHandler。单独登记平台已批准的 HTTPS 地址，路径以 /trade/test-notify 结尾。模拟消息使用专用签名和 TEST_ 编号，返回 test-success 只表示测试接收端已确认。切勿将模拟事件转入真实发货或退款流程。</span></li>
+          <li><strong>追踪交易</strong><span>按商城订单号、拼团订单号、组队号或事件号查询。试算响应中的 trialRequestId 可原样随开团或参团请求提交，用于关联试算及后续锁单，不参与业务判定。原接口不传仍可正常使用。</span></li>
+          <li><strong>排查失败</strong><span>查看三类调用的结果码、耗时及请求编号，按需筛选测试记录。日志默认保留 30 天，早期订单可能只有交易快照。需要重试真实通知时请联系平台运营。</span></li>
         </ol>
       </section>
 
