@@ -164,11 +164,11 @@ V1 与 V5 均以 SDK 聚合工程运行。候选兼容工程通过本地 Maven �
 
 **SDK 工程**　扩展 `S/GroupBuyReceiver.java`，新增 `S/security/{WebhookVerifier,WebhookKeyProvider}.java`、`S/notify/{TradeNotificationHandler,NotificationDispatcher,Receipt}.java`、`K/model/{TeamCompleted,TeamTimeout,OrderCloseRequired}.java`。使用 P01 原始字节样本和独立签名器。
 
-- [ ] 写 `S-test/WebhookVerifierTest.java` 和 `S-test/NotificationDispatcherTest.java`。断言时间偏差 ±300 秒接受、±301 秒拒绝。同一 JSON 改空白后拒绝。错头、重头、错商城和空处理结果均无成功回执。
-- [ ] V1 `groupbuy-sdk-server`，测试 `WebhookVerifierTest,NotificationDispatcherTest`。先证明签名前反序列化再拼装会破坏原始字节校验。
-- [ ] 实现第 6 节的签名、归属、事件路由和 Receipt 映射。仅 ACCEPTED、DUPLICATE 返回纯文本 success。RETRY、CONFLICT 和未知事件分别按 503、409、422 处理。向处理器提供原始正文摘要以核对重复事件。禁止进程内防重缓存抢先确认。
-- [ ] 以平台网关生成的签名和[第一批独立验签文件](../../../groupbuy-ops-web/src/views/portal/verify-notification.mjs)交叉验证。旧钥、新旧并存、仅新钥三段切换，同一事件重试仍按 eventId 去重。验签失败不得调用商家处理器。
-- [ ] 通过后提交 `feat: 支持回调轮换验签与可靠接收应答`。
+- [x] 写 `S-test/WebhookVerifierTest.java` 和 `S-test/NotificationDispatcherTest.java`。断言时间偏差 ±300 秒接受、±301 秒拒绝。同一 JSON 改空白后拒绝。错头、重头、错商城和空处理结果均无成功回执。
+- [x] V1 `groupbuy-sdk-server`，测试 `WebhookVerifierTest,NotificationDispatcherTest`。先证明签名前反序列化再拼装会破坏原始字节校验。
+- [x] 实现第 6 节的签名、归属、事件路由和 Receipt 映射。仅 ACCEPTED、DUPLICATE 返回纯文本 success。RETRY、CONFLICT 和未知事件分别按 503、409、422 处理。向处理器提供原始正文摘要以核对重复事件。禁止进程内防重缓存抢先确认。
+- [x] 以平台网关生成的签名和[第一批独立验签文件](../../../groupbuy-ops-web/src/views/portal/verify-notification.mjs)交叉验证。旧钥、新旧并存、仅新钥三段切换，同一事件重试仍按 eventId 去重。验签失败不得调用商家处理器。
+- [x] 通过后提交 `feat: 支持回调轮换验签与可靠接收应答`。
 
 ### P09　自动装配、配置检查与宿主兼容
 

@@ -5,6 +5,8 @@ import groupbuy.sdk.model.*;
 import groupbuy.sdk.protocol.JsonCodec;
 import groupbuy.sdk.server.protocol.*;
 import groupbuy.sdk.server.provider.*;
+import groupbuy.sdk.server.notify.*;
+import groupbuy.sdk.server.security.WebhookVerifier;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -15,6 +17,7 @@ import static groupbuy.sdk.server.protocol.OutboundResponse.*;
 
 /** 单商城接收器，按明确注册的本地路径路由，业务查询均在调用线程实时执行。 */
 public final class GroupBuyReceiver {
+    private final NotificationDispatcher notifications;
     private final String mallId;
     private final Map<String,Endpoint> routes;
     private final Map<Endpoint,String> credentials;
@@ -25,6 +28,7 @@ public final class GroupBuyReceiver {
 
     private GroupBuyReceiver(Builder builder) {
         mallId = builder.mallId;
+        notifications = builder.notifications;
         authorization = builder.authorization;
         shops = builder.shops;
         sku = builder.sku;
@@ -41,6 +45,7 @@ public final class GroupBuyReceiver {
 
     private boolean available(Endpoint e) {
         switch (e) {
+            case NOTIFY: return notifications != null;
             case AUTH: return authorization != null;
             case PROFILE: return shops != null;
             case SEARCH: case VERIFY: return sku != null;
@@ -58,6 +63,7 @@ public final class GroupBuyReceiver {
         if (endpoint == null) return text(404,"NOT_FOUND");
         if (!endpoint.method().equals(request.getMethod())) return text(405,"METHOD_NOT_ALLOWED");
         if (request.size() > endpoint.requestLimit()) return text(413,"BODY_TOO_LARGE");
+        if (endpoint == Endpoint.NOTIFY) return notifications.dispatch(request);
         String token = credentials.get(endpoint);
         if (token != null && !matches(token, request.single("Authorization"))) return text(401,"UNAUTHORIZED");
         Supplier<Object> invoke;
@@ -140,6 +146,12 @@ public final class GroupBuyReceiver {
         private final Map<Endpoint,String> paths = new EnumMap<>(Endpoint.class);
         private final Map<Endpoint,String> credentials = new EnumMap<>(Endpoint.class);
         private final Set<Endpoint> enabled = EnumSet.noneOf(Endpoint.class);
+        private NotificationDispatcher notifications;
+        public Builder notifications(TradeNotificationHandler handler, WebhookVerifier verifier) {
+            notifications = new NotificationDispatcher(mallId,handler,verifier);
+            enabled.add(Endpoint.NOTIFY);
+            return this;
+        }
         private AuthorizationProvider authorization;
         private ShopDirectoryProvider shops;
         private SkuProvider sku;
