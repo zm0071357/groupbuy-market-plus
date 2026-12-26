@@ -24,7 +24,7 @@ import static org.mockito.Mockito.mock;
 /** 真实 Mapper 与商城行锁事务。最后一项故障时，前四项、开关和版本必须全部回滚。 */
 class MallSdkConfigurationPersistenceTest {
     @Test void allOrNothingEvenWhenLastWriteFails() throws Exception {
-        String base = "https://mall.example.com/groupbuy";
+        String base = "https://mall.example.com/partner/v1.0";
         var db = new JdbcDataSource();
         db.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
         var jdbc = new JdbcTemplate(db);
@@ -83,6 +83,7 @@ class MallSdkConfigurationPersistenceTest {
         jdbc.execute("ALTER TABLE ops_mall_customer_profile_configuration DROP CONSTRAINT simulate_failure");
         var saved = wizard.apply(1,"a",draft,tokens);
         assertEquals("1",saved.revision());
+        assertTrue(saved.template().contains("path-prefix: \"/partner/v1.0\""));
         assertTrue(saved.globalEnabled());
         assertTrue(saved.items().stream().allMatch(i -> i.credentialConfigured() && i.effectiveBearer()));
         assertFalse(saved.template().contains("t".repeat(32)));

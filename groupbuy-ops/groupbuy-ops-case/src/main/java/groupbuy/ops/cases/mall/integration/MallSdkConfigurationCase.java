@@ -106,6 +106,7 @@ public class MallSdkConfigurationCase {
         StringBuilder yaml = new StringBuilder("groupbuy:\n  enabled: true\n  mall-id: \"").append(id)
                 .append("\"\n  client:\n    platform-base-url: ${GROUPBUY_PLATFORM_URL}\n    api-key: ${GROUPBUY_API_KEY}\n")
                 .append("  receiver:\n    enabled: true\n    public-base-url: \"").append(base)
+                .append("\"\n    path-prefix: \"").append(java.net.URI.create(base).getRawPath())
                 .append("\"\n    enabled-endpoints: [").append(names).append(", trade-notify]\n")
                 .append("    global-bearer: ").append(global).append("\n    bearer-enabled:\n");
         for (Item item : selected) yaml.append("      ").append(item.endpoint()).append(": ").append(item.bearerEnabled()).append('\n');

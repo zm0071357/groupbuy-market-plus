@@ -27,7 +27,8 @@ class ReceiverMvcConfiguration {
     SmartInitializingSingleton groupBuyRoutes(GroupBuyReceiver receiver, GroupBuyProperties properties,
             @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mapping) throws NoSuchMethodException {
         String prefix = properties.getReceiver().getPathPrefix();
-        Checks.require(prefix != null && prefix.matches("(?:/[A-Za-z0-9_-]+)*"), "receiver.path-prefix");
+        Checks.require(prefix != null && prefix.matches("(?:/[A-Za-z0-9._-]+)*")
+                && java.net.URI.create(prefix).normalize().toString().equals(prefix), "receiver.path-prefix");
         Method handle = Handler.class.getMethod("handle", HttpHeaders.class, MultiValueMap.class, InputStream.class);
         return () -> receiver.routes().forEach((path, endpoint) -> {
             String url = prefix + path;
