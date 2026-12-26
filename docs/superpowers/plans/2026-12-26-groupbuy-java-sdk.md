@@ -104,11 +104,11 @@ V1 与 V5 均以 SDK 聚合工程运行。候选兼容工程通过本地 Maven �
 
 **SDK 工程**　新增根 `pom.xml`、本步骤涉及的 core/client 两个 POM、共享的 `../contracts/groupbuy/v1/` 测试资源、`K/protocol/{JsonCodec,RequestContext,EndpointSpec}.java`、`K/error/GroupBuyException.java`、`K/observe/SdkObserver.java`、`K/model/{TrialRequest,Trial}.java`、`C/{GroupBuyClient,DefaultGroupBuyClient}.java`、`C/http/{HttpTransport,ApacheHttpTransport,RetryPolicy}.java`。后续模块在对应任务加入聚合工程。
 
-- [ ] 写 `C-test/TrialClientTest.java` 和 `C-test/TransportPolicyTest.java`。断言试算价 89.00、空团列表、UTF-8 店铺编号、401/E0043、HTTP 200 下 E0058、未知字段兼容及响应超限。
-- [ ] V1 `groupbuy-sdk-client`，测试 `TrialClientTest,TransportPolicyTest`。先确认没有可用客户端。
-- [ ] 实现 C03 和第 4 节失败模型。`HttpTransport.execute(HttpRequest) → HttpResponse` 只尝试一次。禁用隐式重试、跳转和 Cookie。注入时钟与等待策略，连接池、请求取消和关闭行为可观测。复用一份上下文，不将身份放入静态变量。
-- [ ] 复测并发调用两个商城无身份交叉、503 后成功只发两次、E0058 只发一次、总预算耗尽不再等待。检查依赖树没有 Spring 和平台 JAR。
-- [ ] 通过后提交 `feat: 支持商城试算与可诊断的调用结果`。
+- [x] 写 `C-test/TrialClientTest.java` 和 `C-test/TransportPolicyTest.java`。断言试算价 89.00、空团列表、UTF-8 店铺编号、401/E0043、HTTP 200 下 E0058、未知字段兼容及响应超限。
+- [x] V1 `groupbuy-sdk-client`，测试 `TrialClientTest,TransportPolicyTest`。先确认没有可用客户端。
+- [x] 实现 C03 和第 4 节失败模型。`HttpTransport.execute(HttpRequest) → HttpResponse` 只尝试一次。禁用隐式重试、跳转和 Cookie。注入时钟与等待策略，连接池、请求取消和关闭行为可观测。复用一份上下文，不将身份放入静态变量。
+- [x] 复测并发调用两个商城无身份交叉、503 后成功只发两次、E0058 只发一次、总预算耗尽不再等待。检查依赖树没有 Spring 和平台 JAR。
+- [x] 通过后提交 `feat: 支持商城试算与可诊断的调用结果`。
 
 ### P03　开团、两种参团、付款确认和订单补查
 

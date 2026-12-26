@@ -1,0 +1,40 @@
+package groupbuy.sdk.client;
+
+import groupbuy.sdk.client.http.HttpTransport;
+import groupbuy.sdk.model.*;
+import groupbuy.sdk.observe.SdkObserver;
+import groupbuy.sdk.protocol.Checks;
+import java.io.Closeable;
+
+/** 绑定一个商城的线程安全客户端。仅自行创建的连接池由本客户端关闭。 */
+public interface GroupBuyClient extends Closeable {
+    static Builder builder() { return new Builder(); }
+
+    /** 查询活动试算结果，不作为实际收款依据。 */
+    Trial trial(TrialRequest request);
+
+    /** 应用启动时配置，不接受消费者传入的凭证和目标地址。 */
+    final class Builder {
+        String mallId, apiKey, base, callback;
+        int reads = 2, writes = 1, budget = 8000;
+        HttpTransport transport;
+        SdkObserver observer = (operation, id, attempts, result, millis) -> {};
+
+        public Builder mallId(String id) { mallId = Checks.mall(id); return this; }
+        public Builder apiKey(String key) { apiKey = key; return this; }
+        public Builder platformBaseUrl(String url) { base = Checks.https(url, 2048, true); return this; }
+        public Builder callbackUrl(String url) { callback = Checks.https(url, 2048, false); return this; }
+        public Builder transport(HttpTransport value) { transport = value; return this; }
+        public Builder observer(SdkObserver value) { observer = value; return this; }
+        public Builder readAttempts(int value) { reads = value; return this; }
+        public Builder writeAttempts(int value) { writes = value; return this; }
+        public Builder budgetMillis(int value) { budget = value; return this; }
+        public GroupBuyClient build() {
+            Checks.mall(mallId);
+            Checks.require(base != null && apiKey != null && apiKey.matches("[A-Za-z0-9._~+/-]+=*"), "平台地址及接口密钥");
+            Checks.require(reads >= 1 && reads <= 2 && writes >= 1 && writes <= 2
+                    && budget > 0 && budget <= 60000 && observer != null, "客户端调用策略");
+            return new DefaultGroupBuyClient(this);
+        }
+    }
+}

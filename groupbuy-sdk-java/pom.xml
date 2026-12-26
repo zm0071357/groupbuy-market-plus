@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>2.7.18</version>
+        <relativePath/>
+    </parent>
+    <groupId>top.xiaoming-programming</groupId>
+    <artifactId>groupbuy-sdk-java</artifactId>
+    <version>1.0.0-RC1</version>
+    <packaging>pom</packaging>
+    <properties>
+        <java.version>8</java.version>
+        <maven.compiler.release>8</maven.compiler.release>
+        <lombok.version>1.18.36</lombok.version>
+        <httpclient5.version>5.4.2</httpclient5.version>
+        <httpcore5.version>5.3.3</httpcore5.version>
+        <h2.version>2.3.232</h2.version>
+    </properties>
+    <modules>
+        <module>groupbuy-sdk-core</module>
+        <module>groupbuy-sdk-client</module>
+        <module>groupbuy-sdk-server</module>
+        <module>groupbuy-spring-boot-starter</module>
+        <module>groupbuy-sdk-example</module>
+    </modules>
+    <dependencies>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <build>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+                <filtering>false</filtering>
+            </testResource>
+            <testResource>
+                <directory>${project.basedir}/../../contracts/groupbuy/v1</directory>
+                <targetPath>contracts/groupbuy/v1</targetPath>
+                <filtering>false</filtering>
+            </testResource>
+        </testResources>
+    </build>
+</project>
