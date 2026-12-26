@@ -1,5 +1,7 @@
 package groupbuy.ops.infrastructure.gateway;
 
+import groupbuy.ops.domain.mall.integration.adapter.repository.DeveloperLogRepository;
+import groupbuy.ops.domain.mall.integration.model.valobj.CallObservation;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.domain.activity.daily.adapter.port.ShopSkuPort;
 import groupbuy.ops.domain.shop.access.exception.ShopSsoException;
@@ -18,6 +20,9 @@ import java.util.Optional;
 @Slf4j
 @Component
 public class MallSkuGateway implements ShopSkuPort {
+    @jakarta.annotation.Resource
+    private DeveloperLogRepository calls;
+
     private static final int MAX_ITEMS = 100;
     private static final int MAX_RESPONSE_BYTES = 512 * 1024;
     private final MallSkuConfigurationStore configurations;
@@ -32,6 +37,10 @@ public class MallSkuGateway implements ShopSkuPort {
 
     @Override
     public Page search(String mallId, String externalShopId, String keyword, String cursor, int limit) {
+        return MallServiceCalls.measure(calls, mallId, "SKU_SEARCH", () -> searchFromMall(mallId, externalShopId, keyword, cursor, limit));
+    }
+
+    private Page searchFromMall(String mallId, String externalShopId, String keyword, String cursor, int limit) {
         if (limit < 1 || limit > MAX_ITEMS || !within(keyword, 64) || !within(cursor, 256)) {
             throw invalidRequest();
         }
@@ -41,6 +50,10 @@ public class MallSkuGateway implements ShopSkuPort {
 
     @Override
     public Verification verify(String mallId, String externalShopId, List<String> skuIds) {
+        return MallServiceCalls.measure(calls, mallId, "SKU_VERIFY", () -> verifyFromMall(mallId, externalShopId, skuIds));
+    }
+
+    private Verification verifyFromMall(String mallId, String externalShopId, List<String> skuIds) {
         if (skuIds == null || skuIds.isEmpty() || skuIds.size() > MAX_ITEMS
                 || skuIds.stream().anyMatch(id -> id == null || !MallSkuResponseReader.SKU_ID.matcher(id).matches())
                 || new HashSet<>(skuIds).size() != skuIds.size()) {
@@ -78,6 +91,7 @@ public class MallSkuGateway implements ShopSkuPort {
                 output.write(body);
             }
             int status = connection.getResponseCode();
+            CallObservation.http(status);
             if (status != 200) {
                 log.warn("商城商品服务拒绝请求，mallId={}, verify={}, status={}", mallId, verify, status);
                 throw ShopSkuPort.unavailable();
@@ -90,6 +104,7 @@ public class MallSkuGateway implements ShopSkuPort {
                 return bytes;
             }
         } catch (IOException failure) {
+            CallObservation.networkError(failure instanceof java.io.InterruptedIOException);
             log.warn("商城商品服务连接失败，mallId={}, verify={}, cause={}", mallId, verify,
                     failure.getClass().getSimpleName());
             throw ShopSkuPort.unavailable();

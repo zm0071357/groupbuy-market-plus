@@ -1,5 +1,6 @@
 package groupbuy.ops.infrastructure.gateway;
 
+import groupbuy.ops.domain.mall.integration.adapter.repository.DeveloperLogRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.domain.mall.operations.adapter.port.MallShopDirectoryPort;
@@ -20,6 +21,9 @@ import java.util.Set;
 @Slf4j
 @Component
 public class MallShopDirectoryGateway implements MallShopDirectoryPort {
+    @jakarta.annotation.Resource
+    private DeveloperLogRepository calls;
+
     private static final int MAX_SHOPS = 100;
     private static final int MAX_RESPONSE_BYTES = 128 * 1024;
     private final MallShopDirectoryConfigurationStore configurations;
@@ -32,6 +36,10 @@ public class MallShopDirectoryGateway implements MallShopDirectoryPort {
 
     @Override
     public Map<String, ShopMetadata> lookup(String mallId, List<String> externalShopIds) {
+        return MallServiceCalls.measure(calls, mallId, "SHOP_PROFILE", () -> lookupFromMall(mallId, externalShopIds));
+    }
+
+    private Map<String, ShopMetadata> lookupFromMall(String mallId, List<String> externalShopIds) {
         if (externalShopIds.isEmpty()) {
             return Map.of();
         }

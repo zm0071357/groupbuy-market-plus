@@ -1,5 +1,6 @@
 package groupbuy.ops.infrastructure.gateway;
 
+import groupbuy.ops.domain.mall.integration.model.valobj.CallObservation;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -30,7 +31,9 @@ final class MallHttpsJsonClient {
             try (var output = connection.getOutputStream()) {
                 output.write(body);
             }
-            if (connection.getResponseCode() != 200) {
+            int status = connection.getResponseCode();
+            CallObservation.http(status);
+            if (status != 200) {
                 throw new IOException("商城服务返回非成功状态");
             }
             try (var response = connection.getInputStream()) {
@@ -44,6 +47,9 @@ final class MallHttpsJsonClient {
                 }
                 return envelope.path("data");
             }
+        } catch (IOException failure) {
+            CallObservation.networkError(failure instanceof java.io.InterruptedIOException);
+            throw failure;
         } finally {
             connection.disconnect();
         }

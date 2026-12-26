@@ -1,5 +1,6 @@
 package groupbuy.ops.infrastructure.gateway;
 
+import groupbuy.ops.domain.mall.integration.adapter.repository.DeveloperLogRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.ops.domain.mall.operations.adapter.port.MallOperationsAuthorizationPort;
@@ -15,6 +16,9 @@ import java.util.Map;
 /** 通过商城既有核验地址验证商城运营或单店权限。 */
 @Component
 public class MallShopAuthorizationGateway implements ShopAuthorizationPort, MallOperationsAuthorizationPort {
+    @jakarta.annotation.Resource
+    private DeveloperLogRepository calls;
+
     private static final int MAX_RESPONSE_BYTES = 16 * 1024;
     private final ShopAuthorizationConfigurationStore configs;
     private final ObjectMapper mapper;
@@ -26,6 +30,10 @@ public class MallShopAuthorizationGateway implements ShopAuthorizationPort, Mall
 
     @Override
     public ShopAuthorization verify(String mallId, String operatorId, String mallSessionId, String externalShopId) {
+        return MallServiceCalls.measure(calls, mallId, "SHOP_AUTH", () -> verifyFromMall(mallId, operatorId, mallSessionId, externalShopId));
+    }
+
+    private ShopAuthorization verifyFromMall(String mallId, String operatorId, String mallSessionId, String externalShopId) {
         JsonNode decision = verify(mallId, Map.of("mallId", mallId, "operatorId", operatorId,
                 "mallSessionId", mallSessionId, "externalShopId", externalShopId));
         String result = field(decision, "decision", 32);
@@ -40,6 +48,10 @@ public class MallShopAuthorizationGateway implements ShopAuthorizationPort, Mall
 
     @Override
     public Decision verifyOperations(String mallId, String operatorId, String mallSessionId) {
+        return MallServiceCalls.measure(calls, mallId, "SHOP_AUTH", () -> verifyOperationsFromMall(mallId, operatorId, mallSessionId));
+    }
+
+    private Decision verifyOperationsFromMall(String mallId, String operatorId, String mallSessionId) {
         return operationsDecision(verify(mallId, Map.of("mallId", mallId, "operatorId", operatorId,
                 "mallSessionId", mallSessionId, "scope", SCOPE)));
     }

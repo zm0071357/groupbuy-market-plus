@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.ops.infrastructure.dao.DeveloperLogDao">
+    <resultMap id="check" type="groupbuy.ops.domain.mall.integration.model.valobj.DeveloperTools$Check" autoMapping="false">
+        <constructor>
+            <arg column="op" javaType="java.lang.String"/>
+            <arg column="configured" javaType="_boolean"/>
+            <arg column="mandatory" javaType="_boolean"/>
+            <arg column="succeeded" javaType="java.lang.Boolean"/>
+            <arg column="code" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <resultMap id="call" type="groupbuy.ops.domain.mall.integration.model.valobj.DeveloperTools$Call" autoMapping="false">
+        <constructor>
+            <arg column="id" javaType="_long"/>
+            <arg column="kind" javaType="java.lang.String"/>
+            <arg column="operation" javaType="java.lang.String"/>
+            <arg column="request_id" javaType="java.lang.String"/>
+            <arg column="related_id" javaType="java.lang.String"/>
+            <arg column="test_mode" javaType="_boolean"/>
+            <arg column="succeeded" javaType="_boolean"/>
+            <arg column="code" javaType="java.lang.String"/>
+            <arg column="http_status" javaType="java.lang.Integer"/>
+            <arg column="elapsed_ms" javaType="_int"/>
+            <arg column="attempt" javaType="java.lang.Integer"/>
+            <arg column="out_trade_no" javaType="java.lang.String"/>
+            <arg column="order_id" javaType="java.lang.String"/>
+            <arg column="team_id" javaType="java.lang.String"/>
+            <arg column="event_id" javaType="java.lang.String"/>
+            <arg column="created_at" javaType="java.time.Instant"/>
+        </constructor>
+    </resultMap>
+    <insert id="insert" timeout="2">
+        INSERT INTO developer_call_log (mall_id,kind,operation,request_id,test_mode,config_revision,succeeded,code,http_status,elapsed_ms)
+        SELECT mall_id,'SERVICE',#{result.operation},#{result.requestId},
+               <choose><when test="revision != null">1</when><otherwise>0</otherwise></choose>,
+               #{revision,jdbcType=BIGINT},#{result.passed},#{result.code},#{result.httpStatus,jdbcType=INTEGER},#{result.elapsedMs}
+        FROM ops_developer_mall WHERE mall_id=#{mall}
+    </insert>
+
+    <!-- 只认可当前配置版本的显式检查结果，不能用真实用户的一次查询替代测试。 -->
+    <select id="checks" resultMap="check" timeout="3">
+        SELECT config.op,config.configured,config.mandatory,l.succeeded,l.code,l.created_at
+        FROM (
+            SELECT 1 pos,'SHOP_AUTH' op,1 mandatory,EXISTS(SELECT 1 FROM ops_shop_authorization_configuration
+                WHERE mall_id=#{mall} AND verification_url IS NOT NULL) configured
+            UNION ALL SELECT 2,'SHOP_PROFILE',1,EXISTS(SELECT 1 FROM ops_mall_shop_directory_configuration
+                WHERE mall_id=#{mall} AND directory_url IS NOT NULL)
+            UNION ALL SELECT 3,'SKU_SEARCH',1,EXISTS(SELECT 1 FROM ops_mall_sku_service
+                WHERE mall_id=#{mall} AND search_url IS NOT NULL)
+            UNION ALL SELECT 4,'SKU_VERIFY',1,EXISTS(SELECT 1 FROM ops_mall_sku_service
+                WHERE mall_id=#{mall} AND verify_url IS NOT NULL)
+            UNION ALL SELECT 5,'CUSTOMER',0,EXISTS(SELECT 1 FROM ops_mall_customer_profile_configuration
+                WHERE mall_id=#{mall} AND profile_url IS NOT NULL)
+        ) config
+        LEFT JOIN developer_call_log l ON l.id=(
+            SELECT MAX(c.id) FROM developer_call_log c WHERE c.mall_id=#{mall} AND c.operation=config.op
+            AND c.test_mode=1 AND c.kind='SERVICE' AND c.config_revision=#{revision} AND c.created_at &gt;= #{since})
+        ORDER BY config.pos
+    </select>
+
+    <sql id="match">
+        <choose>
+            <when test="q.keyType == 'OUT_TRADE_NO'">l.out_trade_no=#{q.key}</when>
+            <when test="q.keyType == 'ORDER_ID'">l.order_id=#{q.key}</when>
+            <when test="q.keyType == 'TEAM_ID'">l.team_id=#{q.key}</when>
+            <when test="q.keyType == 'EVENT_ID'">l.event_id=#{q.key}</when>
+            <otherwise>l.request_id=#{q.key}</otherwise>
+        </choose>
+        <if test="team != null"> OR l.team_id=#{team}</if>
+        <if test="numbers != null and !numbers.isEmpty()">
+            OR l.out_trade_no IN <foreach collection="numbers" item="number" open="(" separator="," close=")">#{number}</foreach>
+        </if>
+    </sql>
+    <sql id="trialRefs">
+        SELECT l.related_id FROM developer_call_log l
+        WHERE l.mall_id=#{mall} AND l.created_at &gt;= #{q.since} AND l.operation='LOCK'
+          AND l.related_id IS NOT NULL AND (<include refid="match"/>)
+    </sql>
+    <select id="list" resultMap="call" timeout="4">
+        SELECT l.id,l.kind,l.operation,l.request_id,l.related_id,l.test_mode,l.succeeded,l.code,l.http_status,l.elapsed_ms,
+               l.attempt,l.out_trade_no,l.order_id,l.team_id,l.event_id,l.created_at
+        FROM developer_call_log l WHERE l.mall_id=#{mall} AND l.created_at &gt;= #{q.since}
+        <if test="q.before > 0"> AND l.id &lt; #{q.before}</if>
+        <if test="q.kind != null"> AND l.kind=#{q.kind}</if>
+        <if test="q.passed != null"> AND l.succeeded=#{q.passed}</if>
+        <if test="q.testMode != null"> AND l.test_mode=#{q.testMode}</if>
+        <if test="q.operation != null"> AND l.operation=#{q.operation}</if>
+        <if test="q.key != null">
+            AND (<include refid="match"/>
+                <if test="q.kind == null">
+                    OR (l.operation='TRIAL' AND l.request_id IN (<include refid="trialRefs"/>))
+                    OR (l.operation='CUSTOMER' AND (l.related_id IN (<include refid="trialRefs"/>)
+                        OR l.related_id IN (SELECT l.request_id FROM developer_call_log l
+                          WHERE l.mall_id=#{mall} AND l.kind='API' AND l.created_at &gt;= #{q.since}
+                            AND (<include refid="match"/>))))
+                </if>
+            )
+        </if>
+        ORDER BY l.id DESC LIMIT #{q.limit}
+    </select>
+</mapper>
