@@ -10,6 +10,8 @@ import lombok.Setter;
 @Getter
 @Setter
 public class LockOrderRequestDTO {
+    /** 可选的试算请求编号，仅用于同商城日志关联，不改变锁单意图。 */
+    private String trialRequestId;
     /** 订单或组队所属的商城内商家标识。 */
     private String merchantId;
 

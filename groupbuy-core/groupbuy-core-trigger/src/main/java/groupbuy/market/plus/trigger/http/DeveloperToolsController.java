@@ -45,6 +45,8 @@ public class DeveloperToolsController {
     public ResponseEntity<Response<List<String>>> profile(@PathVariable String mallId, @RequestHeader(OpsMallScope.HEADER) String scope,
             @RequestBody Profile input) {
         check(mallId,scope);
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attributes != null) attributes.setAttribute("groupbuy.developer.probe",Boolean.TRUE,0);
         return ok(diagnostics.profile(mallId,input.userId()));
     }
 

@@ -1,5 +1,8 @@
 package groupbuy.market.plus.infrastructure.gateway;
 
+import groupbuy.market.plus.domain.mall.model.valobj.DeveloperCall;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import groupbuy.market.plus.domain.trade.adapter.port.CustomerProfilePort;
@@ -29,6 +32,8 @@ public class CustomerProfileGateway implements CustomerProfilePort {
 
     private static final long MAX_RESPONSE_BYTES = 512 * 1024L;
     private static final Pattern TAG_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,63}");
+    @javax.annotation.Resource
+    private groupbuy.market.plus.domain.mall.adapter.port.DeveloperCallPort calls;
     private final OkHttpClient client;
     private final ObjectMapper objectMapper;
     private final CustomerProfileConfigurationReader configuration;
@@ -55,18 +60,36 @@ public class CustomerProfileGateway implements CustomerProfilePort {
     /** 资格查询使用对应商城配置，商城配置不可用时拒绝查询。 */
     @Override
     public Optional<CustomerProfile> findByMallIdAndUserId(String mallId, String userId) {
-        return configuration.find(mallId)
-                .flatMap(destination -> find(destination.url(), destination.credential(), userId));
+        long start = System.nanoTime();
+        Instant at = Instant.now();
+        var stats = new Result();
+        try {
+            return configuration.find(mallId)
+                    .flatMap(destination -> find(destination.url(),destination.credential(),userId,stats));
+        } finally {
+            RequestAttributes context = RequestContextHolder.getRequestAttributes();
+            String related = context == null ? null : (String)context.getAttribute("groupbuy.developer.requestId",0);
+            boolean probe = context != null && Boolean.TRUE.equals(context.getAttribute("groupbuy.developer.probe",0));
+            // 测试调用由 OPS 记一次，避免与生产资格查询混记。
+            if (calls != null && !probe) calls.publish(new DeveloperCall(mallId,"SERVICE","CUSTOMER",
+                    DeveloperCall.newId(),related,false,"OK".equals(stats.code),stats.code,stats.status,
+                    DeveloperCall.elapsed(start),null,null,null,null,at,null));
+        }
     }
 
     /** 仅供历史无商城归属的活动查询账号信息。 */
     @Override
     public Optional<CustomerProfile> findByUserId(String userId) {
-        return find(legacyEndpoint, legacyToken, userId)
+        return find(legacyEndpoint, legacyToken, userId,new Result())
                 .filter(profile -> profile.accountCreatedAt() != null && profile.completedOrderCount() != null);
     }
 
-    private Optional<CustomerProfile> find(HttpUrl endpoint, String token, String userId) {
+    private static final class Result {
+        String code = "NOT_CONFIGURED";
+        Integer status;
+    }
+
+    private Optional<CustomerProfile> find(HttpUrl endpoint, String token, String userId,Result stats) {
         if (endpoint == null) {
             return Optional.empty();
         }
@@ -76,6 +99,8 @@ public class CustomerProfileGateway implements CustomerProfilePort {
             request.header("Authorization", "Bearer " + token);
         }
         try (Response response = client.newCall(request.build()).execute()) {
+            stats.status = response.code();
+            stats.code = response.isSuccessful() ? "INVALID_RESPONSE" : "HTTP_" + response.code();
             if (!response.isSuccessful() || response.body() == null) {
                 log.warn("商城账号信息查询失败，状态码：{}", response.code());
                 return Optional.empty();
@@ -88,9 +113,14 @@ public class CustomerProfileGateway implements CustomerProfilePort {
             if (payload == null || !payload.isObject()) {
                 return Optional.empty();
             }
-            return Optional.of(new CustomerProfile(accountCreatedAt(payload.path("accountCreatedAt")),
-                    completedOrders(payload.path("completedOrderCount")), audienceTags(payload.path("audienceTagIds"))));
+            var result = new CustomerProfile(accountCreatedAt(payload.path("accountCreatedAt")),
+                    completedOrders(payload.path("completedOrderCount")), audienceTags(payload.path("audienceTagIds")));
+            if (result.accountCreatedAt() != null || result.completedOrderCount() != null || result.audienceTagIds() != null) {
+                stats.code = "OK";
+            }
+            return Optional.of(result);
         } catch (IOException e) {
+            if (stats.status == null) stats.code = e instanceof java.io.InterruptedIOException ? "TIMEOUT" : "NETWORK_ERROR";
             log.warn("商城账号信息查询不可用，异常类型：{}", e.getClass().getSimpleName());
             return Optional.empty();
         }

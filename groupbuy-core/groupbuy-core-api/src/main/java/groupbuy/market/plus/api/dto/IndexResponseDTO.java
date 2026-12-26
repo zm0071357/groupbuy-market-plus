@@ -19,6 +19,8 @@ import java.util.concurrent.TimeUnit;
 @AllArgsConstructor
 @NoArgsConstructor
 public class IndexResponseDTO {
+    /** 本次试算请求编号，可在后续锁单时透传。 */
+    private String trialRequestId;
 
     /** 本次试算命中的拼团活动。 */
     private Long activityId;

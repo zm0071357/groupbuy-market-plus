@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.market.plus.infrastructure.dao.DeveloperCallDao">
+    <!-- 只留开放平台记录。通过已绑定的任务键获取通知归属，不解析或保存消息原文。 -->
+    <insert id="insert" timeout="2">
+        INSERT INTO developer_call_log
+        (mall_id,kind,operation,request_id,related_id,test_mode,succeeded,code,http_status,elapsed_ms,
+         attempt,out_trade_no,order_id,team_id,event_id,created_at)
+        SELECT m.mall_id,#{kind},#{operation},#{requestId},#{relatedId},#{testMode},#{succeeded},#{code},
+               #{httpStatus},#{elapsedMs},#{attempt,jdbcType=INTEGER},COALESCE(#{outTradeNo},n.mall_out_trade_no),
+               #{orderId},COALESCE(#{teamId},n.team_id),#{eventId},#{createdAt}
+        FROM group_buy_mall m LEFT JOIN notify_task n ON n.mall_id=m.mall_id AND n.mall_event_id=#{eventId}
+        WHERE m.mall_id=#{mallId} AND m.mall_scope='EXTERNAL'
+    </insert>
+    <!-- 按时间索引小批清理。多实例同时清理仍以记录实际时间为准。 -->
+    <delete id="expire" timeout="5">
+        DELETE FROM developer_call_log
+        WHERE created_at &lt; #{cutoff} AND id IN (
+            SELECT id FROM (
+                SELECT id FROM developer_call_log WHERE created_at &lt; #{cutoff} ORDER BY created_at,id LIMIT 500
+            ) expired
+        )
+    </delete>
+</mapper>
