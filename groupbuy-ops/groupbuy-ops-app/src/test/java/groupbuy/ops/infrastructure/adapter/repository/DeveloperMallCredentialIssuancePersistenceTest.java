@@ -123,6 +123,24 @@ class DeveloperMallCredentialIssuancePersistenceTest {
         developer.updateMember(1, "mall-one", 2, List.of());
     }
 
+    @Test
+    void interfaceCredentialDoesNotGrantWebhookAccessAndRevocationIsImmediate() {
+        var core = mock(ICoreMallManagementPort.class);
+        var signing = transactionalProxy(DeveloperMallCredentialCaseService.class,
+                new DeveloperMallCredentialCaseService(developer, malls, issuance, core));
+        assertThrows(MerchantException.class, () -> signing.webhookStatus(2, "mall-one"));
+        assertThrows(MerchantException.class, () -> signing.generateWebhook(2, "mall-one", 0));
+        var pending = new ICoreMallManagementPort.WebhookSecretVO(1, "test-only");
+        when(core.generateWebhook("mall-one", 2, 0)).thenReturn(pending);
+        developer.updateMember(1, "mall-one", 2, List.of("WEBHOOK_KEY"));
+        assertEquals(pending, signing.generateWebhook(2, "mall-one", 0));
+        assertThrows(MerchantException.class, () -> signing.issue(2, "mall-one"));
+        developer.updateMember(1, "mall-one", 2, List.of());
+        assertThrows(MerchantException.class, () -> signing.activateWebhook(2, "mall-one", 1));
+        signing.activateWebhook(1, "mall-one", 1);
+        org.mockito.Mockito.verify(core).activateWebhook("mall-one", 1, 1);
+    }
+
     private void reserve(String attemptId) {
         malls.withLockedMall("mall-one", mall -> {
             issuance.reserve("mall-one", attemptId);

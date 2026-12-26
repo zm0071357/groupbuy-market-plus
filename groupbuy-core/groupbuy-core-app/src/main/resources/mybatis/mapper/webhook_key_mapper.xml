@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="groupbuy.market.plus.infrastructure.dao.WebhookKeyDao">
+    <resultMap id="keyRow" type="groupbuy.market.plus.infrastructure.dao.po.WebhookKeyRow">
+        <constructor>
+            <arg column="webhook_revision" javaType="_int"/>
+            <arg column="webhook_active_version" javaType="java.lang.Integer"/>
+            <arg column="webhook_active" javaType="java.lang.String"/>
+            <arg column="webhook_pending" javaType="java.lang.String"/>
+        </constructor>
+    </resultMap>
+
+    <select id="find" resultMap="keyRow" useCache="false" flushCache="true">
+        select webhook_revision, webhook_active_version, webhook_active, webhook_pending
+        from group_buy_mall where mall_id = #{mallId} and mall_scope = 'EXTERNAL'
+    </select>
+
+    <!-- 直接使用审计表复合主键，通知发送不查询审计表。 -->
+    <select id="changedAt" resultType="java.time.Instant">
+        select create_time from group_buy_webhook_key_audit where mall_id = #{mallId} and revision = #{revision}
+    </select>
+
+    <!-- 同一旧页面发出的并发写请求至多成功一次。 -->
+    <update id="stage">
+        update group_buy_mall set webhook_pending = #{sealed}, webhook_revision = webhook_revision + 1
+        where mall_id = #{mallId} and mall_scope = 'EXTERNAL' and webhook_revision = #{revision}
+    </update>
+
+    <!-- 先复制待用密钥及生成版本，再清空待用密文和递增操作版本。 -->
+    <update id="activate">
+        update group_buy_mall set webhook_active = webhook_pending, webhook_active_version = #{revision},
+            webhook_pending = null, webhook_revision = webhook_revision + 1
+        where mall_id = #{mallId} and mall_scope = 'EXTERNAL' and webhook_revision = #{revision}
+            and webhook_pending is not null
+    </update>
+
+    <insert id="audit">
+        insert into group_buy_webhook_key_audit (mall_id, revision, account_id, operation)
+        values (#{mallId}, #{revision}, #{accountId}, #{operation})
+    </insert>
+</mapper>

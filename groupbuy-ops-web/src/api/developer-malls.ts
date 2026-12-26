@@ -6,9 +6,19 @@ export const mallPermissions = {
   INTEGRATION: '接口联调',
   LOGS: '查看接入日志',
   CREDENTIAL: '管理接口密钥',
+  WEBHOOK_KEY: '管理回调密钥',
 } as const
 
 export type MallPermission = keyof typeof mallPermissions
+
+export interface WebhookKeyStatus {
+  revision: number
+  activeVersion: number | null
+  pending: boolean
+  legacy: boolean
+  ready: boolean
+  changedAt: string | null
+}
 
 export interface DeveloperMall {
   mallId: string
@@ -98,6 +108,18 @@ export const developerMallsApi = {
     return requestMerchant<Transfer>(`${malls}/recovery-requests`, { method: 'POST', body: { mallId, evidence } })
   },
   recoveryRequests: (after: string, signal?: AbortSignal) => merchantPage<Transfer>(`${malls}/recovery-requests`, after, signal),
+  webhookStatus: (mallId: string) => requestMerchant<WebhookKeyStatus>(`${mallPath(mallId)}/webhook-key`),
+  async generateWebhook(mallId: string, revision: number) {
+    const issued = await requestMerchant<{ version: number; secret: string }>(`${mallPath(mallId)}/webhook-key/generate`, {
+      method: 'POST', body: { revision },
+    })
+    if (issued?.version !== revision + 1 || !/^[A-Za-z0-9+/]{43}=$/.test(issued.secret)) {
+      throw new MerchantApiError('未收到完整密钥，请刷新状态后重新生成。', 200, 'INVALID_RESPONSE')
+    }
+    return issued
+  },
+  activateWebhook: (mallId: string, revision: number) =>
+    requestMerchant<void>(`${mallPath(mallId)}/webhook-key/activate`, { method: 'POST', body: { revision } }),
   async issueCredential(mallId: string) {
     const result = await requestMerchant<MallCredential>(`${mallPath(mallId)}/credential`, { method: 'POST' })
     if (result?.mallId !== mallId || typeof result.token !== 'string' || !result.token.trim()) {

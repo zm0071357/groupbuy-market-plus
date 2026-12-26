@@ -6,6 +6,7 @@ import groupbuy.market.plus.domain.mall.model.valobj.IssuedMallCredentialVO;
 import groupbuy.market.plus.domain.mall.model.valobj.MallNotificationConfigVO;
 import groupbuy.market.plus.domain.mall.model.valobj.MallScope;
 import groupbuy.market.plus.domain.mall.service.MallAccessService;
+import groupbuy.market.plus.domain.mall.service.WebhookKeyService;
 import groupbuy.market.plus.types.enums.ResponseCodeEnum;
 import groupbuy.market.plus.types.exception.AppException;
 import org.springframework.http.CacheControl;
@@ -31,6 +32,8 @@ public class MallAccessAdminController {
 
     @Resource
     private MallAccessService service;
+    @Resource
+    private WebhookKeyService webhookKeys;
 
     /** 按商城 ID 分页查询登记信息。 */
     @GetMapping
@@ -127,6 +130,43 @@ public class MallAccessAdminController {
                                                                               @RequestHeader(value = OpsMallScope.HEADER, required = false) String scope,
                                                                               @RequestParam(value = "ownerAccountId", required = false) Long ownerAccountId) {
         return credential(service.rotateCredential(OpsMallScope.parse(scope), ownerAccountId, mallId));
+    }
+
+    /** 仅外部商城可自助管理签名，已有内部商城继续沿用部署侧配置。 */
+    @GetMapping("/{mallId}/webhook-key")
+    public ResponseEntity<Response<MallAccessDTO.WebhookStatus>> webhookStatus(
+            @PathVariable("mallId") String mallId, @RequestHeader(OpsMallScope.HEADER) String scope) {
+        requireExternal(scope);
+        var status = webhookKeys.status(mallId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(success(new MallAccessDTO.WebhookStatus(
+                mallId, status.revision(), status.activeVersion(), status.pending(), status.legacy(), status.ready(),
+                status.changedAt() == null ? null : status.changedAt().toString())));
+    }
+
+    /** 生成待启用版本，禁止缓存本次响应。 */
+    @PostMapping("/{mallId}/webhook-key/generate")
+    public ResponseEntity<Response<MallAccessDTO.WebhookSecret>> generateWebhook(
+            @PathVariable("mallId") String mallId, @RequestHeader(OpsMallScope.HEADER) String scope,
+            @RequestBody MallAccessDTO.WebhookChange request) {
+        requireExternal(scope);
+        var issued = webhookKeys.generate(mallId, request.accountId(), request.revision());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(success(new MallAccessDTO.WebhookSecret(mallId, issued.version(), issued.secret())));
+    }
+
+    /** 原子切换后只使用新签名。 */
+    @PostMapping("/{mallId}/webhook-key/activate")
+    public Response<Void> activateWebhook(@PathVariable("mallId") String mallId,
+            @RequestHeader(OpsMallScope.HEADER) String scope, @RequestBody MallAccessDTO.WebhookChange request) {
+        requireExternal(scope);
+        webhookKeys.activate(mallId, request.accountId(), request.revision());
+        return success(null);
+    }
+
+    private void requireExternal(String scope) {
+        if (OpsMallScope.parse(scope) != MallScope.EXTERNAL) {
+            throw new AppException(ResponseCodeEnum.UPDATE_ZERO.getCode(), ResponseCodeEnum.UPDATE_ZERO.getInfo());
+        }
     }
 
     /** 返回统一结构的业务错误。 */

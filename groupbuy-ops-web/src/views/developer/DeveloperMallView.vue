@@ -7,6 +7,7 @@ import { developerMallsApi, type DeveloperMall } from '../../api/developer-malls
 import { developerMallServicesApi } from '../../api/mall-services'
 import MallServicesPanels from '../../components/developer-malls/MallServicesPanels.vue'
 import Button from '../../components/ui/Button.vue'
+import MallWebhookKeyPanel from '../../components/developer-malls/MallWebhookKeyPanel.vue'
 import MallCredentialPanel from '../../components/developer-malls/MallCredentialPanel.vue'
 import MallTeamPanel from '../../components/developer-malls/MallTeamPanel.vue'
 import { permissionText } from '../../components/developer-malls/display'
@@ -80,6 +81,8 @@ onUnmounted(() => request?.abort())
     </div>
     <template v-else-if="mall">
       <MallCredentialPanel v-if="mall.owner || mall.permissions.includes('CREDENTIAL')" :mall-id="mall.mallId" />
+      <MallWebhookKeyPanel v-if="mall.owner || mall.permissions.includes('WEBHOOK_KEY')"
+        :key="`webhook-${mall.mallId}`" :mall-id="mall.mallId" />
       <MallServicesPanels v-if="mall.owner || mall.permissions.includes('CONFIGURATION')" :key="mall.mallId"
         :mall-id="mall.mallId" :api="developerMallServicesApi" title-tag="h2" />
       <MallTeamPanel v-if="mall.owner" :mall-id="mall.mallId" />

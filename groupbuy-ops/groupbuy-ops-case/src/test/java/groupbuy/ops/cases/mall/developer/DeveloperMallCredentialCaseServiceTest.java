@@ -17,6 +17,7 @@ import java.util.function.Function;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum.CREDENTIAL;
+import static groupbuy.ops.domain.mall.developer.model.valobj.DeveloperMallPermissionEnum.WEBHOOK_KEY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -116,5 +117,29 @@ class DeveloperMallCredentialCaseServiceTest {
 
         assertEquals(MerchantErrorCodeEnum.OPS_UNAVAILABLE, failure.getError());
         verify(issuance).finish(eq("mall-a"), anyString());
+    }
+
+    @Test
+    void webhookRequiresSeparatePermissionEvenForReadingStatus() {
+        doThrow(new MerchantException(MerchantErrorCodeEnum.FORBIDDEN)).when(malls)
+                .requirePermission("mall-a", 12, WEBHOOK_KEY);
+        assertThrows(MerchantException.class, () -> service.webhookStatus(12, "mall-a"));
+        assertThrows(MerchantException.class, () -> service.generateWebhook(12, "mall-a", 0));
+        assertThrows(MerchantException.class, () -> service.activateWebhook(12, "mall-a", 1));
+        verifyNoInteractions(core, issuance);
+    }
+
+    @Test
+    void staleActivationReleasesReservationButUncertainGenerationDoesNotRetry() {
+        doThrow(new OpsException(OpsErrorCodeEnum.CONFLICT)).when(core).activateWebhook("mall-a", 12, 3);
+        var conflict = assertThrows(MerchantException.class, () -> service.activateWebhook(12, "mall-a", 3));
+        assertEquals(MerchantErrorCodeEnum.CONFLICT, conflict.getError());
+        verify(issuance).finish(eq("mall-a"), anyString());
+
+        when(core.generateWebhook("mall-b", 12, 4)).thenThrow(new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN));
+        var uncertain = assertThrows(MerchantException.class, () -> service.generateWebhook(12, "mall-b", 4));
+        assertEquals(MerchantErrorCodeEnum.OPS_WRITE_UNCERTAIN, uncertain.getError());
+        verify(core).generateWebhook("mall-b", 12, 4);
+        verify(issuance, never()).finish(eq("mall-b"), anyString());
     }
 }

@@ -3,6 +3,7 @@ package groupbuy.market.plus.infrastructure.gateway;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.TypeReference;
 import com.google.common.net.InetAddresses;
+import groupbuy.market.plus.domain.mall.adapter.repository.WebhookKeyRepository;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.ConnectionPool;
 import okhttp3.HttpUrl;
@@ -25,7 +26,6 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -42,12 +42,12 @@ public class MallWebhookGateway {
     private static final long MAX_ACK_BYTES = 256;
 
     private final OkHttpClient client;
-    private final Map<String, byte[]> signingKeys;
+    private final WebhookKeyRepository keys;
 
     public MallWebhookGateway(OkHttpClient baseClient,
-                              @Value("${GROUPBUY_MALL_WEBHOOK_SIGNING_KEYS:}") String configuredKeys,
+                              WebhookKeyRepository keys,
                               @Value("${GROUPBUY_MALL_WEBHOOK_PINNED_IPS:}") String configuredPins) {
-        signingKeys = signingKeys(configuredKeys);
+        this.keys = keys;
         Map<String, InetAddress> pinnedIps = pinnedIps(configuredPins);
         OkHttpClient.Builder builder = baseClient.newBuilder();
         // 商城签名与事件内容不进入通用 HTTP 日志。
@@ -73,7 +73,14 @@ public class MallWebhookGateway {
 
     /** 按任务指定的地址发送，只有 HTTP 2xx 且应答内容为 success 才确认送达。 */
     public boolean send(String mallId, String eventId, String callbackUrl, String payload) {
-        byte[] key = signingKeys.get(mallId);
+        byte[] key;
+        try {
+            key = keys.signingKey(mallId);
+        } catch (RuntimeException failure) {
+            log.error("商城回调签名密钥读取失败 mallId={} eventId={} errorType={}", mallId, eventId,
+                    failure.getClass().getSimpleName());
+            return false;
+        }
         HttpUrl url = callbackUrl == null ? null : HttpUrl.parse(callbackUrl);
         if (key == null || url == null || !url.isHttps() || !url.username().isEmpty() || !url.password().isEmpty()
                 || url.query() != null || url.fragment() != null) {
@@ -135,22 +142,6 @@ public class MallWebhookGateway {
             return HexFormat.of().formatHex(mac.doFinal((timestamp + "\n" + payload).getBytes(StandardCharsets.UTF_8)));
         } catch (GeneralSecurityException exception) {
             throw new IllegalStateException("商城回调签名初始化失败", exception);
-        }
-    }
-
-    private static Map<String, byte[]> signingKeys(String json) {
-        try {
-            Map<String, byte[]> keys = new HashMap<>();
-            for (Map.Entry<String, String> entry : configurations(json).entrySet()) {
-                byte[] key = Base64.getDecoder().decode(entry.getValue());
-                if (key.length < 32) {
-                    throw new IllegalArgumentException();
-                }
-                keys.put(entry.getKey(), key);
-            }
-            return Map.copyOf(keys);
-        } catch (RuntimeException invalid) {
-            throw new IllegalArgumentException("商城回调密钥配置格式无效，需要 Base64 编码的至少 32 字节密钥");
         }
     }
 

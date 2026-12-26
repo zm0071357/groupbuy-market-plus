@@ -5,6 +5,8 @@ import groupbuy.ops.cases.mall.developer.DeveloperMallCredentialCaseService;
 import groupbuy.ops.domain.account.merchant.model.valobj.AccountRoleEnum;
 import groupbuy.ops.domain.account.merchant.model.valobj.MerchantIdentityVO;
 import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.CredentialVO;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.WebhookSecretVO;
+import groupbuy.ops.domain.mall.management.adapter.port.ICoreMallManagementPort.WebhookStatusVO;
 import groupbuy.ops.trigger.http.exception.MerchantExceptionAdvice;
 import groupbuy.ops.trigger.http.security.MerchantSessionInterceptor;
 import org.junit.jupiter.api.Test;
@@ -16,6 +18,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -47,6 +50,24 @@ class DeveloperMallCredentialControllerTest {
         verifyNoInteractions(credentials);
     }
 
+    @Test
+    void activateUsesSessionActorAndRejectsMissingOrOutOfRangeRevision() throws Exception {
+        when(auth.current("test-session")).thenReturn(new MerchantIdentityVO(12, "owner@example.test",
+                AccountRoleEnum.MALL_DEVELOPER));
+        var http = mvc();
+        String url = "/merchant/api/v1/developer-malls/mall-a/webhook-key/activate";
+        for (String body : new String[]{"{}", "{\"revision\":-1}", "{\"revision\":2147483647}"}) {
+            http.perform(post(url).header(HttpHeaders.AUTHORIZATION, "Bearer test-session")
+                    .contentType("application/json").content(body)).andExpect(jsonPath("$.code").value("E2001"));
+        }
+        verifyNoInteractions(credentials);
+        http.perform(post(url).header(HttpHeaders.AUTHORIZATION, "Bearer test-session")
+                        .contentType("application/json").content("{\"revision\":1}"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.code").value("0000"));
+        org.mockito.Mockito.verify(credentials).activateWebhook(12, "mall-a", 1);
+    }
+
     private MockMvc mvc() {
         var session = new MerchantSessionInterceptor();
         ReflectionTestUtils.setField(session, "auth", auth);
@@ -54,5 +75,26 @@ class DeveloperMallCredentialControllerTest {
                 .setControllerAdvice(new MerchantExceptionAdvice())
                 .addInterceptors(session)
                 .build();
+    }
+
+    @Test
+    void generatedSecretIsNotCacheableAndStatusHasNoSecret() throws Exception {
+        when(auth.current("test-session")).thenReturn(new MerchantIdentityVO(12, "owner@example.test",
+                AccountRoleEnum.MALL_DEVELOPER));
+        String path = "/merchant/api/v1/developer-malls/mall-a/webhook-key";
+        when(credentials.generateWebhook(12, "mall-a", 0)).thenReturn(
+                new WebhookSecretVO(1, "test-only"));
+        mvc().perform(post(path + "/generate").header(HttpHeaders.AUTHORIZATION, "Bearer test-session")
+                .contentType("application/json").content("{\"revision\":0}"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.data.secret").value("test-only"));
+        when(credentials.webhookStatus(12, "mall-a")).thenReturn(
+                new WebhookStatusVO(1, null, true, false, true, null));
+        mvc().perform(get(path)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer test-session"))
+                .andExpect(jsonPath("$.data.pending").value(true))
+                .andExpect(jsonPath("$.data.secret").doesNotExist());
+        mvc().perform(post(path + "/activate").header(HttpHeaders.AUTHORIZATION, "Bearer test-session")
+                .contentType("application/json").content("{}")).andExpect(jsonPath("$.code").value("E2001"));
     }
 }

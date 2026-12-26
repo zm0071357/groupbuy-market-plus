@@ -6,6 +6,8 @@ import groupbuy.market.plus.domain.mall.model.entity.MallConnectionEntity;
 import groupbuy.market.plus.domain.mall.model.valobj.MallNotificationConfigVO;
 import groupbuy.market.plus.domain.mall.model.valobj.MallScope;
 import groupbuy.market.plus.domain.mall.service.MallAccessService;
+import groupbuy.market.plus.domain.mall.service.WebhookKeyService;
+import groupbuy.market.plus.domain.mall.adapter.repository.WebhookKeyRepository;
 import groupbuy.market.plus.trigger.http.ActivityAdminAuthConfig;
 import groupbuy.market.plus.trigger.http.MallAccessAdminController;
 import groupbuy.market.plus.trigger.http.MallAccessAuthConfig;
@@ -359,11 +361,47 @@ public class MallAccessHttpUnitTest {
         }
     }
 
+    @Test
+    public void webhookGenerationRequiresAdminAndExternalScopeAndIsNeverCached() throws Exception {
+        try (var context = new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());
+            context.register(TestConfig.class);
+            context.refresh();
+            MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+            var repo = context.getBean(WebhookKeyRepository.class);
+            when(repo.status("mall-a")).thenReturn(new WebhookKeyRepository.Status(0, null, false, false, true, null));
+            String path = "/admin/group-buy/malls/mall-a/webhook-key";
+            String body = """
+                    {"accountId":12,"revision":0}
+                    """;
+            mvc.perform(get(path).header("X-Ops-Mall-Scope", "EXTERNAL"))
+                    .andExpect(jsonPath("$.code").value("E0043"));
+            mvc.perform(post(path + "/generate").header("X-Ops-Mall-Scope", "INTERNAL")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(jsonPath("$.code").value("0004"));
+            mvc.perform(post(path + "/generate").header("X-Ops-Mall-Scope", "EXTERNAL")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                    .andExpect(jsonPath("$.data.version").value(1))
+                    .andExpect(jsonPath("$.data.secret").isString());
+            mvc.perform(get(path).header("X-Ops-Mall-Scope", "EXTERNAL")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + OPS_TOKEN))
+                    .andExpect(jsonPath("$.data.secret").doesNotExist());
+        }
+    }
+
     @TestConfiguration
     @EnableWebMvc
-    @Import({MallAccessAuthConfig.class, MallAccessService.class, MallAccessAdminController.class, ScopeProbe.class,
+    @Import({MallAccessAuthConfig.class, MallAccessService.class, MallAccessAdminController.class, WebhookKeyService.class, ScopeProbe.class,
             SkipGroupController.class, SkipGroupService.class})
     static class TestConfig {
+        @Bean
+        WebhookKeyRepository webhookKeyRepository() {
+            return mock(WebhookKeyRepository.class);
+        }
+
         @Bean
         TradeRepository tradeRepository() {
             return mock(TradeRepository.class);

@@ -44,4 +44,22 @@ public interface ICoreMallManagementPort {
             return "CredentialVO[mallId=" + mallId + "]";
         }
     }
+
+    /** 查询体系外商城的签名状态，不含密钥。 */
+    WebhookStatusVO webhookStatus(String mallId);
+
+    /** 生成待启用密钥，只有本次响应含明文。 */
+    WebhookSecretVO generateWebhook(String mallId, long accountId, int revision);
+
+    /** 仅切换操作者已核实的版本。 */
+    void activateWebhook(String mallId, long accountId, int revision);
+
+    record WebhookStatusVO(int revision, Integer activeVersion, boolean pending, boolean legacy, boolean ready, String changedAt) {}
+
+    record WebhookSecretVO(int version, String secret) {
+        @Override
+        public String toString() {
+            return "WebhookSecretVO[version=" + version + "]";
+        }
+    }
 }

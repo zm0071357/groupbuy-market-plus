@@ -273,6 +273,8 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
         String code = envelope.path("code").textValue();
         if (!"0000".equals(code)) {
             throw new OpsException(switch (code) {
+                case "E0061" -> OpsErrorCodeEnum.CONFLICT;
+                case "E0062" -> OpsErrorCodeEnum.CORE_UNAVAILABLE;
                 case "0002" -> OpsErrorCodeEnum.INVALID_PARAMETER;
                 case "0003", "E0054" -> OpsErrorCodeEnum.MALL_IDENTIFIER_TAKEN;
                 case "0004" -> OpsErrorCodeEnum.NOT_FOUND;
@@ -302,5 +304,37 @@ public class CoreMallRegistrationGatewayService implements ICoreMallManagementPo
             throw new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN);
         }
         return new MallRegistrationCredentialVO(mallId, issued.textValue());
+    }
+
+    @Override
+    public WebhookStatusVO webhookStatus(String mallId) {
+        JsonNode data = manage("GET", mallOperation(mallId, "webhook-key"), null, OpsPlatformEnum.EXTERNAL);
+        JsonNode active = data.path("activeVersion");
+        if (!mallId.equals(data.path("mallId").textValue()) || !data.path("revision").isInt()
+                || (!active.isNull() && !active.isMissingNode() && !active.isInt())
+                || !data.path("pending").isBoolean() || !data.path("legacy").isBoolean() || !data.path("ready").isBoolean()) {
+            throw new OpsException(OpsErrorCodeEnum.CORE_UNAVAILABLE);
+        }
+        return new WebhookStatusVO(data.get("revision").intValue(), active.isInt() ? active.intValue() : null,
+                data.get("pending").booleanValue(), data.get("legacy").booleanValue(), data.get("ready").booleanValue(),
+                data.path("changedAt").textValue());
+    }
+
+    @Override
+    public WebhookSecretVO generateWebhook(String mallId, long accountId, int revision) {
+        JsonNode data = manage("POST", mallOperation(mallId, "webhook-key/generate"),
+                Map.of("accountId", accountId, "revision", revision), OpsPlatformEnum.EXTERNAL);
+        String secret = data.path("secret").textValue();
+        if (!mallId.equals(data.path("mallId").textValue()) || !data.path("version").isInt()
+                || data.get("version").intValue() != revision + 1 || secret == null || !secret.matches("[A-Za-z0-9+/]{43}=")) {
+            throw new OpsException(OpsErrorCodeEnum.CORE_WRITE_UNCERTAIN);
+        }
+        return new WebhookSecretVO(revision + 1, secret);
+    }
+
+    @Override
+    public void activateWebhook(String mallId, long accountId, int revision) {
+        manage("POST", mallOperation(mallId, "webhook-key/activate"),
+                Map.of("accountId", accountId, "revision", revision), OpsPlatformEnum.EXTERNAL);
     }
 }

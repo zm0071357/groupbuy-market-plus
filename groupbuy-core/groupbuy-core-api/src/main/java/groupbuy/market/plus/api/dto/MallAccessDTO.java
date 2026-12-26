@@ -51,4 +51,17 @@ public final class MallAccessDTO {
             return "Credential[mallId=" + mallId + "]";
         }
     }
+
+    /** 操作者取自 OPS 会话，revision 为页面上次读取的版本。 */
+    public record WebhookChange(Long accountId, Integer revision) {}
+
+    /** 回调签名状态，不返回密钥内容。 */
+    public record WebhookStatus(String mallId, int revision, Integer activeVersion, boolean pending,
+                                boolean legacy, boolean ready, String changedAt) {}
+
+    /** 仅本次返回待启用版本的明文。 */
+    public record WebhookSecret(String mallId, int version, String secret) {
+        @Override
+        public String toString() { return "WebhookSecret[mallId=" + mallId + ",version=" + version + "]"; }
+    }
 }

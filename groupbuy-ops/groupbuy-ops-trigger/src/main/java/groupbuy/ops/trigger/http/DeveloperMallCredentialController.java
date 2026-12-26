@@ -1,5 +1,8 @@
 package groupbuy.ops.trigger.http;
 
+import groupbuy.ops.api.mall.developer.dto.DeveloperMallDTO.WebhookChangeDTO;
+import groupbuy.ops.api.mall.developer.dto.DeveloperMallDTO.WebhookStatusDTO;
+import groupbuy.ops.api.mall.developer.dto.DeveloperMallDTO.WebhookSecretDTO;
 import groupbuy.ops.api.mall.management.dto.MallManagementDTO.CredentialResponseDTO;
 import groupbuy.ops.api.mall.developer.DeveloperMallCredentialApi;
 import groupbuy.ops.api.response.Response;
@@ -29,5 +32,27 @@ public class DeveloperMallCredentialController implements DeveloperMallCredentia
         var credential = credentials.issue(accountId, mallId);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(Response.success(new CredentialResponseDTO(credential.mallId(), credential.token())));
+    }
+
+    @Override
+    public ResponseEntity<Response<WebhookStatusDTO>> webhookStatus(String mallId) {
+        var status = credentials.webhookStatus(MerchantSessionInterceptor.requireIdentity().requireMallApplicantId(), mallId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Response.success(new WebhookStatusDTO(
+                status.revision(), status.activeVersion(), status.pending(), status.legacy(), status.ready(), status.changedAt())));
+    }
+
+    @Override
+    public ResponseEntity<Response<WebhookSecretDTO>> generateWebhook(String mallId, WebhookChangeDTO request) {
+        long accountId = MerchantSessionInterceptor.requireIdentity().requireMallApplicantId();
+        var issued = credentials.generateWebhook(accountId, mallId, request.revision());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(Response.success(new WebhookSecretDTO(issued.version(), issued.secret())));
+    }
+
+    @Override
+    public ResponseEntity<Response<Void>> activateWebhook(String mallId, WebhookChangeDTO request) {
+        long accountId = MerchantSessionInterceptor.requireIdentity().requireMallApplicantId();
+        credentials.activateWebhook(accountId, mallId, request.revision());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Response.success(null));
     }
 }
