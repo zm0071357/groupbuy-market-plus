@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 
 /** 示例商城负责逐单执行和补偿。只更新本地演练账本，不调用真实支付或物流。 */
 @Service
+@org.springframework.context.annotation.Profile("!test-notify")
 public class ActionWorker {
     private final JdbcTemplate db;
     private final TransactionTemplate tx;

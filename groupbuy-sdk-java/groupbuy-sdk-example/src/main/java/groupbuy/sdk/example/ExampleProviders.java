@@ -11,6 +11,7 @@ import java.util.List;
 
 /** 演练数据只允许指定测试店和员工。实际商城接入自己的账号、店铺与商品系统。 */
 @Component
+@org.springframework.context.annotation.Profile("!test-notify")
 public class ExampleProviders implements AuthorizationProvider, ShopDirectoryProvider, SkuProvider {
     static final String SHOP = "qinghe-01", SKU = "TEA-001";
     private final String session;

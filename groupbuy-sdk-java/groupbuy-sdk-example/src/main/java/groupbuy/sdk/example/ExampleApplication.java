@@ -8,7 +8,12 @@ import org.springframework.core.env.Profiles;
 @SpringBootApplication
 public class ExampleApplication {
     public static void main(String[] args) {
-        try (var context = SpringApplication.run(ExampleApplication.class,args)) {
+        var context = SpringApplication.run(ExampleApplication.class,args);
+        if (context.getEnvironment().acceptsProfiles(Profiles.of("test-notify"))) {
+            System.out.println("联调接收端已启动，仅监听 /groupbuy/trade/test-notify");
+            return;
+        }
+        try (context) {
             var env = context.getEnvironment();
             if (env.acceptsProfiles(Profiles.of("integration"))) {
                 if (env.acceptsProfiles(Profiles.of("offline")) || !"YES".equals(env.getProperty("GROUPBUY_CONFIRM_ISOLATED"))) {

@@ -15,6 +15,7 @@ import static groupbuy.sdk.example.ExampleProviders.*;
 
 /** 仅使用模拟支付和本地履约记录。联调模式连接明确指定的隔离商城。 */
 @Service
+@org.springframework.context.annotation.Profile("!test-notify")
 public class ExampleOrderService {
     private final GroupBuyClient client;
     private final JdbcTemplate db;

@@ -13,6 +13,7 @@ import java.util.List;
 
 /** 商城侧示例。先持久化事件和逐单任务，独立事务提交后才返回可靠接收结果。 */
 @Service
+@org.springframework.context.annotation.Profile("!test-notify")
 public class ReceiptService implements TradeNotificationHandler {
     private final JdbcTemplate db;
     private final TransactionTemplate tx;

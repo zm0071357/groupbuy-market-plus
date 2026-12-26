@@ -36,9 +36,9 @@ require(caps == {"C%02d"%i for i in range(1,13)} | {"S%02d"%i for i in range(1,7
 require(events == {"TEAM_COMPLETED","TEAM_TIMEOUT","ORDER_CLOSE_REQUIRED"}, "交易事件")
 checks = {
     "sdk-client":["TrialClientTest","TransportPolicyTest","OrderLifecycleTest","AfterSaleAndTeamTest","WorkspaceClientTest"],
-    "sdk-server":["ProviderContractTest","MallIsolationTest","NotificationDispatcherTest"],
+    "sdk-server":["ProviderContractTest","MallIsolationTest","NotificationDispatcherTest","SimulationTest"],
     "spring-boot-starter":["ReceiverMvcTest","StarterContextTest"],
-    "sdk-example":["FirstTeamTest","ReceiptRecoveryTest","RefundAndVirtualTeamTest"]
+    "sdk-example":["FirstTeamTest","ReceiptRecoveryTest","RefundAndVirtualTeamTest","TestOnlyReceiverTest"]
 }
 total=0
 for module, names in checks.items():
