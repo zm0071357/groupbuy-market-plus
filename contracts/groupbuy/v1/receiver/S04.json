@@ -1,0 +1,33 @@
+{
+  "id": "S04",
+  "method": "POST",
+  "path": "/sku/verify",
+  "request": {
+    "mallId": "1000000001",
+    "externalShopId": "qinghe-01",
+    "skuIds": [
+      "TEA-001"
+    ]
+  },
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "shopEligibility": "ACTIVE",
+      "shopEligibilityChangedAt": "2026-12-01T00:00:00Z",
+      "items": [
+        {
+          "skuId": "TEA-001",
+          "name": "清和茶礼",
+          "originalPrice": 99,
+          "status": "SELLABLE"
+        }
+      ]
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "UNAUTHORIZED"
+  }
+}

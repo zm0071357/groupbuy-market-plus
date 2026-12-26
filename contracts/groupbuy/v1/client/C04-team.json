@@ -1,0 +1,32 @@
+{
+  "id": "C04",
+  "method": "POST",
+  "path": "/trade/lock_order",
+  "request": {
+    "merchantId": "qinghe-01",
+    "userId": "user-1002",
+    "goodsId": "TEA-001",
+    "activityId": 100123,
+    "outTradeNo": "mall-order-002",
+    "teamId": "TEAM123"
+  },
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "teamId": "TEAM123",
+      "orderId": "ORDER124",
+      "originalPrice": 99,
+      "deductionPrice": 10,
+      "payPrice": 89,
+      "tradeOrderStatus": 0,
+      "isHeader": 0,
+      "payDeadline": "2027-01-01T10:15:00.000+08:00"
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "E0043"
+  }
+}

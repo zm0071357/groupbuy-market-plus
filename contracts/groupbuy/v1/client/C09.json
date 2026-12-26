@@ -1,0 +1,21 @@
+{
+  "id": "C09",
+  "method": "POST",
+  "path": "/trade/team_progress/TEAM123?merchantId=qinghe-01",
+  "request": null,
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "status": 0,
+      "targetCount": 2,
+      "completeCount": 1,
+      "lockCount": 1
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "E0043"
+  }
+}

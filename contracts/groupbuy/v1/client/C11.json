@@ -1,0 +1,21 @@
+{
+  "id": "C11",
+  "method": "GET",
+  "path": "/trade/skip_group/balance?userId=user-1001",
+  "request": null,
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "enabled": true,
+      "threshold": 3,
+      "available": 1,
+      "ordersUntilNext": 3
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "E0043"
+  }
+}

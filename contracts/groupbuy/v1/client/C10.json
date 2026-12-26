@@ -1,0 +1,24 @@
+{
+  "id": "C10",
+  "method": "POST",
+  "path": "/trade/invite",
+  "request": {
+    "merchantId": "qinghe-01",
+    "userId": "user-1001",
+    "teamId": "TEAM123"
+  },
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "inviteUserId": "user-1001",
+      "teamId": "TEAM123",
+      "inviteId": "INVITE123"
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "E0043"
+  }
+}

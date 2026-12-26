@@ -1,0 +1,28 @@
+{
+  "id": "C05",
+  "method": "POST",
+  "path": "/trade/settle_order",
+  "request": {
+    "merchantId": "qinghe-01",
+    "userId": "user-1001",
+    "outTradeNo": "mall-order-001",
+    "outTradeNoPayTime": "2027-01-01T10:00:20.000+08:00"
+  },
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "outTradeNo": "mall-order-001",
+      "teamId": "TEAM123",
+      "orderStatus": 1,
+      "teamStatus": 0,
+      "isComplete": false,
+      "refundRequired": false
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "E0043"
+  }
+}

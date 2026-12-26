@@ -1,0 +1,26 @@
+{
+  "id": "C07",
+  "method": "POST",
+  "path": "/trade/refund_order",
+  "request": {
+    "merchantId": "qinghe-01",
+    "userId": "user-1001",
+    "outTradeNo": "mall-order-001"
+  },
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "outTradeNo": "mall-order-001",
+      "teamId": "TEAM123",
+      "orderId": "ORDER123",
+      "refundCode": "success",
+      "refundInfo": "成功"
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "E0043"
+  }
+}

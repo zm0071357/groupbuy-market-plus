@@ -1,0 +1,22 @@
+{
+  "id": "C08",
+  "method": "POST",
+  "path": "/trade/refund_result",
+  "request": {
+    "merchantId": "qinghe-01",
+    "outTradeNo": "mall-order-001",
+    "status": "SUCCEEDED",
+    "outRefundNo": "refund-001",
+    "completedAt": "2027-01-01T10:30:00+08:00"
+  },
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": null
+  },
+  "failure": {
+    "status": 401,
+    "code": "E0043"
+  }
+}

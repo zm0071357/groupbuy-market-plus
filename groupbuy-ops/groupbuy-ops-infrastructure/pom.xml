@@ -86,6 +86,11 @@
         <finalName>groupbuy-ops-infrastructure</finalName>
         <testResources>
             <testResource>
+                <directory>${project.basedir}/../../contracts/groupbuy/v1</directory>
+                <targetPath>contracts/groupbuy/v1</targetPath>
+                <filtering>false</filtering>
+            </testResource>
+            <testResource>
                 <directory>${project.basedir}/../db</directory>
                 <targetPath>db</targetPath>
             </testResource>

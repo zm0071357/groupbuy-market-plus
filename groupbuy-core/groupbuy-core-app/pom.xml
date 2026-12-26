@@ -121,6 +121,11 @@
         </resources>
         <testResources>
             <testResource>
+                <directory>${project.basedir}/../../contracts/groupbuy/v1</directory>
+                <targetPath>contracts/groupbuy/v1</targetPath>
+                <filtering>false</filtering>
+            </testResource>
+            <testResource>
                 <directory>src/test/resources</directory>
                 <filtering>true</filtering>
                 <includes>

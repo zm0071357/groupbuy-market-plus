@@ -1,0 +1,22 @@
+{
+  "id": "S06",
+  "method": "POST",
+  "path": "/trade/notify",
+  "request": {
+    "eventId": "MALL_CLOSE:ORDER789",
+    "type": "ORDER_CLOSE_REQUIRED",
+    "mallId": "1000000001",
+    "merchantId": "qinghe-01",
+    "activityId": 100123,
+    "teamId": "TEAM789",
+    "orderId": "ORDER789",
+    "outTradeNo": "mall-order-004"
+  },
+  "raw": "{\"eventId\": \"MALL_CLOSE:ORDER789\", \"type\": \"ORDER_CLOSE_REQUIRED\", \"mallId\": \"1000000001\", \"merchantId\": \"qinghe-01\", \"activityId\": 100123, \"teamId\": \"TEAM789\", \"orderId\": \"ORDER789\", \"outTradeNo\": \"mall-order-004\"}",
+  "status": 200,
+  "response": "success",
+  "failure": {
+    "status": 401,
+    "reason": "INVALID_SIGNATURE"
+  }
+}

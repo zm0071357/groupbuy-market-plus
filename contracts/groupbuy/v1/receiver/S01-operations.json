@@ -1,0 +1,24 @@
+{
+  "id": "S01",
+  "method": "POST",
+  "path": "/shop/authorize",
+  "request": {
+    "mallId": "1000000001",
+    "operatorId": "staff-01",
+    "mallSessionId": "session-001",
+    "scope": "MALL_OPERATIONS"
+  },
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "decision": "ALLOWED",
+      "permissionVersion": "1"
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "UNAUTHORIZED"
+  }
+}

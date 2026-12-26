@@ -1,0 +1,28 @@
+{
+  "id": "S01",
+  "method": "POST",
+  "path": "/shop/authorize",
+  "request": {
+    "mallId": "1000000001",
+    "externalShopId": "qinghe-01",
+    "operatorId": "staff-01",
+    "mallSessionId": "session-001"
+  },
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "decision": "ALLOWED",
+      "permission": "MANAGE",
+      "permissionVersion": "1",
+      "shopEligibility": "ACTIVE",
+      "shopEligibilityVersion": "1",
+      "shopName": "清和茶铺"
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "UNAUTHORIZED"
+  }
+}

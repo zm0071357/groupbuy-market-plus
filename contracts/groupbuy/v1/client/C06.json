@@ -1,0 +1,24 @@
+{
+  "id": "C06",
+  "method": "GET",
+  "path": "/trade/orders/mall-order-001?merchantId=qinghe-01",
+  "request": null,
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "outTradeNo": "mall-order-001",
+      "orderId": "ORDER123",
+      "teamId": "TEAM123",
+      "activityId": 100123,
+      "orderStatus": 4,
+      "teamStatus": 1,
+      "payPrice": 89
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "E0043"
+  }
+}

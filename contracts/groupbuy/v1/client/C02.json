@@ -1,0 +1,26 @@
+{
+  "id": "C02",
+  "method": "GET",
+  "path": "/open/v1/group-buy/audience-tags?limit=20",
+  "request": null,
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "items": [
+        {
+          "tagId": "gold-member",
+          "tagName": "金卡会员",
+          "enabled": true,
+          "availableToShops": true
+        }
+      ],
+      "nextCursor": null
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "E0043"
+  }
+}

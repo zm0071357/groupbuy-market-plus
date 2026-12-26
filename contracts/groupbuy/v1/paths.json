@@ -1,0 +1,28 @@
+{
+  "paths": {
+    "shop-auth": "/shop/authorize",
+    "shop-profile": "/shop/profile",
+    "sku-search": "/sku/search",
+    "sku-verify": "/sku/verify",
+    "customer-eligibility": "/customer/eligibility",
+    "trade-notify": "/trade/notify"
+  },
+  "base": "https://api.example.com/groupbuy/",
+  "expected": {
+    "shop-auth": "https://api.example.com/groupbuy/shop/authorize",
+    "shop-profile": "https://api.example.com/groupbuy/shop/profile",
+    "sku-search": "https://api.example.com/groupbuy/sku/search",
+    "sku-verify": "https://api.example.com/groupbuy/sku/verify",
+    "customer-eligibility": "https://api.example.com/groupbuy/customer/eligibility",
+    "trade-notify": "https://api.example.com/groupbuy/trade/notify"
+  },
+  "invalid": [
+    "http://api.example.com",
+    "https://user@api.example.com",
+    "https://api.example.com/a/../b",
+    "https://api.example.com/a%2fb",
+    "https://api.example.com?a=1",
+    "https://api.example.com//b",
+    "https://api.example.com/a#b"
+  ]
+}

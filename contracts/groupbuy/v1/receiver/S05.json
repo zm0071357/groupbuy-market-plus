@@ -1,0 +1,16 @@
+{
+  "id": "S05",
+  "method": "GET",
+  "path": "/customer/eligibility?userId=user-1001",
+  "request": null,
+  "status": 200,
+  "response": {
+    "accountCreatedAt": "2026-11-30T18:00:00+08:00",
+    "completedOrderCount": 0,
+    "audienceTagIds": []
+  },
+  "failure": {
+    "status": 401,
+    "code": "UNAUTHORIZED"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "S02",
+  "method": "POST",
+  "path": "/shop/profile",
+  "request": {
+    "mallId": "1000000001",
+    "externalShopIds": [
+      "qinghe-01"
+    ]
+  },
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "items": [
+        {
+          "externalShopId": "qinghe-01",
+          "shopName": "清和茶铺",
+          "shopEligibility": "ACTIVE"
+        }
+      ]
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "UNAUTHORIZED"
+  }
+}

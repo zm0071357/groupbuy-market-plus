@@ -1,0 +1,35 @@
+{
+  "id": "C03",
+  "method": "POST",
+  "path": "/index/calc",
+  "request": {
+    "merchantId": "qinghe-01",
+    "userId": "user-1001",
+    "goodsId": "TEA-001"
+  },
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "activityId": 100123,
+      "goods": {
+        "goodsId": "TEA-001",
+        "originalPrice": 99
+      },
+      "tiers": [
+        {
+          "tierId": 101,
+          "targetCount": 2,
+          "memberPrice": 89,
+          "leaderPrice": 89
+        }
+      ],
+      "teamList": []
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "E0043"
+  }
+}

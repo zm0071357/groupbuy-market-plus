@@ -1,0 +1,32 @@
+{
+  "id": "S03",
+  "method": "POST",
+  "path": "/sku/search",
+  "request": {
+    "mallId": "1000000001",
+    "externalShopId": "qinghe-01",
+    "keyword": "茶",
+    "limit": 20,
+    "cursor": null
+  },
+  "status": 200,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "items": [
+        {
+          "skuId": "TEA-001",
+          "name": "清和茶礼",
+          "originalPrice": 99,
+          "status": "SELLABLE"
+        }
+      ],
+      "nextCursor": null
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "UNAUTHORIZED"
+  }
+}

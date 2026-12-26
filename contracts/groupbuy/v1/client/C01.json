@@ -1,0 +1,23 @@
+{
+  "id": "C01",
+  "method": "POST",
+  "path": "/open/v1/group-buy/shop-sso/launches",
+  "request": {
+    "externalShopId": "qinghe-01",
+    "operatorId": "staff-01",
+    "mallSessionId": "session-001"
+  },
+  "status": 201,
+  "response": {
+    "code": "0000",
+    "info": "成功",
+    "data": {
+      "launchUrl": "https://workspace.example.com/shop-workspace#launchCode=example",
+      "expiresInSeconds": 60
+    }
+  },
+  "failure": {
+    "status": 401,
+    "code": "E0043"
+  }
+}
