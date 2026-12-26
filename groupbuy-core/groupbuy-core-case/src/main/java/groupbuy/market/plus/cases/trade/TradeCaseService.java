@@ -205,7 +205,7 @@ public class TradeCaseService implements ITradeCaseService {
 
         // 体系外旧版商城允许按团传 HTTPS 地址，体系内使用平台登记的地址。
         String callbackUrl = mall.scope() == MallScope.EXTERNAL && requestedUrl != null ? requestedUrl : config.callbackUrl();
-        if (!WebhookAddress.isValid(callbackUrl) || (requestedUrl != null && !requestedUrl.equals(callbackUrl))) {
+        if (!WebhookAddress.isTradeTarget(callbackUrl) || (requestedUrl != null && !requestedUrl.equals(callbackUrl))) {
             throw failure(ResponseCodeEnum.ILLEGAL_PARAMETER);
         }
         return NotifyConfigVO.builder().notifyTypeEnum(type).notifyUrl(callbackUrl).build();

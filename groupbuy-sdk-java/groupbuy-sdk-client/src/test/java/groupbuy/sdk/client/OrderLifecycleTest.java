@@ -7,6 +7,11 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OrderLifecycleTest {
+    @Test void dedicatedTestRouteCannotBecomeAnOpeningTarget() {
+        assertThrows(IllegalArgumentException.class, () -> GroupBuyClient.builder()
+                .callbackUrl("https://example.test/groupbuy/trade/test-notify"));
+    }
+
     @Test void trialReferenceIsOptionalAndSurvivesLockSnapshot() throws Exception {
         ContractCall call = new ContractCall("C04");
         String ref = "e6cc4c10-d967-47a8-bef2-84251d109a80";

@@ -44,6 +44,7 @@ public final class Checks {
             require(u.getRawPath().matches("(?:/[A-Za-z0-9._-]+)*/?") && u.normalize().equals(u), "基础路径");
             return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
         }
+        require(!u.getPath().replaceAll("/+$", "").endsWith("/trade/test-notify"), "正式通知不得使用联调专用地址");
         return url;
     }
 }

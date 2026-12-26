@@ -348,6 +348,16 @@ public class MallTradeUseCaseUnitTest {
     }
 
     @Test
+    public void cannotBindDedicatedTestAddressToAnActualTeam() {
+        IndexGroupBuyMarketService trial = mock(IndexGroupBuyMarketService.class);
+        ReflectionTestUtils.setField(tradeCaseService,"indexGroupBuyMarketService",trial);
+        var request = mallLockRequest();
+        request.setTeamResultCallbackUrl("https://mall.example.com/groupbuy/trade/test-notify");
+        assertEquals("0002", controller.lockMallOrder("mall-a",request).getCode());
+        verifyNoInteractions(trial);
+    }
+
+    @Test
     public void externalMallCannotOpenMqTeam() {
         IndexGroupBuyMarketService trial = mock(IndexGroupBuyMarketService.class);
         ReflectionTestUtils.setField(tradeCaseService, "indexGroupBuyMarketService", trial);

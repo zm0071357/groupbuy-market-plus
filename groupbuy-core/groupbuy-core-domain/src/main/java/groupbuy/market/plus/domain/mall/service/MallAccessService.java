@@ -228,7 +228,7 @@ public class MallAccessService {
         if (MallNotificationConfigVO.HTTP.equals(type)) {
             // 兼容体系外仅登记名称的请求，开团时仍可提交 HTTPS 地址。
             if (exchange == null && routingKey == null && (url == null
-                    ? scope == MallScope.EXTERNAL : WebhookAddress.isValid(url))) {
+                    ? scope == MallScope.EXTERNAL : WebhookAddress.isTradeTarget(url))) {
                 return new MallNotificationConfigVO(type, url, null, null);
             }
         } else if (MallNotificationConfigVO.MQ.equals(type) && scope == MallScope.INTERNAL && url == null

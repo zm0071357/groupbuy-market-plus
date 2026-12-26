@@ -10,6 +10,11 @@ public final class WebhookAddress {
     private WebhookAddress() {
     }
 
+    /** 专用模拟路径不能成为真实开团的通知目标，编码和尾斜杠也不能造成混用。 */
+    public static boolean isTradeTarget(String address) {
+        return isValid(address) && !URI.create(address).getPath().replaceAll("/+$","").endsWith("/trade/test-notify");
+    }
+
     /** 判断地址能否作为现有商城回调网关的目标。 */
     public static boolean isValid(String address) {
         if (address == null || address.length() > MAX_LENGTH) {
