@@ -154,11 +154,11 @@ V1 与 V5 均以 SDK 聚合工程运行。候选兼容工程通过本地 Maven �
 
 **平台仓库**　新增 `groupbuy-ops/db/migration/2026-12-26-1-sdk-service-config-revision.sql`，同步 `db/init.sql`。修改 `OD/domain/mall/developer/adapter/repository/IDeveloperMallRepository.java`、`OI/infrastructure/adapter/repository/DeveloperMallRepository.java`、`OI/infrastructure/dao/IDeveloperMallDao.java`、`OR/mybatis/mapper/developer_mall_mapper.xml`。在 `OC/cases/mall/integration/` 修改 `ShopAuthorizationConfigurationCase`、`MallShopDirectoryConfigurationCase`、`MallSkuConfigurationCase`、`MallCustomerProfileConfigurationCase` 和 `MallBearerPolicyCase` 的外部写入口。
 
-- [ ] 新增 `OX/infrastructure/adapter/repository/MallServiceRevisionPersistenceTest.java`。断言初始值 0，五类单项保存、只改凭证、首次建配置均推进版本。失败回滚不推进，A 商城写入不影响 B。
-- [ ] V3 `MallServiceRevisionPersistenceTest,MallBearerPolicyPersistenceTest,MallSkuConfigurationPersistenceTest`。缺列或同址轮换未推进时应失败。
-- [ ] 新增 `service_config_revision BIGINT NOT NULL DEFAULT 0`。在已有商城行锁中实现 `serviceConfigRevision(mallId)` 和 `advanceServiceConfigRevision(mallId,expected)`。条件更新失败转 E2005。只有外部公开保存入口推进一次，内部共享的包内保存方法不推进。签发预留冲突、撤权和不存在的商城沿用现有规则。
-- [ ] 同步各 H2 测试中独立定义的开发者商城表。用隔离 MySQL 8 分别验证既有库增量和空库初始化，校验旧数据初值、两个会话竞争、影响行数、失败回滚。检查旧版读写不依赖列顺序。H2 结果单独记录。
-- [ ] 通过后提交 `feat: 为商城服务配置增加并发版本保护`。先全量部署版本写入，再开启新向导。回退应用保留列，禁止自动删列。
+- [x] 新增 `OX/infrastructure/adapter/repository/MallServiceRevisionPersistenceTest.java`。断言初始值 0，五类单项保存、只改凭证、首次建配置均推进版本。失败回滚不推进，A 商城写入不影响 B。
+- [x] V3 `MallServiceRevisionPersistenceTest,MallBearerPolicyPersistenceTest,MallSkuConfigurationPersistenceTest`。缺列或同址轮换未推进时应失败。
+- [x] 新增 `service_config_revision BIGINT NOT NULL DEFAULT 0`。在已有商城行锁中实现 `serviceConfigRevision(mallId)` 和 `advanceServiceConfigRevision(mallId,expected)`。条件更新失败转 E2005。只有外部公开保存入口推进一次，内部共享的包内保存方法不推进。签发预留冲突、撤权和不存在的商城沿用现有规则。
+- [x] 同步各 H2 测试中独立定义的开发者商城表。用隔离 MySQL 8 分别验证既有库增量和空库初始化，校验旧数据初值、两个会话竞争、影响行数、失败回滚。检查旧版读写不依赖列顺序。H2 结果单独记录。
+- [x] 通过后提交 `feat: 为商城服务配置增加并发版本保护`。先全量部署版本写入，再开启新向导。回退应用保留列，禁止自动删列。
 
 ### P08　通知验签与可靠接收
 

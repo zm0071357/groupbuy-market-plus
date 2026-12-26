@@ -47,8 +47,11 @@ public class MallSkuConfigurationCase {
                      String searchCredential, String verifyCredential, Boolean searchBearerEnabled, Boolean verifyBearerEnabled) {
         return developerMalls.withLockedMall(mallId, mall -> {
             malls.requirePermission(mallId, actor, CONFIGURATION);
-            return save(mallId, searchUrl, verifyUrl, legacyCredential,
+            long revision = developerMalls.serviceConfigRevision(mallId);
+            var saved = save(mallId, searchUrl, verifyUrl, legacyCredential,
                     searchCredential, verifyCredential, searchBearerEnabled, verifyBearerEnabled);
+            developerMalls.advanceServiceConfigRevision(mallId, revision);
+            return saved;
         });
     }
 

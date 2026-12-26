@@ -16,6 +16,11 @@ import java.util.Map;
 
 /** 按商城和开发者编号读写开发者成员、邀请与交接记录。 */
 public interface IDeveloperMallDao {
+    /** 查询指定商城的服务配置版本。 */
+    Long serviceConfigRevision(@Param("mallId") String mallId);
+    /** 在原版本条件下递增一次。 */
+    int advanceServiceConfigRevision(@Param("mallId") String mallId, @Param("expected") long expected);
+
     Mall findMall(@Param("mallId") String mallId, @Param("lock") boolean lock);
     int insertMall(@Param("mallId") String mallId, @Param("name") String name, @Param("accountId") long accountId);
     Member findMember(@Param("mallId") String mallId, @Param("accountId") long accountId);

@@ -39,7 +39,10 @@ public class MallCustomerProfileConfigurationCase {
     public View save(long actor, String mallId, String profileUrl, String credential, Boolean bearerEnabled) {
         return developerMalls.withLockedMall(mallId, mall -> {
             malls.requirePermission(mallId, actor, CONFIGURATION);
-            return save(mallId, profileUrl, credential, bearerEnabled);
+            long revision = developerMalls.serviceConfigRevision(mallId);
+            var saved = save(mallId, profileUrl, credential, bearerEnabled);
+            developerMalls.advanceServiceConfigRevision(mallId, revision);
+            return saved;
         });
     }
 

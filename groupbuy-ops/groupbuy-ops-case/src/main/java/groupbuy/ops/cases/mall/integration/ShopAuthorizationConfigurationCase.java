@@ -39,7 +39,10 @@ public class ShopAuthorizationConfigurationCase {
     public View save(long actor, String mallId, String verificationUrl, String credential, Boolean bearerEnabled) {
         return developerMalls.withLockedMall(mallId, mall -> {
             malls.requirePermission(mallId, actor, CONFIGURATION);
-            return save(mallId, verificationUrl, credential, bearerEnabled);
+            long revision = developerMalls.serviceConfigRevision(mallId);
+            var saved = save(mallId, verificationUrl, credential, bearerEnabled);
+            developerMalls.advanceServiceConfigRevision(mallId, revision);
+            return saved;
         });
     }
 

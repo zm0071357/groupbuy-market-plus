@@ -58,6 +58,20 @@ public class DeveloperMallRepository implements IDeveloperMallRepository {
     }
 
     @Override
+    public long serviceConfigRevision(String mallId) {
+        Long revision = dao.serviceConfigRevision(mallId);
+        if (revision == null) throw new MerchantException(MerchantErrorCodeEnum.NOT_FOUND);
+        return revision;
+    }
+
+    @Override
+    public void advanceServiceConfigRevision(String mallId, long expected) {
+        if (dao.advanceServiceConfigRevision(mallId, expected) != 1) {
+            throw new MerchantException(MerchantErrorCodeEnum.CONFLICT, "商城服务配置已更新，请重新预览");
+        }
+    }
+
+    @Override
     public Optional<Mall> findMall(String mallId) {
         return Optional.ofNullable(dao.findMall(mallId, false));
     }

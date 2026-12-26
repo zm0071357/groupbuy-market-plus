@@ -56,6 +56,16 @@
         </constructor>
     </resultMap>
 
+    <select id="serviceConfigRevision" resultType="java.lang.Long">
+        SELECT service_config_revision FROM ops_developer_mall WHERE mall_id = #{mallId}
+    </select>
+
+    <!-- 即使仅凭证变化，也要使之前的批量预览失效。 -->
+    <update id="advanceServiceConfigRevision">
+        UPDATE ops_developer_mall SET service_config_revision = service_config_revision + 1
+        WHERE mall_id = #{mallId} AND service_config_revision = #{expected}
+    </update>
+
     <select id="findMall" resultMap="mall">
         SELECT mall_id, mall_name, owner_account_id FROM ops_developer_mall
         WHERE mall_id = #{mallId}

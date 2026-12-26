@@ -38,7 +38,10 @@ public class MallBearerPolicyCase {
     public boolean save(long actor, String mallId, boolean enabled) {
         return developerMalls.withLockedMall(mallId, mall -> {
             malls.requirePermission(mallId, actor, CONFIGURATION);
-            return save(mallId, enabled);
+            long revision = developerMalls.serviceConfigRevision(mallId);
+            var saved = save(mallId, enabled);
+            developerMalls.advanceServiceConfigRevision(mallId, revision);
+            return saved;
         });
     }
 

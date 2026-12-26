@@ -887,6 +887,7 @@ ALTER TABLE ops_mall_application
 -- groupbuy-ops/db/migration/2026-12-19-2-developer-mall-membership.sql
 -- 商城开发者工作区。每商城一条负责人记录，每商城、账号一条成员关系。
 CREATE TABLE ops_developer_mall (
+    service_config_revision BIGINT NOT NULL DEFAULT 0 COMMENT '商城服务配置版本',
     mall_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     mall_name VARCHAR(100) NOT NULL,
     owner_account_id BIGINT UNSIGNED NOT NULL,

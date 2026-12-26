@@ -17,6 +17,12 @@ import java.util.function.Function;
 
 /** 开发者与商城的成员关系及原子操作。 */
 public interface IDeveloperMallRepository {
+    /** 在商城锁内取得当前服务配置版本，凭证轮换也会推进版本。 */
+    long serviceConfigRevision(String mallId);
+
+    /** 仅当预期版本仍有效才推进，冲突时使整笔事务回滚。 */
+    void advanceServiceConfigRevision(String mallId, long expected);
+
     void establishInitialOwner(String mallId, String mallName, long accountId);
 
     <T> T withLockedMall(String mallId, Function<Mall, T> operation);
